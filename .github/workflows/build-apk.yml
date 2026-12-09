@@ -36,17 +36,12 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Install Capacitor Android toolchain
-        run: npm install --no-save --no-audit --no-fund @capacitor/core@^7.0.0 @capacitor/cli@^7.0.0 @capacitor/android@^7.0.0
-
       - name: Build offline web bundle for Android
         run: npm run build:apk-web
 
       - name: Generate and sync Android Capacitor project
         run: |
-          if [ ! -d android ]; then
-            npx cap add android
-          fi
+          npx cap add android --force || true
           npx cap sync android
           node scripts/configure-android-project.mjs
 
