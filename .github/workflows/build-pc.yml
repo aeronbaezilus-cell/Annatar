@@ -1,0 +1,124 @@
+name: Build PC & Windows App
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-pc:
+    name: Build NEXUS #1 Windows PC App
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install project dependencies
+        run: npm install --legacy-peer-deps --no-audit --no-fund
+
+      - name: Build NEXUS PC bundle
+        run: npm run build:pc
+
+      - name: Verify staged desktop files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          if (-not (Test-Path 'pc-dist/app/index.html')) {
+            throw 'Missing pc-dist/app/index.html. The PC bundle step did not create the desktop app.'
+          }
+
+          if (-not (Test-Path 'pc-dist/app/electron-main.cjs')) {
+            throw 'Missing pc-dist/app/electron-main.cjs.'
+          }
+
+          if (-not (Test-Path 'pc-dist/app/package.json')) {
+            throw 'Missing pc-dist/app/package.json.'
+          }
+
+          if (-not (Test-Path 'pc-dist/app/icons/icon-512.png')) {
+            throw 'Missing pc-dist/app/icons/icon-512.png.'
+          }
+
+          Write-Host 'Staged desktop app files verified.'
+
+      - name: Install Electron & Electron Builder
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          Push-Location 'pc-dist/app'
+          try {
+            npm install --save-dev --no-audit --no-fund electron@^35.0.0 electron-builder@^25.1.8
+            if ($LASTEXITCODE -ne 0) {
+              throw "Installing electron and electron-builder failed with exit code $LASTEXITCODE"
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
+      - name: Build Windows Setup & Portable (.exe)
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          NODE_OPTIONS: '--max-old-space-size=4096'
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          if (Test-Path 'pc-dist/dist-win') {
+            Remove-Item 'pc-dist/dist-win' -Recurse -Force
+          }
+
+          Push-Location 'pc-dist/app'
+          try {
+            npx electron-builder --win nsis portable --x64 --publish never
+            if ($LASTEXITCODE -ne 0) {
+              throw "electron-builder failed with exit code $LASTEXITCODE"
+            }
+          }
+          finally {
+            Pop-Location
+          }
+
+          $setupExe = Get-ChildItem -Path 'pc-dist/dist-win' -Filter 'NEXUS-1-Setup-*.exe' -File | Select-Object -First 1
+          $portableExe = Get-ChildItem -Path 'pc-dist/dist-win' -Filter 'NEXUS-1-Portable-*.exe' -File | Select-Object -First 1
+
+          if (-not $setupExe) {
+            throw 'Missing NEXUS-1-Setup-*.exe in pc-dist/dist-win.'
+          }
+          if (-not $portableExe) {
+            throw 'Missing NEXUS-1-Portable-*.exe in pc-dist/dist-win.'
+          }
+
+          if (Test-Path 'pc-release') {
+            Remove-Item 'pc-release' -Recurse -Force
+          }
+          New-Item -ItemType Directory -Force -Path 'pc-release' | Out-Null
+
+          Copy-Item $setupExe.FullName -Destination (Join-Path 'pc-release' $setupExe.Name) -Force
+          Copy-Item $portableExe.FullName -Destination (Join-Path 'pc-release' $portableExe.Name) -Force
+
+          Write-Host "Setup installer: $($setupExe.Name)"
+          Write-Host "Portable executable: $($portableExe.Name)"
+
+      - name: Upload NEXUS Windows Setup & Portable (.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-1-Windows-PC
+          path: |
+            pc-release/NEXUS-1-Setup-*.exe
+            pc-release/NEXUS-1-Portable-*.exe
+          if-no-files-found: error
+          retention-days: 30

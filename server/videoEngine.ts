@@ -59,6 +59,17 @@ interface SessionMeta {
       error?: string;
     }
   >;
+  mp3Jobs: Record<
+    string,
+    {
+      status: 'running' | 'ready' | 'error';
+      progress: number;
+      outFile: string;
+      downloadName: string;
+      sizeBytes?: number;
+      error?: string;
+    }
+  >;
 }
 
 const sessions = new Map<string, SessionMeta>();
@@ -287,6 +298,7 @@ export async function handleCreateSession(req: Request, res: Response) {
       createdAt: Date.now(),
       lastAccessAt: Date.now(),
       remuxJobs: {},
+      mp3Jobs: {},
     };
     sessions.set(id, meta);
     fingerprintIndex.set(fingerprint, id);
@@ -777,6 +789,231 @@ export async function handleServeAudioSegment(req: Request, res: Response) {
       res.setHeader('Content-Type', 'application/octet-stream');
       res.send(Buffer.concat(chunks));
     });
+  } catch {
+    if (!res.headersSent) res.status(500).end();
+  }
+}
+
+const ALLOWED_MP3_BITRATES = new Set(['128k', '192k', '256k', '320k']);
+
+function sanitizeMp3Title(raw: string, fallbackFileName: string): string {
+  const base = (raw || path.basename(fallbackFileName, path.extname(fallbackFileName)) || 'audio')
+    .replace(/[\r\n\t\0/\\:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
+  return base || 'converted-audio';
+}
+
+export async function handlePrepareMp3(req: Request, res: Response) {
+  try {
+    const id = String(req.params.id || '');
+    const meta = getSession(id);
+    if (!meta) {
+      res.status(404).json({ error: 'Video session not found.' });
+      return;
+    }
+    if (!meta.probe) {
+      meta.probe = await probeMediaFile(inputFilePath(meta));
+    }
+
+    const probe = meta.probe;
+    if (!probe.audioStreams || probe.audioStreams.length === 0) {
+      res.status(422).json({ error: 'This video file has no audio track to convert.' });
+      return;
+    }
+
+    const rawBitrate = String(req.query.bitrate || req.body?.bitrate || '192k').toLowerCase();
+    const bitrate = ALLOWED_MP3_BITRATES.has(rawBitrate) ? rawBitrate : '192k';
+
+    const requestedTrack = Math.floor(
+      Number(req.query.audioTrack ?? req.body?.audioTrack ?? 0) || 0,
+    );
+    const audioTrack = Math.min(
+      Math.max(0, requestedTrack),
+      probe.audioStreams.length - 1,
+    );
+    const audioInfo = probe.audioStreams[audioTrack] || probe.audioStreams[0];
+
+    const title = sanitizeMp3Title(
+      String(req.query.title || req.body?.title || ''),
+      meta.fileName,
+    );
+    const downloadName = `${title}.mp3`;
+    const jobKey = `mp3_a${audioTrack}_b${bitrate}`;
+
+    const existing = meta.mp3Jobs[jobKey];
+    if (existing) {
+      if (existing.status === 'ready' && fs.existsSync(existing.outFile)) {
+        res.json({
+          status: existing.status,
+          progress: existing.progress,
+          downloadName,
+          sizeBytes: existing.sizeBytes,
+          jobKey,
+          url: `/api/video/session/${encodeURIComponent(id)}/output.mp3?key=${encodeURIComponent(jobKey)}&name=${encodeURIComponent(downloadName)}`,
+        });
+        return;
+      }
+      if (existing.status === 'running') {
+        res.json({
+          status: existing.status,
+          progress: existing.progress,
+          downloadName,
+          jobKey,
+        });
+        return;
+      }
+    }
+
+    const outFile = path.join(sessionDir(id), `${jobKey}.mp3`);
+    const job = {
+      status: 'running' as 'running' | 'ready' | 'error',
+      progress: 2,
+      outFile,
+      downloadName,
+      sizeBytes: undefined as number | undefined,
+      error: undefined as string | undefined,
+    };
+    meta.mp3Jobs[jobKey] = job;
+
+    const args = [
+      '-y',
+      '-v',
+      'info',
+      '-threads',
+      '0',
+      '-err_detect',
+      'ignore_err',
+      '-i',
+      inputFilePath(meta),
+      '-map',
+      `0:a:${audioInfo ? audioInfo.audioIndex : 0}?`,
+      '-vn',
+      '-sn',
+      '-dn',
+      '-af',
+      'aresample=async=1',
+      '-ac',
+      '2',
+      '-ar',
+      '44100',
+      '-c:a',
+      'libmp3lame',
+      '-b:a',
+      bitrate,
+      '-id3v2_version',
+      '3',
+      '-metadata',
+      `title=${title}`,
+      outFile,
+    ];
+
+    const totalSec = probe.durationSec || 0;
+    const child = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    let lastErrLine = '';
+
+    child.stderr.on('data', (chunk: Buffer) => {
+      const text = chunk.toString('utf8');
+      const lines = text.split(/[\r\n]+/);
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        lastErrLine = line.trim();
+        const m = line.match(/time=(\d{2}:\d{2}:\d{2}(?:\.\d+)?)/);
+        if (m && totalSec > 0) {
+          const t = parseClockToSec(m[1]);
+          job.progress = Math.min(98, Math.max(3, Math.round((t / totalSec) * 100)));
+        }
+      }
+    });
+
+    child.on('close', (code) => {
+      if (code === 0 && fs.existsSync(outFile)) {
+        try {
+          const st = fs.statSync(outFile);
+          if (st.size > 0) {
+            job.sizeBytes = st.size;
+            job.status = 'ready';
+            job.progress = 100;
+            return;
+          }
+        } catch {
+          // fall through to error
+        }
+      }
+      job.status = 'error';
+      job.error = lastErrLine || `FFmpeg exited with code ${code}`;
+      void fsp.rm(outFile, { force: true }).catch(() => {});
+    });
+
+    res.json({
+      status: job.status,
+      progress: job.progress,
+      downloadName,
+      jobKey,
+    });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Failed to convert video to MP3.',
+    });
+  }
+}
+
+export async function handleServeMp3(req: Request, res: Response) {
+  try {
+    const id = String(req.params.id || '');
+    const meta = getSession(id);
+    if (!meta) {
+      res.status(404).end();
+      return;
+    }
+    const key = String(req.query.key || 'mp3_a0_b192k').replace(/[^a-z0-9_]/gi, '');
+    const job = meta.mp3Jobs[key];
+    if (!job || job.status !== 'ready' || !fs.existsSync(job.outFile)) {
+      res.status(404).json({ error: 'MP3 file is not ready yet.' });
+      return;
+    }
+
+    const st = await fsp.stat(job.outFile);
+    const total = st.size;
+    const range = req.headers.range;
+    const requestedName = String(req.query.name || job.downloadName || 'audio.mp3')
+      .replace(/[\r\n\0/\\"]+/g, ' ')
+      .trim();
+    const safeName = requestedName.toLowerCase().endsWith('.mp3')
+      ? requestedName
+      : `${requestedName || 'audio'}.mp3`;
+    const asciiFallback = safeName.replace(/[^\x20-\x7e]/g, '_') || 'audio.mp3';
+
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+    );
+
+    if (range) {
+      const match = range.match(/bytes=(\d+)-(\d*)/);
+      if (!match) {
+        res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
+        return;
+      }
+      const start = Number(match[1]);
+      const end = match[2] ? Math.min(Number(match[2]), total - 1) : total - 1;
+      if (start >= total || start > end) {
+        res.status(416).setHeader('Content-Range', `bytes */${total}`).end();
+        return;
+      }
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+      res.setHeader('Content-Length', String(end - start + 1));
+      fs.createReadStream(job.outFile, { start, end }).pipe(res);
+    } else {
+      res.status(200);
+      res.setHeader('Content-Length', String(total));
+      fs.createReadStream(job.outFile).pipe(res);
+    }
   } catch {
     if (!res.headersSent) res.status(500).end();
   }

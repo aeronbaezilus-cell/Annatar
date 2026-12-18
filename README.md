@@ -1,20 +1,24 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# NEXUS #1
 
-# Run and deploy your AI Studio app
-
-This contains everything you need to run your app locally.
-
-View your app in AI Studio: https://ai.studio/apps/e357b118-9b99-4535-8432-ccf2bd63fa89
+Lightweight OLED local audio player, universal MKV / x265 / E-AC3 video player, Video-to-MP3 converter, real-time file manager, Most Played tracker, custom transparent line themes, and themed PDF reader.
 
 ## Run Locally
 
-**Prerequisites:**  Node.js
-
+**Prerequisites:** Node.js 24+
 
 1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+   ```bash
+   npm install
+   ```
+2. Build and start the server:
+   ```bash
+   npm run build
+   npm run dev
+   ```
+3. Open `http://localhost:3000`.
+
+## Build Android APK on GitHub
+
+This repository includes `.github/workflows/build-apk.yml`. Pushing to `main` or `master` (or manually triggering the **Build Android APK** workflow in the **Actions** tab) compiles `NEXUS-1-debug.apk` and uploads it as a downloadable artifact (`NEXUS-1-APK`).
+
+> **Note:** Folders/files starting with `.` (`.github/`, `.gitignore`, `.env.example`) may appear hidden in some file managers. Keep them visible when uploading to GitHub so GitHub Actions detects `.github/workflows/build-apk.yml`.

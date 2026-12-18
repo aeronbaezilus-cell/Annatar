@@ -5,17 +5,42 @@
  */
 
 import {
-  prepareBrowserWindow,
-  renderBrowserWindowPage,
-  renderLinksInlinePanel,
-  stopBrowserWindowPolling,
-} from './nexusBrowserWindow';
+  clearVideoPlayLog,
+  recordVideoPlaySession,
+  renderMostPlayedView,
+  syncAudioPlayCounts,
+} from './nexusMostPlayed';
+import { initLineTheme, openLineColorModal } from './nexusLineTheme';
+import { initLetterTheme, openLetterColorModal } from './nexusTextTheme';
 import {
-  installNexusDiagnosticsCapture,
-  recordPlayerDiagnostic,
-  renderAiAnalystPage,
-} from './nexusAiAnalyst';
-import { resolveApiUrl } from './apkBridge';
+  ACCENT_SWATCHES,
+  applyDiyPreset,
+  getDiyTheme,
+  initDiyTheme,
+  openDiyThemeModal,
+  resetDefaultTheme,
+  setDiyAccentColor,
+} from './nexusDiyTheme';
+import { openVideoToMp3Modal } from './nexusVideoToMp3';
+import { openDataSaverModal } from './nexusDataSaver';
+import { initNexusFileOpener, requestSetAsMainOpener } from './nexusFileOpener';
+import { initPcWorkflow, openPcWorkflowModal } from './nexusPcWorkflow';
+import {
+  clearMediaProgress,
+  formatResumeTimestamp,
+  getMediaProgressEntry,
+  getSavedResumeSec,
+  hydrateTrackMetaMap,
+  saveMediaProgress,
+} from './nexusMediaProgress';
+import {
+  addSongsToClock,
+  getClockSongsCount,
+  initNexusClock,
+  mountHeaderClock,
+  openClockModal,
+  openFullClockScreen,
+} from './nexusClock';
 
 export type HubSectionId =
   | 'video'
@@ -25,7 +50,7 @@ export type HubSectionId =
   | 'history'
   | 'playlist'
   | 'private'
-  | 'browser';
+  | 'clock';
 
 export interface HubFileEntry {
   id: string;
@@ -38,7 +63,9 @@ export interface HubFileEntry {
   category?: string;
   extension?: string;
   nativeUrl?: string;
+  nativePath?: string;
   durationSec?: number;
+  file?: File;
 }
 
 export interface HubTrackMeta {
@@ -116,6 +143,13 @@ export interface HubAppSnapshot {
   openPermissions: () => void;
   uploadToFolder: (folderPath: string, files: FileList, opts?: { allowVideos?: boolean }) => void;
   createFolder: (parentPath: string, name: string) => void;
+  getVideoFile?: (entry: HubFileEntry) => Promise<File | Blob | null>;
+  injectAndOpenEntry?: (entry: HubFileEntry) => void;
+  onExportStandaloneHtml?: () => void;
+  onExportBackup?: () => void;
+  onImportBackupFile?: (file: File) => void;
+  openFolderPicker?: () => void;
+  addAllVideos?: () => void;
   showToast: (msg: string) => void;
 }
 
@@ -154,16 +188,17 @@ const SECTIONS: Array<{ id: HubSectionId; label: string }> = [
   { id: 'history', label: 'History' },
   { id: 'playlist', label: 'Playlist' },
   { id: 'private', label: 'Private' },
-  { id: 'browser', label: 'Browser' },
+  { id: 'clock', label: 'Clock' },
 ];
 
 let appState: HubAppSnapshot | null = null;
 let deControls: HubDeControls | null = null;
 let edControls: HubEdControls | null = null;
 let pendingVideoEntry: HubFileEntry | null = null;
+let pendingAudioMatch: { id: string; name: string; size: number } | null = null;
 let pendingEdFolder: { path: string; filter?: string } | null = null;
 
-let activeModalSection: HubSectionId | 'ai' | null = null;
+let activeModalSection: HubSectionId | null = null;
 let modalSearchQuery = '';
 let showPageSearch = false;
 let modalSubFilter = 'all';
@@ -178,6 +213,8 @@ const favChangeListeners = new Set<() => void>();
 let lastHistoryRecordAt = 0;
 let lastHistoryId = '';
 let lastHistoryPos = -1;
+let lastVideoPlaySessionId = '';
+let lastVideoPlayMaxPos = 0;
 let historyPersistTimer: number | null = null;
 let lastStateSignature = '';
 
@@ -545,16 +582,6 @@ function computeCounts(): Record<HubSectionId, number> {
   const playlists = appState?.playlists || [];
   const privFiles = getPrivateFiles();
   const privCount = privFiles.length > 0 ? privFiles.length : (appState?.lockedFolderPaths?.length || 0);
-  let browserCount = 2;
-  try {
-    const rawUrls = localStorage.getItem('nexus_recent_urls_v1');
-    if (rawUrls) {
-      const parsed = JSON.parse(rawUrls);
-      if (Array.isArray(parsed) && parsed.length > 0) browserCount = parsed.length;
-    }
-  } catch {
-    // ignore
-  }
 
   return {
     video: videos.length,
@@ -564,7 +591,7 @@ function computeCounts(): Record<HubSectionId, number> {
     history: history.length,
     playlist: playlists.length,
     private: privCount,
-    browser: browserCount,
+    clock: getClockSongsCount(),
   };
 }
 
@@ -659,12 +686,9 @@ function svgIcon(id: HubSectionId | 'heart' | 'heart-filled' | 'close' | 'back' 
       add('path', { d: 'M14.12 14.12a3 3 0 1 1-4.24-4.24' });
       add('line', { x1: '2', y1: '2', x2: '22', y2: '22' });
       break;
-    case 'browser':
+    case 'clock':
       add('circle', { cx: '12', cy: '12', r: '9' });
-      add('path', { d: 'M3.6 9h16.8' });
-      add('path', { d: 'M3.6 15h16.8' });
-      add('path', { d: 'M12 3a15 15 0 0 1 0 18' });
-      add('path', { d: 'M12 3a15 15 0 0 0 0 18' });
+      add('polyline', { points: '12 7 12 12 15.5 14' });
       break;
     case 'close':
       add('line', { x1: '18', y1: '6', x2: '6', y2: '18' });
@@ -744,21 +768,28 @@ function ensureStyles(): void {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      min-height: 32px;
-      padding: 0 8px;
+      min-height: 36px;
+      padding: 0 10px;
       border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      background: rgba(255, 255, 255, 0.025);
-      color: rgba(212, 212, 216, 0.8);
+      border: 1px solid var(--nexus-line-soft, rgba(34, 211, 238, 0.28));
+      background: rgba(8, 22, 34, 0.72);
+      color: var(--nexus-text-soft, rgba(165, 243, 252, 0.9));
       font-size: 11px;
       font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
       cursor: pointer;
-      transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 90ms cubic-bezier(0.16, 1, 0.3, 1), border-color 90ms, transform 75ms;
     }
     .nh-collapse-btn:hover {
-      background: rgba(255, 255, 255, 0.07);
-      border-color: rgba(255, 255, 255, 0.16);
-      color: rgba(255, 255, 255, 0.95);
+      background: rgba(14, 36, 54, 0.88);
+      border-color: var(--nexus-line-strong, rgba(250, 204, 21, 0.65));
+      color: #fde047;
+    }
+    .nh-collapse-btn:active {
+      transform: scale(0.95);
     }
     .nh-grid {
       display: grid;
@@ -778,27 +809,28 @@ function ensureStyles(): void {
       justify-content: center;
       min-height: 92px;
       padding: 10px 4px;
-      border-radius: 16px;
-      border: 1px solid rgba(255, 255, 255, 0.085);
-      background: rgba(255, 255, 255, 0.035);
-      color: rgba(244, 244, 245, 0.95);
+      clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+      border: 1px solid var(--nexus-line-mid, rgba(34, 211, 238, 0.32));
+      background: linear-gradient(145deg, rgba(9, 22, 34, 0.84), rgba(5, 12, 20, 0.9));
+      color: rgba(248, 250, 252, 0.95);
       cursor: pointer;
       user-select: none;
       touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
       contain: layout style;
-      transition: background-color 120ms cubic-bezier(0.16, 1, 0.3, 1),
-        border-color 120ms cubic-bezier(0.16, 1, 0.3, 1),
-        transform 100ms cubic-bezier(0.16, 1, 0.3, 1);
+      transition: background-color 90ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 90ms cubic-bezier(0.16, 1, 0.3, 1),
+        transform 75ms cubic-bezier(0.16, 1, 0.3, 1);
     }
     .nh-tile:hover {
-      background: rgba(255, 255, 255, 0.08);
-      border-color: rgba(255, 255, 255, 0.18);
+      background: linear-gradient(145deg, rgba(16, 36, 52, 0.92), rgba(8, 18, 28, 0.95));
+      border-color: var(--nexus-line-strong, rgba(250, 204, 21, 0.68));
     }
     .nh-tile:active {
-      transform: scale(0.96);
+      transform: scale(0.95);
     }
     .nh-tile:focus-visible, .nh-btn:focus-visible, .nh-icon-btn:focus-visible, .nh-back-btn:focus-visible, .nh-empty-cta:focus-visible, .nh-seg-btn:focus-visible {
-      outline: 2px solid rgba(255, 255, 255, 0.55);
+      outline: 2px solid rgba(250, 204, 21, 0.72);
       outline-offset: 2px;
     }
     .nh-icon-box {
@@ -807,10 +839,10 @@ function ensureStyles(): void {
       justify-content: center;
       width: 40px;
       height: 40px;
-      border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.11);
-      background: rgba(255, 255, 255, 0.045);
-      color: rgba(244, 244, 245, 0.92);
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+      border: 1px solid var(--nexus-line-mid, rgba(34, 211, 238, 0.55));
+      background: rgba(34, 211, 238, 0.08);
+      color: #67e8f9;
     }
     .nh-tile-label {
       margin-top: 8px;
@@ -819,15 +851,15 @@ function ensureStyles(): void {
       text-overflow: ellipsis;
       white-space: nowrap;
       font-size: 11.5px;
-      font-weight: 500;
+      font-weight: 600;
       letter-spacing: -0.01em;
-      color: rgba(244, 244, 245, 0.92);
+      color: rgba(248, 250, 252, 0.94);
     }
     .nh-tile-count {
       margin-top: 2px;
       font-size: 11px;
       font-variant-numeric: tabular-nums;
-      color: rgba(161, 161, 170, 0.85);
+      color: rgba(253, 224, 71, 0.88);
     }
 
     /* Full-Screen Transparent Frosted Page */
@@ -839,12 +871,11 @@ function ensureStyles(): void {
       flex-direction: column;
       width: 100%;
       height: 100dvh;
-      background: rgba(9, 9, 13, 0.88);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      color: #f4f4f5;
+      background: rgba(5, 11, 18, 0.96);
+      color: #f8fafc;
       overflow: hidden;
       contain: layout style;
+      transform: translateZ(0);
     }
     .nh-page-head {
       display: flex;
@@ -853,7 +884,7 @@ function ensureStyles(): void {
       gap: 12px;
       min-height: 58px;
       padding: 8px 14px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      border-bottom: 1px solid var(--nexus-line-soft, rgba(255, 255, 255, 0.07));
       background: rgba(255, 255, 255, 0.02);
       flex-shrink: 0;
     }
@@ -872,19 +903,24 @@ function ensureStyles(): void {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 36px;
-      height: 36px;
+      width: 44px;
+      height: 44px;
       border-radius: 9999px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--nexus-line-soft, rgba(255, 255, 255, 0.08));
       background: rgba(255, 255, 255, 0.05);
       color: #f4f4f5;
       cursor: pointer;
       flex-shrink: 0;
-      transition: background-color 140ms, border-color 140ms;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 90ms, border-color 90ms, transform 75ms;
     }
     .nh-back-btn:hover {
       background: rgba(255, 255, 255, 0.11);
-      border-color: rgba(255, 255, 255, 0.18);
+      border-color: var(--nexus-line-strong, rgba(255, 255, 255, 0.18));
+    }
+    .nh-back-btn:active {
+      transform: scale(0.94);
     }
     .nh-page-title {
       font-size: 18px;
@@ -903,7 +939,7 @@ function ensureStyles(): void {
     }
     .nh-search-bar-wrap {
       padding: 10px 16px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      border-bottom: 1px solid var(--nexus-line-soft, rgba(255, 255, 255, 0.06));
       background: rgba(255, 255, 255, 0.015);
       flex-shrink: 0;
     }
@@ -916,7 +952,7 @@ function ensureStyles(): void {
       min-height: 42px;
       padding: 0 14px;
       border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      border: 1px solid var(--nexus-line-mid, rgba(255, 255, 255, 0.1));
       background: rgba(255, 255, 255, 0.04);
     }
     .nh-search-input {
@@ -966,7 +1002,7 @@ function ensureStyles(): void {
       gap: 2px;
       padding: 3px;
       border-radius: 11px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--nexus-line-soft, rgba(255, 255, 255, 0.08));
       background: rgba(255, 255, 255, 0.025);
     }
     .nh-seg-btn {
@@ -980,6 +1016,8 @@ function ensureStyles(): void {
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
     .nh-seg-btn[data-active="true"] {
       background: rgba(255, 255, 255, 0.14);
@@ -990,25 +1028,30 @@ function ensureStyles(): void {
       align-items: center;
       justify-content: center;
       gap: 6px;
-      min-height: 42px;
+      min-height: 44px;
       padding: 0 16px;
       border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.13);
+      border: 1px solid var(--nexus-line-mid, rgba(255, 255, 255, 0.13));
       background: rgba(255, 255, 255, 0.055);
       color: #f4f4f5;
       font-size: 13px;
       font-weight: 500;
       white-space: nowrap;
       cursor: pointer;
-      transition: background-color 140ms, border-color 140ms;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 90ms, border-color 90ms, transform 75ms;
     }
     .nh-btn:hover {
       background: rgba(255, 255, 255, 0.11);
-      border-color: rgba(255, 255, 255, 0.24);
+      border-color: var(--nexus-line-strong, rgba(255, 255, 255, 0.24));
+    }
+    .nh-btn:active {
+      transform: scale(0.96);
     }
     .nh-btn-primary {
       background: rgba(255, 255, 255, 0.12);
-      border-color: rgba(255, 255, 255, 0.22);
+      border-color: var(--nexus-line-strong, rgba(255, 255, 255, 0.22));
       color: #ffffff;
     }
     .nh-icon-btn {
@@ -1023,11 +1066,16 @@ function ensureStyles(): void {
       color: rgba(228, 228, 231, 0.88);
       cursor: pointer;
       flex-shrink: 0;
-      transition: background-color 140ms, color 140ms;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 90ms, color 90ms, transform 75ms;
     }
     .nh-icon-btn:hover {
       background: rgba(255, 255, 255, 0.08);
       color: #ffffff;
+    }
+    .nh-icon-btn:active {
+      transform: scale(0.93);
     }
     .nh-body {
       display: flex;
@@ -1040,11 +1088,11 @@ function ensureStyles(): void {
       gap: 10px;
       min-height: 60px;
       padding: 6px 8px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      border-bottom: 1px solid var(--nexus-line-soft, rgba(255, 255, 255, 0.06));
       border-radius: 12px;
       touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
       contain: layout style;
-      transition: background-color 110ms;
     }
     .nh-row:hover {
       background: rgba(255, 255, 255, 0.05);
@@ -1062,6 +1110,11 @@ function ensureStyles(): void {
       cursor: pointer;
       padding: 4px 0;
       min-height: 44px;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .nh-row-main:active {
+      opacity: 0.78;
     }
     .nh-row-thumb {
       display: flex;
@@ -1070,7 +1123,7 @@ function ensureStyles(): void {
       width: 44px;
       height: 44px;
       border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      border: 1px solid var(--nexus-line-mid, rgba(255, 255, 255, 0.1));
       background: rgba(255, 255, 255, 0.04);
       color: rgba(228, 228, 231, 0.9);
       flex-shrink: 0;
@@ -1107,7 +1160,7 @@ function ensureStyles(): void {
       width: 100%;
       max-width: 360px;
       border-radius: 24px;
-      border: 1px solid rgba(255, 255, 255, 0.09);
+      border: 1px solid var(--nexus-line-mid, rgba(255, 255, 255, 0.09));
       background: rgba(255, 255, 255, 0.035);
       padding: 40px 24px;
       display: flex;
@@ -1123,7 +1176,7 @@ function ensureStyles(): void {
       width: 48px;
       height: 48px;
       border-radius: 14px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      border: 1px solid var(--nexus-line-mid, rgba(255, 255, 255, 0.12));
       background: rgba(255, 255, 255, 0.055);
       color: rgba(244, 244, 245, 0.92);
       margin-bottom: 4px;
@@ -1145,7 +1198,7 @@ function ensureStyles(): void {
       min-height: 44px;
       padding: 0 24px;
       border-radius: 9999px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      border: 1px solid var(--nexus-line-mid, rgba(255, 255, 255, 0.14));
       background: rgba(255, 255, 255, 0.06);
       color: #f4f4f5;
       font-size: 13.5px;
@@ -1155,13 +1208,13 @@ function ensureStyles(): void {
     }
     .nh-empty-cta:hover {
       background: rgba(255, 255, 255, 0.12);
-      border-color: rgba(255, 255, 255, 0.25);
+      border-color: var(--nexus-line-strong, rgba(255, 255, 255, 0.25));
     }
     .nh-form-box {
       margin: 4px 0 16px;
       padding: 14px;
       border-radius: 16px;
-      border: 1px solid rgba(255, 255, 255, 0.11);
+      border: 1px solid var(--nexus-line-mid, rgba(255, 255, 255, 0.11));
       background: rgba(255, 255, 255, 0.035);
       display: flex;
       flex-direction: column;
@@ -1171,19 +1224,122 @@ function ensureStyles(): void {
       min-height: 44px;
       padding: 0 12px;
       border-radius: 11px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      border: 1px solid var(--nexus-line-mid, rgba(255, 255, 255, 0.12));
       background: rgba(0, 0, 0, 0.25);
       color: #ffffff;
       font-size: 13.5px;
       outline: none;
     }
     .nh-input:focus {
-      border-color: rgba(255, 255, 255, 0.35);
+      border-color: var(--nexus-line-active, rgba(255, 255, 255, 0.35));
     }
     @media (prefers-reduced-motion: reduce) {
       .nh-tile, .nh-collapse-btn, .nh-back-btn, .nh-btn, .nh-icon-btn, .nh-row, .nh-empty-cta {
         transition: none !important;
       }
+    }
+
+    /* High-Contrast OLED Black & Custom Accent Support */
+    html[data-nx-accent="custom"] .nh-collapse-btn:hover,
+    html[data-nx-accent="custom"] .nh-tile:hover {
+      border-color: rgba(var(--nx-c1-rgb, 249, 115, 22), 0.78);
+    }
+    html[data-nx-accent="custom"] .nh-collapse-btn:hover,
+    html[data-nx-accent="custom"] .nh-tile-count {
+      color: var(--nx-c1-hi, #fb923c);
+    }
+    html[data-nx-accent="custom"] .nh-icon-box {
+      border-color: rgba(var(--nx-c1-rgb, 249, 115, 22), 0.52);
+      background: rgba(var(--nx-c1-rgb, 249, 115, 22), 0.14);
+      color: var(--nx-c1-hi, #fb923c);
+    }
+    html[data-nx-accent="custom"] .nh-tile:focus-visible,
+    html[data-nx-accent="custom"] .nh-btn:focus-visible,
+    html[data-nx-accent="custom"] .nh-icon-btn:focus-visible,
+    html[data-nx-accent="custom"] .nh-back-btn:focus-visible,
+    html[data-nx-accent="custom"] .nh-empty-cta:focus-visible,
+    html[data-nx-accent="custom"] .nh-seg-btn:focus-visible {
+      outline-color: var(--nx-c1, #f97316);
+    }
+    html[data-nx-accent="custom"] .nh-seg-btn[data-active="true"],
+    html[data-nx-accent="custom"] .nh-btn-primary {
+      background: var(--nx-c1, #f97316);
+      border-color: var(--nx-c1-hi, #fb923c);
+      color: var(--nx-c1-contrast, #09090b);
+      font-weight: 700;
+    }
+
+    html[data-nx-bg="oled"] .nh-tile,
+    html[data-nx-bg="oled-hc"] .nh-tile {
+      background: #000000 !important;
+      border-color: var(--nexus-line-mid, rgba(255, 255, 255, 0.24));
+      border-radius: 14px;
+      clip-path: none;
+    }
+    html[data-nx-bg="oled-hc"] .nh-tile {
+      border-width: 1.5px;
+      border-color: rgba(255, 255, 255, 0.42);
+    }
+    html[data-nx-bg="oled"][data-nx-hud="on"] .nh-tile,
+    html[data-nx-bg="oled-hc"][data-nx-hud="on"] .nh-tile {
+      clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+      border-radius: 0;
+    }
+    html[data-nx-bg="oled"] .nh-icon-box,
+    html[data-nx-bg="oled-hc"] .nh-icon-box {
+      border-radius: 10px;
+      clip-path: none;
+    }
+    html[data-nx-bg="oled"][data-nx-hud="on"] .nh-icon-box,
+    html[data-nx-bg="oled-hc"][data-nx-hud="on"] .nh-icon-box {
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+      border-radius: 0;
+    }
+    html[data-nx-bg="oled"] .nh-collapse-btn,
+    html[data-nx-bg="oled-hc"] .nh-collapse-btn,
+    html[data-nx-bg="oled"] .nh-page,
+    html[data-nx-bg="oled-hc"] .nh-page,
+    html[data-nx-bg="oled"] .nh-empty-card,
+    html[data-nx-bg="oled-hc"] .nh-empty-card,
+    html[data-nx-bg="oled"] .nh-form-box,
+    html[data-nx-bg="oled-hc"] .nh-form-box,
+    html[data-nx-bg="oled"] .nh-search-box,
+    html[data-nx-bg="oled-hc"] .nh-search-box,
+    html[data-nx-bg="oled"] .nh-input,
+    html[data-nx-bg="oled-hc"] .nh-input {
+      background: #000000 !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    html[data-nx-bg="oled"] .nh-page-head,
+    html[data-nx-bg="oled-hc"] .nh-page-head,
+    html[data-nx-bg="oled"] .nh-search-bar-wrap,
+    html[data-nx-bg="oled-hc"] .nh-search-bar-wrap {
+      background: #000000 !important;
+    }
+    html[data-nx-bg="oled-hc"] .nh-page-head,
+    html[data-nx-bg="oled-hc"] .nh-search-bar-wrap,
+    html[data-nx-bg="oled-hc"] .nh-search-box,
+    html[data-nx-bg="oled-hc"] .nh-row,
+    html[data-nx-bg="oled-hc"] .nh-empty-card,
+    html[data-nx-bg="oled-hc"] .nh-form-box,
+    html[data-nx-bg="oled-hc"] .nh-input,
+    html[data-nx-bg="oled-hc"] .nh-btn,
+    html[data-nx-bg="oled-hc"] .nh-back-btn,
+    html[data-nx-bg="oled-hc"] .nh-seg,
+    html[data-nx-bg="oled-hc"] .nh-collapse-btn {
+      border-color: rgba(255, 255, 255, 0.36);
+    }
+    html[data-nx-bg="oled-hc"] .nh-header-title,
+    html[data-nx-bg="oled-hc"] .nh-subheader-label,
+    html[data-nx-bg="oled-hc"] .nh-row-sub,
+    html[data-nx-bg="oled-hc"] .nh-empty-sub,
+    html[data-nx-bg="oled-hc"] .nh-seg-btn {
+      color: #e4e4e7;
+    }
+    html[data-nx-bg="oled-hc"] .nh-tile-label,
+    html[data-nx-bg="oled-hc"] .nh-row-title {
+      color: #ffffff;
     }
   `;
   document.head.appendChild(style);
@@ -1266,12 +1422,27 @@ function toggleVideoFavorite(entryOrId: string | HubFileEntry): boolean {
     }
   }
   refreshAllUI();
+  try {
+    window.dispatchEvent(new CustomEvent('nexus:video-favs-updated'));
+  } catch {}
   return next;
 }
 
 function recordVideoHistory(entry: HubFileEntry | null | undefined, positionSec = 0, durationSec = 0): void {
   if (!entry || !entry.id) return;
   const now = Date.now();
+  const isNewSession =
+    lastVideoPlaySessionId !== entry.id ||
+    (positionSec < 5 && lastVideoPlayMaxPos > 20);
+  if (isNewSession) {
+    lastVideoPlaySessionId = entry.id;
+    lastVideoPlayMaxPos = positionSec;
+    recordVideoPlaySession(entry.id);
+    refreshMostPlayedPanels();
+  } else if (positionSec > lastVideoPlayMaxPos) {
+    lastVideoPlayMaxPos = positionSec;
+  }
+
   const sameVideo = lastHistoryId === entry.id;
   if (sameVideo && now - lastHistoryRecordAt < 8000 && Math.abs(positionSec - lastHistoryPos) < 10) {
     return;
@@ -1298,8 +1469,12 @@ function recordVideoHistory(entry: HubFileEntry | null | undefined, positionSec 
   }
 }
 
-function openSection(section: HubSectionId | 'ai'): void {
+function openSection(section: HubSectionId): void {
   ensureStyles();
+  if (section === 'clock') {
+    openClockModal();
+    return;
+  }
   if (section === 'private' && appState) {
     if (appState.gestureLockEnabled && !appState.isSecurityUnlocked) {
       appState.requestUnlockFolder('Private Vault', 'Draw your finger gesture to access private folders & media', () => {
@@ -1324,14 +1499,12 @@ function openSection(section: HubSectionId | 'ai'): void {
 }
 
 function closeModal(): void {
-  stopBrowserWindowPolling();
   activeModalSection = null;
   showPageSearch = false;
   if (modalRootEl) {
     modalRootEl.remove();
     modalRootEl = null;
   }
-  refreshLinksPanels();
 }
 
 function triggerHiddenUpload(folderPath: string, accept: string, allowVideos: boolean): void {
@@ -1343,7 +1516,6 @@ function triggerHiddenUpload(folderPath: string, accept: string, allowVideos: bo
   input.addEventListener('change', () => {
     if (input.files && input.files.length > 0 && appState) {
       appState.uploadToFolder(folderPath, input.files, { allowVideos });
-      appState.showToast(`Added ${input.files.length} file(s)${folderPath ? ` to ${folderPath}` : ''}`);
     }
     input.remove();
   });
@@ -1392,6 +1564,13 @@ function renderTileGridInto(host: HTMLElement): void {
   title.textContent = 'Library Hub';
   header.appendChild(title);
 
+  const rightGroup = document.createElement('div');
+  rightGroup.style.display = 'flex';
+  rightGroup.style.alignItems = 'center';
+  rightGroup.style.flexWrap = 'wrap';
+  rightGroup.style.justifyContent = 'flex-end';
+  rightGroup.style.gap = '6px';
+
   const toggleBtn = document.createElement('button');
   toggleBtn.type = 'button';
   toggleBtn.className = 'nh-collapse-btn';
@@ -1404,7 +1583,8 @@ function renderTileGridInto(host: HTMLElement): void {
     setHubCollapsed(!collapsed);
     refreshAllUI();
   });
-  header.appendChild(toggleBtn);
+  rightGroup.appendChild(toggleBtn);
+  header.appendChild(rightGroup);
   wrapper.appendChild(header);
 
   if (!collapsed) {
@@ -1459,14 +1639,13 @@ function getSectionSubheader(section: HubSectionId, count: number): string {
       return count > 0 ? `Created Playlists · ${count}` : 'Created Playlists';
     case 'private':
       return count > 0 ? `Private Vault · ${count}` : 'Private Vault';
-    case 'browser':
-      return 'Brave · Google';
+    case 'clock':
+      return count > 0 ? `Clock Songs · ${count}` : 'Clock & Music Alarms';
   }
 }
 
 function renderModal(): void {
   if (!activeModalSection) {
-    stopBrowserWindowPolling();
     if (modalRootEl) {
       modalRootEl.remove();
       modalRootEl = null;
@@ -1481,67 +1660,6 @@ function renderModal(): void {
     modalRootEl.setAttribute('role', 'region');
     document.body.appendChild(modalRootEl);
   }
-
-  if (activeModalSection === 'browser') {
-    if (modalRootEl.getAttribute('data-nh-browser-mounted') === '1') {
-      return;
-    }
-    renderBrowserWindowPage(modalRootEl, {
-      onClose: closeModal,
-      onAddFile: () =>
-        triggerHiddenUpload('', 'video/*,.mkv,.avi,.mov,.wmv,.flv,.webm,.srt,.vtt,.ass,.ssa', true),
-      onToast: (msg) => appState?.showToast(msg),
-      onPlayStream: ({ url, title, profile }) => {
-        const cleanTitle = (title || 'Series Stream').replace(/\.mp4$/i, '');
-        const entry: HubFileEntry = {
-          id: `stream:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`,
-          name: `${cleanTitle}.mp4`,
-          size: 0,
-          lastModified: Date.now(),
-          mimeType: 'video/mp4',
-          category: 'video',
-          extension: 'mp4',
-          nativeUrl: resolveApiUrl(
-            `/api/browser/proxy-stream?url=${encodeURIComponent(url)}&profile=${encodeURIComponent(profile)}`
-          ),
-        };
-        playOrOpenEntry(entry);
-      },
-    });
-    return;
-  }
-
-  stopBrowserWindowPolling();
-  modalRootEl.removeAttribute('data-nh-browser-mounted');
-
-  if (activeModalSection === 'ai') {
-    if (modalRootEl.getAttribute('data-nh-ai-mounted') === '1') {
-      return;
-    }
-    renderAiAnalystPage(modalRootEl, {
-      onClose: closeModal,
-      onToast: (msg) => appState?.showToast(msg),
-      getSnapshot: () => ({
-        allEntriesCount: appState?.allEntries.length || 0,
-        audioCount: appState?.audioEntries.length || 0,
-        videoCount: getVideoEntriesVisible().length,
-        pdfCount: appState?.pdfEntries.length || 0,
-        foldersCount: getUniqueFolderList().length,
-        playlistsCount: appState?.playlists.length || 0,
-        lockedFoldersCount: appState?.lockedFolderPaths.length || 0,
-        gestureLockEnabled: Boolean(appState?.gestureLockEnabled),
-        isSecurityUnlocked: Boolean(appState?.isSecurityUnlocked),
-        activeWorkspace: appState?.activeWorkspace || 'audio',
-        activeTab: deControls?.activeTab || 'songs',
-        videoHistoryCount: videoHistory.length,
-        videoFavoritesCount: videoFavorites.size,
-        lastVideoName: videoHistory[0]?.name,
-      }),
-    });
-    return;
-  }
-
-  modalRootEl.removeAttribute('data-nh-ai-mounted');
 
   const scrollBody = modalRootEl.querySelector('.nh-page-scroll') as HTMLElement | null;
   const prevScrollTop = scrollBody ? scrollBody.scrollTop : 0;
@@ -1599,11 +1717,41 @@ function renderModal(): void {
   }
 
   if (activeModalSection === 'video') {
+    const addAllBtn = document.createElement('button');
+    addAllBtn.type = 'button';
+    addAllBtn.className = 'nh-collapse-btn';
+    addAllBtn.setAttribute('aria-label', 'Add All Videos');
+    addAllBtn.title = 'Add All Videos from Phone or Folder';
+    addAllBtn.style.minHeight = '36px';
+    addAllBtn.style.padding = '0 10px';
+    addAllBtn.style.borderColor = 'rgba(250, 204, 21, 0.45)';
+    addAllBtn.style.color = '#fde047';
+    addAllBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M12 10v6"/><path d="m9 13 3-3 3 3"/></svg><span>Add All</span>`;
+    addAllBtn.addEventListener('click', () => {
+      if (appState?.addAllVideos) {
+        appState.addAllVideos();
+      } else {
+        triggerHiddenUpload('', 'video/*,.mkv,.avi,.mov,.wmv,.flv,.webm,.srt,.vtt,.ass,.ssa', true);
+      }
+    });
+    headActions.appendChild(addAllBtn);
+
+    const mp3HdrBtn = document.createElement('button');
+    mp3HdrBtn.type = 'button';
+    mp3HdrBtn.className = 'nh-collapse-btn';
+    mp3HdrBtn.setAttribute('aria-label', 'Convert Video to MP3');
+    mp3HdrBtn.title = 'Video to MP3 Converter';
+    mp3HdrBtn.style.minHeight = '36px';
+    mp3HdrBtn.style.padding = '0 10px';
+    mp3HdrBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Video to MP3</span>`;
+    mp3HdrBtn.addEventListener('click', () => openVideoToMp3());
+    headActions.appendChild(mp3HdrBtn);
+
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
     addBtn.className = 'nh-icon-btn';
     addBtn.setAttribute('aria-label', 'Add Video');
-    addBtn.title = 'Add Video';
+    addBtn.title = 'Pick Individual Videos';
     addBtn.appendChild(svgIcon('plus-circle', 21));
     addBtn.addEventListener('click', () =>
       triggerHiddenUpload('', 'video/*,.mkv,.avi,.mov,.wmv,.flv,.webm,.srt,.vtt,.ass,.ssa', true)
@@ -1641,8 +1789,10 @@ function renderModal(): void {
       clrBtn.addEventListener('click', () => {
         videoHistory = [];
         saveVideoHistory([]);
+        clearVideoPlayLog();
         appState?.clearRecentlyPlayed();
         renderModal();
+        refreshMostPlayedPanels();
       });
       headActions.appendChild(clrBtn);
     }
@@ -1757,6 +1907,20 @@ function renderModal(): void {
         }
       )
     );
+  } else if (activeModalSection === 'history') {
+    subRow.appendChild(
+      createSegmentedControl(
+        [
+          { id: 'all', label: 'Recent' },
+          { id: 'most-played', label: 'Most Played' },
+        ],
+        modalSubFilter === 'most-played' ? 'most-played' : 'all',
+        (id) => {
+          modalSubFilter = id;
+          renderModal();
+        }
+      )
+    );
   }
 
   inner.appendChild(subRow);
@@ -1811,17 +1975,38 @@ function renderModalBodyInto(body: HTMLElement): void {
       );
     }
     if (videos.length === 0) {
-      body.appendChild(
-        createEmptyState(
-          'video',
-          modalSubFilter === 'favorites' ? 'No favorite videos yet' : 'No videos found',
-          modalSubFilter === 'favorites'
-            ? 'Tap the heart on any video to keep it in your Favorites.'
-            : 'Upload local MP4 or MKV videos (including x265 & EAC3) to watch them here.',
-          'Add Video',
-          () => triggerHiddenUpload('', 'video/*,.mkv,.avi,.mov,.wmv,.flv,.webm,.srt,.vtt,.ass,.ssa', true)
-        )
+      const isFavFilter = modalSubFilter === 'favorites';
+      const emptyEl = createEmptyState(
+        'video',
+        isFavFilter ? 'No favorite videos yet' : 'No videos found',
+        isFavFilter
+          ? 'Tap the heart on any video to keep it in your Favorites.'
+          : 'Import every video from your phone or folder in one tap, or pick specific video files.',
+        isFavFilter ? 'Add Video' : 'Add All Videos',
+        () => {
+          if (!isFavFilter && appState?.addAllVideos) {
+            appState.addAllVideos();
+          } else {
+            triggerHiddenUpload('', 'video/*,.mkv,.avi,.mov,.wmv,.flv,.webm,.srt,.vtt,.ass,.ssa', true);
+          }
+        }
       );
+      if (!isFavFilter) {
+        const card = emptyEl.querySelector('.nh-empty-card');
+        if (card) {
+          const pickBtn = document.createElement('button');
+          pickBtn.type = 'button';
+          pickBtn.className = 'nh-collapse-btn';
+          pickBtn.style.minHeight = '36px';
+          pickBtn.style.padding = '0 14px';
+          pickBtn.textContent = 'Pick Individual Videos';
+          pickBtn.addEventListener('click', () =>
+            triggerHiddenUpload('', 'video/*,.mkv,.avi,.mov,.wmv,.flv,.webm,.srt,.vtt,.ass,.ssa', true)
+          );
+          card.appendChild(pickBtn);
+        }
+      }
+      body.appendChild(emptyEl);
       return;
     }
 
@@ -1832,6 +2017,20 @@ function renderModalBodyInto(body: HTMLElement): void {
       const ext = (v.extension || v.name.split('.').pop() || '').toUpperCase();
       const sub = [res, dur, ext, formatBytes(v.size)].filter(Boolean).join(' · ');
       const isFav = videoFavorites.has(v.id);
+
+      const mp3Btn = document.createElement('button');
+      mp3Btn.type = 'button';
+      mp3Btn.className = 'nh-icon-btn';
+      mp3Btn.setAttribute('aria-label', 'Convert to MP3');
+      mp3Btn.title = 'Convert to MP3';
+      mp3Btn.style.fontSize = '11px';
+      mp3Btn.style.fontWeight = '700';
+      mp3Btn.style.letterSpacing = '0.03em';
+      mp3Btn.textContent = 'MP3';
+      mp3Btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openVideoToMp3(v);
+      });
 
       const favBtn = document.createElement('button');
       favBtn.type = 'button';
@@ -1845,7 +2044,7 @@ function renderModalBodyInto(body: HTMLElement): void {
       });
 
       body.appendChild(
-        createMediaRow('video', stripExt(v.name), sub, () => playOrOpenEntry(v), [favBtn])
+        createMediaRow('video', stripExt(v.name), sub, () => playOrOpenEntry(v), [mp3Btn, favBtn])
       );
     }
     return;
@@ -2035,6 +2234,10 @@ function renderModalBodyInto(body: HTMLElement): void {
   }
 
   if (activeModalSection === 'history') {
+    if (modalSubFilter === 'most-played') {
+      renderMostPlayedView(body, getMostPlayedDeps(), { hideHeading: true });
+      return;
+    }
     let hist = getHistoryItems();
     if (q) {
       hist = hist.filter(
@@ -2504,6 +2707,7 @@ function refreshAllUI(): void {
     }
     renderTileGridInto(host);
   }
+  refreshMostPlayedPanels();
   if (activeModalSection) {
     renderModal();
   }
@@ -2511,6 +2715,12 @@ function refreshAllUI(): void {
 
 function computeSnapshotSignature(s: HubAppSnapshot): string {
   const plSig = s.playlists.map((p) => `${p.id}:${p.trackIds.length}`).join(',');
+  let totalPlays = 0;
+  let maxLastPlayed = 0;
+  for (const m of Object.values(s.trackMetaMap)) {
+    totalPlays += m.playCount || 0;
+    if ((m.lastPlayedAt || 0) > maxLastPlayed) maxLastPlayed = m.lastPlayedAt || 0;
+  }
   return [
     s.allEntries.length,
     s.audioEntries.length,
@@ -2518,6 +2728,8 @@ function computeSnapshotSignature(s: HubAppSnapshot): string {
     s.pdfEntries.length,
     s.folders.length,
     Object.keys(s.trackMetaMap).length,
+    totalPlays,
+    maxLastPlayed,
     Object.keys(s.videoMetaMap).length,
     Object.keys(s.pdfStates).length,
     plSig,
@@ -2531,6 +2743,86 @@ function computeSnapshotSignature(s: HubAppSnapshot): string {
 
 function syncAppState(snapshot: HubAppSnapshot): void {
   appState = snapshot;
+  syncAudioPlayCounts(snapshot.audioEntries, snapshot.trackMetaMap);
+
+  initNexusFileOpener({
+    openPdf: (entry: HubFileEntry) => {
+      closeModal();
+      const existing = snapshot.pdfEntries.find(
+        (p) => (entry.nativePath && p.nativePath === entry.nativePath) || (p.name === entry.name && p.size === entry.size)
+      );
+      if (existing) {
+        snapshot.openPdf(existing);
+        snapshot.setWorkspace('pdf');
+        return;
+      }
+      if (entry.file) {
+        try {
+          const dt = new DataTransfer();
+          dt.items.add(entry.file);
+          snapshot.uploadToFolder('Opened Externally', dt.files, { allowVideos: true });
+        } catch {
+          // ignore DataTransfer fallback
+        }
+      }
+      if (snapshot.injectAndOpenEntry) {
+        snapshot.injectAndOpenEntry(entry);
+      } else {
+        snapshot.openPdf(entry);
+        snapshot.setWorkspace('pdf');
+      }
+    },
+    openAudio: (entry: HubFileEntry) => {
+      closeModal();
+      const existing = snapshot.audioEntries.find(
+        (a) => (entry.nativePath && a.nativePath === entry.nativePath) || (a.name === entry.name && a.size === entry.size)
+      );
+      if (existing) {
+        const queue = snapshot.audioEntries.map((a) => a.id);
+        snapshot.playAudioTrack(existing.id, queue.length ? queue : [existing.id]);
+        snapshot.setWorkspace('audio');
+        return;
+      }
+      if (entry.file) {
+        try {
+          const dt = new DataTransfer();
+          dt.items.add(entry.file);
+          pendingAudioMatch = { id: entry.id, name: entry.name, size: entry.size };
+          snapshot.uploadToFolder('Opened Externally', dt.files, { allowVideos: true });
+          snapshot.setWorkspace('audio');
+          return;
+        } catch {
+          // ignore
+        }
+      }
+      if (snapshot.injectAndOpenEntry) {
+        snapshot.injectAndOpenEntry(entry);
+      } else {
+        snapshot.playAudioTrack(entry.id, [entry.id]);
+        snapshot.setWorkspace('audio');
+      }
+    },
+    openVideo: (entry: HubFileEntry) => {
+      playOrOpenEntry({ ...entry, category: 'video' });
+    },
+    showToast: (msg: string) => snapshot.showToast(msg),
+  });
+
+  if (pendingAudioMatch) {
+    const matchTarget = pendingAudioMatch;
+    const found = snapshot.audioEntries.find(
+      (a) => a.id === matchTarget.id || (a.name === matchTarget.name && a.size === matchTarget.size)
+    );
+    if (found) {
+      pendingAudioMatch = null;
+      const queue = snapshot.audioEntries.map((a) => a.id);
+      setTimeout(() => {
+        appState?.playAudioTrack(found.id, queue.length ? queue : [found.id]);
+        appState?.setWorkspace('audio');
+      }, 0);
+    }
+  }
+
   const sig = computeSnapshotSignature(snapshot);
   if (sig === lastStateSignature) return;
   lastStateSignature = sig;
@@ -2604,64 +2896,234 @@ const origFavListener = () => {
 };
 favChangeListeners.add(origFavListener);
 
-const mountedLinksHosts = new Set<HTMLElement>();
+const mountedMostPlayedHosts = new Set<HTMLElement>();
 
-function getBrowserDeps(forInline: boolean) {
+function getMostPlayedDeps() {
   return {
-    onClose: closeModal,
-    onAddFile: () =>
-      triggerHiddenUpload('', 'video/*,.mkv,.avi,.mov,.wmv,.flv,.webm,.srt,.vtt,.ass,.ssa', true),
-    onToast: (msg: string) => appState?.showToast(msg),
-    onOpenWindow: forInline
-      ? () => {
-          prepareBrowserWindow({ mode: 'browser' });
-          openSection('browser');
-        }
-      : undefined,
-    onPlayStream: ({ url, title, profile }: { url: string; title: string; profile: 'brave' | 'google' }) => {
-      const cleanTitle = (title || 'Series Stream').replace(/\.mp4$/i, '');
-      const entry: HubFileEntry = {
-        id: `stream:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`,
-        name: `${cleanTitle}.mp4`,
-        size: 0,
-        lastModified: Date.now(),
-        mimeType: 'video/mp4',
-        category: 'video',
-        extension: 'mp4',
-        nativeUrl: resolveApiUrl(
-          `/api/browser/proxy-stream?url=${encodeURIComponent(url)}&profile=${encodeURIComponent(profile)}`
-        ),
-      };
+    audioEntries: appState?.audioEntries || [],
+    videoEntries: getVideoEntriesVisible(),
+    trackMetaMap: appState?.trackMetaMap || {},
+    videoMetaMap: appState?.videoMetaMap || {},
+    onPlayAudio: (id: string, queueIds: string[]) => {
+      if (!appState) return;
+      closeModal();
+      appState.playAudioTrack(id, queueIds);
+      appState.setWorkspace('audio');
+    },
+    onPlayVideo: (entry: HubFileEntry) => {
       playOrOpenEntry(entry);
     },
+    onToast: (msg: string) => appState?.showToast(msg),
   };
 }
 
-function refreshLinksPanels(): void {
-  for (const el of Array.from(mountedLinksHosts)) {
+function refreshMostPlayedPanels(): void {
+  for (const el of Array.from(mountedMostPlayedHosts)) {
     if (!el.isConnected) {
-      mountedLinksHosts.delete(el);
+      mountedMostPlayedHosts.delete(el);
       continue;
     }
-    renderLinksInlinePanel(el, getBrowserDeps(true));
+    renderMostPlayedView(el, getMostPlayedDeps());
   }
 }
 
-function mountLinksPanel(el: HTMLElement | null): void {
+function mountMostPlayedPanel(el: HTMLElement | null): void {
   if (!el) return;
-  mountedLinksHosts.add(el);
-  if (el.dataset.nhLinksMounted === '1') return;
-  el.dataset.nhLinksMounted = '1';
-  renderLinksInlinePanel(el, getBrowserDeps(true));
+  mountedMostPlayedHosts.add(el);
+  if (el.dataset.nhMostPlayedMounted === '1') return;
+  el.dataset.nhMostPlayedMounted = '1';
+  renderMostPlayedView(el, getMostPlayedDeps());
+}
+
+function openVideoToMp3(initialEntry?: HubFileEntry | null): void {
+  openVideoToMp3Modal(
+    {
+      getVideoEntries: () => getVideoEntriesVisible(),
+      getVideoDuration: (id: string) => appState?.videoMetaMap[id]?.duration || 0,
+      getVideoFile: appState?.getVideoFile
+        ? (en) => appState!.getVideoFile!(en as HubFileEntry)
+        : undefined,
+      saveToSongsFolder: appState
+        ? (folderName, files) => {
+            appState?.uploadToFolder(folderName, files, { allowVideos: true });
+          }
+        : undefined,
+      onToast: (msg: string) => appState?.showToast(msg),
+    },
+    initialEntry || null
+  );
+}
+
+function mountVideoMp3Button(el: HTMLElement | null, entry: HubFileEntry | null | undefined): void {
+  if (!el || !entry) return;
+  if (el.dataset.nhMp3Mounted !== '1') {
+    el.dataset.nhMp3Mounted = '1';
+    el.setAttribute('aria-label', 'Convert video to MP3');
+    el.title = 'Convert to MP3';
+    el.innerHTML = `<span style="font-size:10px;font-weight:700;letter-spacing:0.04em;padding:3px 6px;border-radius:7px;border:1px solid var(--nexus-line-mid, rgba(255,255,255,0.22));background:rgba(255,255,255,0.06);color:#f4f4f5;">MP3</span>`;
+  }
+  el.onclick = (e: MouseEvent) => {
+    e.stopPropagation();
+    openVideoToMp3(entry);
+  };
 }
 
 export function initNexusQuickHub(): void {
   if (typeof window === 'undefined') return;
-  installNexusDiagnosticsCapture();
+  initLineTheme();
+  initLetterTheme();
+  initDiyTheme();
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && activeModalSection) {
       closeModal();
     }
+  });
+
+  function hasOpenModal(): boolean {
+    if (activeModalSection) return true;
+    if (typeof document !== 'undefined') {
+      return !!document.querySelector('.nh-overlay, [data-nexus-modal="true"]');
+    }
+    return false;
+  }
+
+  initPcWorkflow({
+    togglePlayPause: () => {
+      const vc = (window as any).__NEXUS_VIDEO_PLAYER_CONTROLS__;
+      const ac = (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__;
+      if (vc?.togglePlayPause) vc.togglePlayPause();
+      else ac?.togglePlayPause?.();
+    },
+    seekDelta: (deltaSec: number) => {
+      const vc = (window as any).__NEXUS_VIDEO_PLAYER_CONTROLS__;
+      const ac = (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__;
+      if (vc?.seekDelta) vc.seekDelta(deltaSec);
+      else ac?.seekDelta?.(deltaSec);
+    },
+    adjustVolume: (delta: number) => {
+      const vc = (window as any).__NEXUS_VIDEO_PLAYER_CONTROLS__;
+      const ac = (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__;
+      if (vc?.adjustVolume) vc.adjustVolume(delta);
+      else ac?.adjustVolume?.(delta);
+    },
+    toggleMute: () => {
+      const vc = (window as any).__NEXUS_VIDEO_PLAYER_CONTROLS__;
+      const ac = (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__;
+      if (vc?.toggleMute) vc.toggleMute();
+      else ac?.toggleMute?.();
+    },
+    toggleFullscreen: () => {
+      const vc = (window as any).__NEXUS_VIDEO_PLAYER_CONTROLS__;
+      if (vc?.toggleFullscreen) {
+        vc.toggleFullscreen();
+        return;
+      }
+      try {
+        if (document.fullscreenElement) {
+          void document.exitFullscreen();
+        } else {
+          void document.documentElement.requestFullscreen?.();
+        }
+      } catch {
+        // ignore
+      }
+    },
+    togglePiP: () => {
+      const vc = (window as any).__NEXUS_VIDEO_PLAYER_CONTROLS__;
+      vc?.togglePiP?.();
+    },
+    openSearch: () => {
+      const ac = (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__;
+      if (ac?.openSearch) ac.openSearch();
+      else openSection('history');
+    },
+    openSettings: () => appState?.openPermissions?.(),
+    onImportFiles: (files: FileList | File[]) => {
+      const list = Array.from(files || []);
+      if (list.length === 0) return;
+      try {
+        const dt = new DataTransfer();
+        for (const f of list) dt.items.add(f);
+        appState?.uploadToFolder('', dt.files, { allowVideos: true });
+      } catch {
+        // ignore
+      }
+      if (list.length === 1) {
+        const f = list[0];
+        const ext = (f.name.split('.').pop() || '').toLowerCase();
+        const mime = (f.type || '').toLowerCase();
+        if (mime.includes('pdf') || ext === 'pdf') {
+          const entry: HubFileEntry = {
+            id: `local:${f.name}:${f.size}`,
+            name: f.name,
+            size: f.size,
+            lastModified: f.lastModified || Date.now(),
+            mimeType: f.type || 'application/pdf',
+            category: 'pdf',
+            extension: 'pdf',
+            file: f,
+          };
+          appState?.injectAndOpenEntry ? appState.injectAndOpenEntry(entry) : appState?.openPdf(entry);
+        } else if (
+          mime.startsWith('video/') ||
+          ['mkv', 'mp4', 'webm', 'mov', 'avi', 'm4v', 'ts'].includes(ext)
+        ) {
+          playOrOpenEntry({
+            id: `local:${f.name}:${f.size}`,
+            name: f.name,
+            size: f.size,
+            lastModified: f.lastModified || Date.now(),
+            mimeType: f.type || 'video/mp4',
+            category: 'video',
+            extension: ext,
+            file: f,
+          });
+        } else if (
+          mime.startsWith('audio/') ||
+          [
+            'mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg', 'opus', 'mka',
+            'wma', 'alac', 'aiff', 'aif', 'aifc', 'amr', 'ac3', 'eac3',
+            'ec3', 'dts', 'wv', 'ape', 'tta', 'weba', 'm4b', 'caf',
+            'mpc', 'mid', 'midi',
+          ].includes(ext)
+        ) {
+          pendingAudioMatch = { id: `local:${f.name}:${f.size}`, name: f.name, size: f.size };
+        }
+      }
+    },
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
+
+  initNexusClock({
+    getAudioEntries: () => appState?.audioEntries || [],
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    getPlaybackInfo: () => {
+      const ac = (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__;
+      if (ac?.getPlaybackInfo) return ac.getPlaybackInfo();
+      return { currentTrackId: null, isPlaying: false, title: '', artist: '' };
+    },
+    playAudioTrack: (id: string, queueIds?: string[]) => {
+      appState?.playAudioTrack(id, queueIds);
+    },
+    togglePlayPause: () => {
+      const ac = (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__;
+      ac?.togglePlayPause?.();
+    },
+    pauseAudio: () => {
+      const ac = (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__;
+      ac?.pauseAudio?.();
+    },
+    prevTrack: () => {
+      const ac = (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__;
+      ac?.prevTrack?.();
+    },
+    nextTrack: () => {
+      const ac = (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__;
+      ac?.nextTrack?.();
+    },
+    setWorkspace: (ws: string) => appState?.setWorkspace(ws),
+    showToast: (msg: string) => appState?.showToast(msg),
+    onClockStateChange: () => refreshAllUI(),
   });
 
   (window as any).__NEXUS_HUB__ = {
@@ -2669,13 +3131,76 @@ export function initNexusQuickHub(): void {
     syncDeControls,
     syncEdControls,
     mountTileGrid,
-    mountLinksPanel,
+    mountMostPlayedPanel,
+    mountHeaderClock,
+    openClockModal,
+    openFullClockScreen,
+    addSongsToClock,
+    openLineColorModal,
+    openLetterColorModal,
+    openDiyThemeModal: () => openDiyThemeModal({ onToast: (msg) => appState?.showToast(msg) }),
+    applyDiyPreset: (id: string) => {
+      const cfg = applyDiyPreset(id);
+      appState?.showToast(`Theme: ${cfg.label}`);
+      return cfg;
+    },
+    setDiyAccentColor: (hex: string) => {
+      const cfg = setDiyAccentColor(hex);
+      appState?.showToast(`Accent: ${cfg.primaryHex.toUpperCase()}`);
+      return cfg;
+    },
+    getAccentSwatches: () => ACCENT_SWATCHES,
+    resetDefaultTheme: () => {
+      const cfg = resetDefaultTheme();
+      appState?.showToast('Restored Original Default player theme');
+      return cfg;
+    },
+    getDiyTheme,
+    mountDiyThemeLabel: (el: HTMLElement | null) => {
+      if (el) el.textContent = getDiyTheme().label;
+    },
+    openDataSaverModal: () => openDataSaverModal((msg) => appState?.showToast(msg)),
+    openPcWorkflowModal: (opts?: any) =>
+      openPcWorkflowModal({
+        onDownloadOfflineHtml: opts?.onDownloadOfflineHtml || appState?.onExportStandaloneHtml,
+        onOpenFolderPicker: opts?.onOpenFolderPicker || appState?.openFolderPicker,
+        onSetMainOpener:
+          opts?.onSetMainOpener ||
+          (() => void requestSetAsMainOpener((m) => appState?.showToast(m))),
+        onToast: opts?.onToast || ((m: string) => appState?.showToast(m)),
+      }),
+    requestSetAsMainOpener: (cb?: (m: string) => void) =>
+      void requestSetAsMainOpener(cb || ((m) => appState?.showToast(m))),
+    initNexusFileOpener,
+    initPcWorkflow,
+    openVideoToMp3,
     openSection,
     closeModal,
+    hasOpenModal,
     recordVideoHistory,
-    recordDiagnostic: recordPlayerDiagnostic,
     toggleVideoFavorite,
     isVideoFavorite,
     mountVideoFavButton,
+    mountVideoMp3Button,
+    saveMediaProgress,
+    getSavedResumeSec,
+    getMediaProgressEntry,
+    clearMediaProgress,
+    hydrateTrackMetaMap,
+    formatResumeTimestamp,
+    triggerExportBackup: () => appState?.onExportBackup?.(),
+    triggerImportBackup: (file: File) => appState?.onImportBackupFile?.(file),
+    refreshAfterBackupRestore: () => {
+      initLineTheme();
+      initLetterTheme();
+      initDiyTheme();
+      refreshAllUI();
+      try {
+        window.dispatchEvent(new CustomEvent('nexus:video-favs-updated'));
+        window.dispatchEvent(new CustomEvent('nexus-pc-mode-change'));
+      } catch {
+        // ignore
+      }
+    },
   };
 }
