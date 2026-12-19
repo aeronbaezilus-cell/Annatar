@@ -405,7 +405,21 @@ async function readEntryByteRange(
   }
 
   const loopback = await getNativeLoopbackUrl(entry);
-  const rangeTargetUrl = loopback?.url;
+  let rangeTargetUrl = loopback?.url;
+  if (!rangeTargetUrl && typeof window !== 'undefined') {
+    if (entry.nativePath) {
+      const desk = (
+        window as unknown as {
+          __NEXUS_DESKTOP__?: { resolveNativeUrl?: (p: string) => string };
+        }
+      ).__NEXUS_DESKTOP__;
+      const freshUrl = desk?.resolveNativeUrl?.(entry.nativePath);
+      if (freshUrl) rangeTargetUrl = freshUrl;
+    }
+    if (!rangeTargetUrl && entry.nativeUrl && /^https?:\/\/127\.0\.0\.1/i.test(entry.nativeUrl)) {
+      rangeTargetUrl = entry.nativeUrl;
+    }
+  }
   if (rangeTargetUrl) {
     try {
       const endByte = Math.max(offset, offset + length - 1);
@@ -614,6 +628,588 @@ export async function checkAudioRequirementForNativeVideo(
     }
   }
   return { status: 'ok' };
+}
+
+export interface MkvAudioTrackInfo {
+  audioIndex: number;
+  trackNumber: number;
+  language: string;
+  languageLabel: string;
+  name: string;
+  codec: string;
+  channels: number;
+  isDefault: boolean;
+  isForced: boolean;
+  displayLabel: string;
+}
+
+const mkvAudioTracksCache = new Map<string, MkvAudioTrackInfo[]>();
+const mkvAudioTracksInFlight = new Map<string, Promise<MkvAudioTrackInfo[]>>();
+
+const ISO3_TO_ISO1: Record<string, string> = {
+  eng: 'en',
+  jpn: 'ja',
+  spa: 'es',
+  fra: 'fr',
+  fre: 'fr',
+  deu: 'de',
+  ger: 'de',
+  ita: 'it',
+  por: 'pt',
+  rus: 'ru',
+  kor: 'ko',
+  zho: 'zh',
+  chi: 'zh',
+  cmn: 'zh',
+  yue: 'zh',
+  ara: 'ar',
+  hin: 'hi',
+  tha: 'th',
+  vie: 'vi',
+  ind: 'id',
+  pol: 'pl',
+  nld: 'nl',
+  dut: 'nl',
+  tur: 'tr',
+  ukr: 'uk',
+  ces: 'cs',
+  cze: 'cs',
+  swe: 'sv',
+  nor: 'no',
+  dan: 'da',
+  fin: 'fi',
+  hun: 'hu',
+  ron: 'ro',
+  rum: 'ro',
+  ell: 'el',
+  gre: 'el',
+  heb: 'he',
+  msa: 'ms',
+  may: 'ms',
+  tgl: 'tl',
+  fil: 'tl',
+  cat: 'ca',
+  ben: 'bn',
+  tam: 'ta',
+  tel: 'te',
+};
+
+const LANG_LABEL_FALLBACK: Record<string, string> = {
+  en: 'English',
+  ja: 'Japanese',
+  es: 'Spanish',
+  fr: 'French',
+  de: 'German',
+  it: 'Italian',
+  pt: 'Portuguese',
+  ru: 'Russian',
+  ko: 'Korean',
+  zh: 'Chinese',
+  ar: 'Arabic',
+  hi: 'Hindi',
+  th: 'Thai',
+  vi: 'Vietnamese',
+  id: 'Indonesian',
+  pl: 'Polish',
+  nl: 'Dutch',
+  tr: 'Turkish',
+  uk: 'Ukrainian',
+  cs: 'Czech',
+  sv: 'Swedish',
+  no: 'Norwegian',
+  da: 'Danish',
+  fi: 'Finnish',
+  hu: 'Hungarian',
+  ro: 'Romanian',
+  el: 'Greek',
+  he: 'Hebrew',
+  ms: 'Malay',
+  tl: 'Filipino',
+  ca: 'Catalan',
+  bn: 'Bengali',
+  ta: 'Tamil',
+  tel: 'Telugu',
+  und: 'Unknown',
+};
+
+const AUDIO_LANG_PREF_KEY = 'nexus_video_audio_lang_v1';
+const AUDIO_TRACK_CHOICE_KEY = 'nexus_video_audio_pref_v1';
+
+export function normalizeAudioLang(raw?: string | null): string {
+  const clean = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/_/g, '-');
+  if (!clean || clean === 'und' || clean === 'unknown' || clean === 'mul' || clean === 'zxx') {
+    return 'und';
+  }
+  const primary = clean.split('-')[0];
+  if (ISO3_TO_ISO1[primary]) return ISO3_TO_ISO1[primary];
+  if (/^[a-z]{2}$/.test(primary)) return primary;
+  return primary;
+}
+
+export function formatAudioLanguageLabel(raw?: string | null): string {
+  const code = normalizeAudioLang(raw);
+  if (code === 'und') return '';
+  if (LANG_LABEL_FALLBACK[code]) return LANG_LABEL_FALLBACK[code];
+  try {
+    if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+      const dn = new Intl.DisplayNames(['en'], { type: 'language' });
+      const label = dn.of(code);
+      if (label && label.toLowerCase() !== code.toLowerCase()) return label;
+    }
+  } catch {
+    // ignore
+  }
+  return code.toUpperCase();
+}
+
+function formatMkvCodecId(codecId: string): string {
+  const c = codecId.toUpperCase();
+  if (c.includes('OPUS')) return 'Opus';
+  if (c.includes('AAC')) return 'AAC';
+  if (c.includes('EAC3')) return 'E-AC3';
+  if (c.includes('AC3')) return 'AC3';
+  if (c.includes('DTS')) return 'DTS';
+  if (c.includes('TRUEHD')) return 'TrueHD';
+  if (c.includes('FLAC')) return 'FLAC';
+  if (c.includes('VORBIS')) return 'Vorbis';
+  if (c.includes('MPEG/L3')) return 'MP3';
+  if (c.includes('MPEG/L2')) return 'MP2';
+  if (c.includes('PCM')) return 'PCM';
+  return c.replace(/^A_/, '').split('/')[0] || '';
+}
+
+function readEbmlVintId(buf: Uint8Array, pos: number): { id: number; len: number } | null {
+  if (pos >= buf.length) return null;
+  const first = buf[pos];
+  if (first === 0) return null;
+  let len = 1;
+  let mask = 0x80;
+  while (len <= 4 && (first & mask) === 0) {
+    mask >>= 1;
+    len += 1;
+  }
+  if (len > 4 || pos + len > buf.length) return null;
+  let id = 0;
+  for (let i = 0; i < len; i += 1) {
+    id = id * 256 + buf[pos + i];
+  }
+  return { id, len };
+}
+
+function readEbmlVintSize(
+  buf: Uint8Array,
+  pos: number,
+): { size: number; len: number; unknown: boolean } | null {
+  if (pos >= buf.length) return null;
+  const first = buf[pos];
+  if (first === 0) return null;
+  let len = 1;
+  let mask = 0x80;
+  while (len <= 8 && (first & mask) === 0) {
+    mask >>= 1;
+    len += 1;
+  }
+  if (len > 8 || pos + len > buf.length) return null;
+  let val = first & (mask - 1);
+  let allOnes = val === mask - 1;
+  for (let i = 1; i < len; i += 1) {
+    const b = buf[pos + i];
+    if (b !== 0xff) allOnes = false;
+    val = val * 256 + b;
+  }
+  return { size: val, len, unknown: allOnes };
+}
+
+function readEbmlUint(buf: Uint8Array, start: number, len: number): number {
+  let v = 0;
+  const end = Math.min(buf.length, start + len);
+  for (let i = start; i < end; i += 1) {
+    v = v * 256 + buf[i];
+  }
+  return v;
+}
+
+function readEbmlString(buf: Uint8Array, start: number, len: number): string {
+  const end = Math.min(buf.length, start + len);
+  let actualEnd = end;
+  while (actualEnd > start && buf[actualEnd - 1] === 0) actualEnd -= 1;
+  try {
+    return new TextDecoder('utf-8').decode(buf.subarray(start, actualEnd)).trim();
+  } catch {
+    let s = '';
+    for (let i = start; i < actualEnd; i += 1) s += String.fromCharCode(buf[i]);
+    return s.trim();
+  }
+}
+
+function buildAudioDisplayLabel(
+  audioIndex: number,
+  languageLabel: string,
+  name: string,
+  codec: string,
+  channels: number,
+): string {
+  const chText =
+    channels === 6 ? '5.1' : channels === 8 ? '7.1' : channels > 0 ? `${channels}ch` : '';
+  const techParts = [codec, chText].filter(Boolean).join(' ');
+  const main =
+    name && languageLabel && !name.toLowerCase().includes(languageLabel.toLowerCase())
+      ? `${languageLabel} · ${name}`
+      : name || languageLabel || `Audio Track ${audioIndex + 1}`;
+  return techParts ? `${main} (${techParts})` : main;
+}
+
+function parseEbmlTracksPayload(buf: Uint8Array, start: number, end: number): MkvAudioTrackInfo[] {
+  const tracks: MkvAudioTrackInfo[] = [];
+  let p = start;
+  const limit = Math.min(buf.length, end);
+
+  while (p < limit) {
+    const idRes = readEbmlVintId(buf, p);
+    if (!idRes) break;
+    const szRes = readEbmlVintSize(buf, p + idRes.len);
+    if (!szRes) break;
+    const dataStart = p + idRes.len + szRes.len;
+    const dataEnd = szRes.unknown ? limit : Math.min(limit, dataStart + szRes.size);
+
+    if (idRes.id === 0xae) {
+      let tp = dataStart;
+      let trackNumber = tracks.length + 1;
+      let trackType = 0;
+      let codecId = '';
+      let langIso2 = '';
+      let langBcp47 = '';
+      let name = '';
+      let channels = 0;
+      let flagDefault = 1; // Matroska default is 1 if omitted
+      let flagForced = 0;
+
+      while (tp < dataEnd) {
+        const cid = readEbmlVintId(buf, tp);
+        if (!cid) break;
+        const csz = readEbmlVintSize(buf, tp + cid.len);
+        if (!csz) break;
+        const cdStart = tp + cid.len + csz.len;
+        const cdEnd = csz.unknown ? dataEnd : Math.min(dataEnd, cdStart + csz.size);
+        const cdLen = Math.max(0, cdEnd - cdStart);
+
+        if (cid.id === 0xd7) trackNumber = readEbmlUint(buf, cdStart, cdLen);
+        else if (cid.id === 0x83) trackType = readEbmlUint(buf, cdStart, cdLen);
+        else if (cid.id === 0x86) codecId = readEbmlString(buf, cdStart, cdLen);
+        else if (cid.id === 0x22b59c) langIso2 = readEbmlString(buf, cdStart, cdLen);
+        else if (cid.id === 0x22b59d) langBcp47 = readEbmlString(buf, cdStart, cdLen);
+        else if (cid.id === 0x536e) name = readEbmlString(buf, cdStart, cdLen);
+        else if (cid.id === 0x88) flagDefault = readEbmlUint(buf, cdStart, cdLen);
+        else if (cid.id === 0x55aa) flagForced = readEbmlUint(buf, cdStart, cdLen);
+        else if (cid.id === 0xe1) {
+          let ap = cdStart;
+          while (ap < cdEnd) {
+            const aid = readEbmlVintId(buf, ap);
+            if (!aid) break;
+            const asz = readEbmlVintSize(buf, ap + aid.len);
+            if (!asz) break;
+            const adStart = ap + aid.len + asz.len;
+            const adEnd = asz.unknown ? cdEnd : Math.min(cdEnd, adStart + asz.size);
+            if (aid.id === 0x9f) {
+              channels = readEbmlUint(buf, adStart, Math.max(0, adEnd - adStart));
+            }
+            if (adEnd <= ap) break;
+            ap = adEnd;
+          }
+        }
+        if (cdEnd <= tp) break;
+        tp = cdEnd;
+      }
+
+      if (trackType === 2) {
+        const idx = tracks.length;
+        const language = normalizeAudioLang(langBcp47 || langIso2 || 'und');
+        const languageLabel = formatAudioLanguageLabel(language);
+        const codec = formatMkvCodecId(codecId);
+        tracks.push({
+          audioIndex: idx,
+          trackNumber,
+          language,
+          languageLabel,
+          name,
+          codec,
+          channels,
+          isDefault: flagDefault === 1,
+          isForced: flagForced === 1,
+          displayLabel: buildAudioDisplayLabel(idx, languageLabel, name, codec, channels),
+        });
+      }
+    }
+
+    if (dataEnd <= p) break;
+    p = dataEnd;
+  }
+
+  return tracks;
+}
+
+function findTracksOffsetFromSeekHead(buf: Uint8Array, start: number, end: number): number | null {
+  let p = start;
+  const limit = Math.min(buf.length, end);
+  while (p < limit) {
+    const idRes = readEbmlVintId(buf, p);
+    if (!idRes) break;
+    const szRes = readEbmlVintSize(buf, p + idRes.len);
+    if (!szRes) break;
+    const dataStart = p + idRes.len + szRes.len;
+    const dataEnd = szRes.unknown ? limit : Math.min(limit, dataStart + szRes.size);
+
+    if (idRes.id === 0x4dbb) {
+      let sp = dataStart;
+      let seekId = 0;
+      let seekPos = -1;
+      while (sp < dataEnd) {
+        const sid = readEbmlVintId(buf, sp);
+        if (!sid) break;
+        const ssz = readEbmlVintSize(buf, sp + sid.len);
+        if (!ssz) break;
+        const sdStart = sp + sid.len + ssz.len;
+        const sdEnd = ssz.unknown ? dataEnd : Math.min(dataEnd, sdStart + ssz.size);
+        const sdLen = Math.max(0, sdEnd - sdStart);
+        if (sid.id === 0x53ab) seekId = readEbmlUint(buf, sdStart, sdLen);
+        else if (sid.id === 0x53ac) seekPos = readEbmlUint(buf, sdStart, sdLen);
+        if (sdEnd <= sp) break;
+        sp = sdEnd;
+      }
+      if (seekId === 0x1654ae6b && seekPos >= 0) {
+        return seekPos;
+      }
+    }
+
+    if (dataEnd <= p) break;
+    p = dataEnd;
+  }
+  return null;
+}
+
+function parseEbmlSegmentBuffer(buf: Uint8Array): {
+  tracks: MkvAudioTrackInfo[];
+  tracksOffsetAbs: number | null;
+} {
+  if (
+    buf.length < 16 ||
+    buf[0] !== 0x1a ||
+    buf[1] !== 0x45 ||
+    buf[2] !== 0xdf ||
+    buf[3] !== 0xa3
+  ) {
+    return { tracks: [], tracksOffsetAbs: null };
+  }
+
+  let p = 0;
+  let segDataStart = -1;
+  while (p < buf.length) {
+    const idRes = readEbmlVintId(buf, p);
+    if (!idRes) break;
+    const szRes = readEbmlVintSize(buf, p + idRes.len);
+    if (!szRes) break;
+    const dataStart = p + idRes.len + szRes.len;
+    if (idRes.id === 0x18538067) {
+      segDataStart = dataStart;
+      break;
+    }
+    if (szRes.unknown) break;
+    const next = dataStart + szRes.size;
+    if (next <= p || next > buf.length) break;
+    p = next;
+  }
+  if (segDataStart < 0) return { tracks: [], tracksOffsetAbs: null };
+
+  let sp = segDataStart;
+  let tracksOffsetAbs: number | null = null;
+  while (sp < buf.length) {
+    const idRes = readEbmlVintId(buf, sp);
+    if (!idRes) break;
+    const szRes = readEbmlVintSize(buf, sp + idRes.len);
+    if (!szRes) break;
+    const dataStart = sp + idRes.len + szRes.len;
+    const dataEnd = szRes.unknown ? buf.length : dataStart + szRes.size;
+
+    if (idRes.id === 0x1654ae6b) {
+      if (dataEnd <= buf.length || szRes.unknown) {
+        return {
+          tracks: parseEbmlTracksPayload(buf, dataStart, Math.min(buf.length, dataEnd)),
+          tracksOffsetAbs: sp,
+        };
+      }
+      return { tracks: [], tracksOffsetAbs: sp };
+    }
+
+    if (idRes.id === 0x114d9b74 && dataEnd <= buf.length && tracksOffsetAbs === null) {
+      const rel = findTracksOffsetFromSeekHead(buf, dataStart, dataEnd);
+      if (rel !== null) tracksOffsetAbs = segDataStart + rel;
+    }
+
+    // Stop scanning once media Cluster starts
+    if (idRes.id === 0x1f43b675) break;
+    if (szRes.unknown || dataEnd <= sp || dataEnd > buf.length) break;
+    sp = dataEnd;
+  }
+
+  return { tracks: [], tracksOffsetAbs };
+}
+
+export async function parseMkvAudioTracksQuick(
+  entry: VideoEntryLike,
+  getFile: (entry: VideoEntryLike) => Promise<File | Blob | null>,
+): Promise<MkvAudioTrackInfo[]> {
+  if (!/\.(mkv|webm|mka)$/i.test(entry.name || '')) return [];
+  const fp = fileFingerprint(entry);
+  const cached = mkvAudioTracksCache.get(fp);
+  if (cached) return cached;
+  const inflight = mkvAudioTracksInFlight.get(fp);
+  if (inflight) return inflight;
+
+  const task = (async (): Promise<MkvAudioTrackInfo[]> => {
+    try {
+      const total = entry.size || entry.file?.size || 0;
+      const headLen = total > 0 ? Math.min(total, 512 * 1024) : 512 * 1024;
+      const head = await readEntryByteRange(entry, getFile, 0, headLen);
+      if (!head || head.byteLength < 16) return [];
+
+      let parsed = parseEbmlSegmentBuffer(head);
+      if (parsed.tracks.length > 0) {
+        mkvAudioTracksCache.set(fp, parsed.tracks);
+        return parsed.tracks;
+      }
+
+      if (parsed.tracksOffsetAbs !== null && (total === 0 || parsed.tracksOffsetAbs < total)) {
+        const readLen =
+          total > 0 ? Math.min(total - parsed.tracksOffsetAbs, 512 * 1024) : 512 * 1024;
+        const tBuf = await readEntryByteRange(entry, getFile, parsed.tracksOffsetAbs, readLen);
+        if (tBuf && tBuf.byteLength > 8) {
+          const tid = readEbmlVintId(tBuf, 0);
+          const tsz = tid ? readEbmlVintSize(tBuf, tid.len) : null;
+          if (tid && tsz && tid.id === 0x1654ae6b) {
+            const start = tid.len + tsz.len;
+            const end = tsz.unknown ? tBuf.length : Math.min(tBuf.length, start + tsz.size);
+            const found = parseEbmlTracksPayload(tBuf, start, end);
+            if (found.length > 0) {
+              mkvAudioTracksCache.set(fp, found);
+              return found;
+            }
+          }
+        }
+      }
+
+      if (total === 0 || total > headLen) {
+        const bigLen = total > 0 ? Math.min(total, 2 * 1024 * 1024) : 2 * 1024 * 1024;
+        const big = await readEntryByteRange(entry, getFile, 0, bigLen);
+        if (big && big.byteLength > head.byteLength) {
+          parsed = parseEbmlSegmentBuffer(big);
+          if (parsed.tracks.length > 0) {
+            mkvAudioTracksCache.set(fp, parsed.tracks);
+            return parsed.tracks;
+          }
+        }
+      }
+      return [];
+    } catch {
+      return [];
+    } finally {
+      mkvAudioTracksInFlight.delete(fp);
+    }
+  })();
+
+  mkvAudioTracksInFlight.set(fp, task);
+  return task;
+}
+
+export function getPreferredVideoAudioLang(): string {
+  try {
+    const val = localStorage.getItem(AUDIO_LANG_PREF_KEY);
+    if (val && typeof val === 'string') return val.trim().toLowerCase() || 'auto';
+  } catch {
+    // ignore
+  }
+  return 'auto';
+}
+
+export function setPreferredVideoAudioLang(lang: string): void {
+  try {
+    localStorage.setItem(AUDIO_LANG_PREF_KEY, String(lang || 'auto').trim().toLowerCase() || 'auto');
+  } catch {
+    // ignore
+  }
+}
+
+export function getSavedVideoTrackChoice(videoKey: string): number | null {
+  try {
+    const raw = localStorage.getItem(AUDIO_TRACK_CHOICE_KEY);
+    if (!raw) return null;
+    const map = JSON.parse(raw) as Record<string, number>;
+    const v = map[videoKey];
+    return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setSavedVideoTrackChoice(videoKey: string, trackIndex: number): void {
+  try {
+    const raw = localStorage.getItem(AUDIO_TRACK_CHOICE_KEY);
+    const map = (raw ? JSON.parse(raw) : {}) as Record<string, number>;
+    map[videoKey] = trackIndex;
+    const keys = Object.keys(map);
+    if (keys.length > 200) {
+      for (const k of keys.slice(0, keys.length - 200)) delete map[k];
+    }
+    localStorage.setItem(AUDIO_TRACK_CHOICE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+export function pickPreferredAudioTrackIndex(
+  tracks: Array<{ language?: string; name?: string; label?: string; isDefault?: boolean }>,
+  preferredLang?: string,
+): number {
+  if (!tracks || tracks.length <= 1) return 0;
+  const pref = String(preferredLang || getPreferredVideoAudioLang() || 'auto')
+    .trim()
+    .toLowerCase();
+
+  const defaultIdx = (() => {
+    const i = tracks.findIndex((t) => Boolean(t.isDefault));
+    return i >= 0 ? i : 0;
+  })();
+
+  if (pref === 'default') return defaultIdx;
+
+  const targetLang =
+    pref === 'auto'
+      ? normalizeAudioLang(
+          typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'en',
+        )
+      : normalizeAudioLang(pref);
+
+  if (!targetLang || targetLang === 'und') return defaultIdx;
+
+  const matches: number[] = [];
+  for (let i = 0; i < tracks.length; i += 1) {
+    if (normalizeAudioLang(tracks[i]?.language) === targetLang) {
+      matches.push(i);
+    }
+  }
+  if (matches.length === 0) return defaultIdx;
+  if (matches.length === 1) return matches[0];
+
+  const isSecondary = (idx: number) => {
+    const txt = `${tracks[idx]?.name || ''} ${tracks[idx]?.label || ''}`.toLowerCase();
+    return /\b(commentary|description|descriptive|isolated|director|cast)\b/.test(txt);
+  };
+  const primaryMatches = matches.filter((i) => !isSecondary(i));
+  const pool = primaryMatches.length > 0 ? primaryMatches : matches;
+  const defMatch = pool.find((i) => Boolean(tracks[i]?.isDefault));
+  return defMatch !== undefined ? defMatch : pool[0];
 }
 
 export async function decodeWasmAudioSegment(params: {
@@ -1610,6 +2206,14 @@ export function attachGlobalBridge() {
     clearMediaSession,
     getDefaultCoverDataUrl: getDefaultBatmanCoverDataUrl,
     registerSystemSleepHandler,
+    parseMkvAudioTracksQuick,
+    normalizeAudioLang,
+    formatAudioLanguageLabel,
+    getPreferredVideoAudioLang,
+    setPreferredVideoAudioLang,
+    getSavedVideoTrackChoice,
+    setSavedVideoTrackChoice,
+    pickPreferredAudioTrackIndex,
   };
 }
 

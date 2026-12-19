@@ -254,6 +254,7 @@ try {
 } catch {}
 app.setPath('userData', PERSISTENT_USER_DATA);
 app.commandLine.appendSwitch('unlimited-storage');
+app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks');
 
 const FIXED_PORT_START = 47831;
 const FIXED_PORT_END = 47840;
@@ -769,6 +770,7 @@ if (!gotLock) {
         preload: path.join(__dirname, 'preload.cjs'),
         contextIsolation: true,
         nodeIntegration: false,
+        enableBlinkFeatures: 'AudioVideoTracks',
       },
     });
 
@@ -806,15 +808,15 @@ setlocal
 set "APP_FILE=%~dp0nexus-1.html"
 where msedge >nul 2>nul
 if %errorlevel%==0 (
-  start "" msedge --app="file:///%APP_FILE:\=/%"
+  start "" msedge --enable-blink-features=AudioVideoTracks --app="file:///%APP_FILE:\=/%"
   exit /b 0
 )
 if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" (
-  start "" "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" --app="file:///%APP_FILE:\=/%"
+  start "" "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" --enable-blink-features=AudioVideoTracks --app="file:///%APP_FILE:\=/%"
   exit /b 0
 )
 if exist "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" (
-  start "" "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" --app="file:///%APP_FILE:\=/%"
+  start "" "%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe" --enable-blink-features=AudioVideoTracks --app="file:///%APP_FILE:\=/%"
   exit /b 0
 )
 start "" "%APP_FILE%"
