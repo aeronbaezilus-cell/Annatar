@@ -1123,7 +1123,41 @@ export async function parseMkvAudioTracksQuick(
   return task;
 }
 
+export function isPcPlayerEnv(): boolean {
+  if (typeof window === 'undefined') return false;
+  const w = window as unknown as { __NEXUS_DESKTOP__?: unknown };
+  if (w.__NEXUS_DESKTOP__) return true;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  if (/Electron/i.test(ua)) return true;
+  if (typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(ua)) {
+    return false;
+  }
+  return true;
+}
+
+export function isJapaneseAudioTrack(
+  track?: { language?: string; name?: string; label?: string } | null,
+): boolean {
+  if (!track) return false;
+  if (normalizeAudioLang(track.language) === 'ja') return true;
+  const txt = `${track.name || ''} ${track.label || ''}`.toLowerCase();
+  if (!txt.trim()) return false;
+  return /\b(japanese|jpn|jap|jp|nihongo)\b|日本語|🇯🇵/i.test(txt);
+}
+
+export function isEnglishAudioTrack(
+  track?: { language?: string; name?: string; label?: string } | null,
+): boolean {
+  if (!track) return false;
+  if (normalizeAudioLang(track.language) === 'en') return true;
+  const txt = `${track.name || ''} ${track.label || ''}`.toLowerCase();
+  if (!txt.trim()) return false;
+  if (isJapaneseAudioTrack({ language: track.language })) return false;
+  return /\b(english|eng|en-us|en-gb|dub|dubbed)\b|🇺🇸|🇬🇧/i.test(txt);
+}
+
 export function getPreferredVideoAudioLang(): string {
+  if (isPcPlayerEnv()) return 'en';
   try {
     const val = localStorage.getItem(AUDIO_LANG_PREF_KEY);
     if (val && typeof val === 'string') return val.trim().toLowerCase() || 'auto';
@@ -1134,8 +1168,11 @@ export function getPreferredVideoAudioLang(): string {
 }
 
 export function setPreferredVideoAudioLang(lang: string): void {
+  const next = isPcPlayerEnv()
+    ? 'en'
+    : String(lang || 'auto').trim().toLowerCase() || 'auto';
   try {
-    localStorage.setItem(AUDIO_LANG_PREF_KEY, String(lang || 'auto').trim().toLowerCase() || 'auto');
+    localStorage.setItem(AUDIO_LANG_PREF_KEY, next);
   } catch {
     // ignore
   }
@@ -1173,14 +1210,46 @@ export function pickPreferredAudioTrackIndex(
   preferredLang?: string,
 ): number {
   if (!tracks || tracks.length <= 1) return 0;
-  const pref = String(preferredLang || getPreferredVideoAudioLang() || 'auto')
-    .trim()
-    .toLowerCase();
+  const isPc = isPcPlayerEnv();
+  const pref = isPc
+    ? 'en'
+    : String(preferredLang || getPreferredVideoAudioLang() || 'auto')
+        .trim()
+        .toLowerCase();
 
   const defaultIdx = (() => {
     const i = tracks.findIndex((t) => Boolean(t.isDefault));
     return i >= 0 ? i : 0;
   })();
+
+  const isSecondary = (idx: number) => {
+    const txt = `${tracks[idx]?.name || ''} ${tracks[idx]?.label || ''}`.toLowerCase();
+    return /\b(commentary|description|descriptive|isolated|director|cast)\b/.test(txt);
+  };
+
+  const pickBestFromPool = (pool: number[]): number => {
+    const primary = pool.filter((i) => !isSecondary(i));
+    const list = primary.length > 0 ? primary : pool;
+    const defMatch = list.find((i) => Boolean(tracks[i]?.isDefault));
+    return defMatch !== undefined ? defMatch : list[0];
+  };
+
+  if (isPc || pref === 'en') {
+    const engMatches: number[] = [];
+    for (let i = 0; i < tracks.length; i += 1) {
+      if (isEnglishAudioTrack(tracks[i])) engMatches.push(i);
+    }
+    if (engMatches.length > 0) return pickBestFromPool(engMatches);
+
+    if (isPc) {
+      const nonJaMatches: number[] = [];
+      for (let i = 0; i < tracks.length; i += 1) {
+        if (!isJapaneseAudioTrack(tracks[i])) nonJaMatches.push(i);
+      }
+      if (nonJaMatches.length > 0) return pickBestFromPool(nonJaMatches);
+    }
+    return defaultIdx;
+  }
 
   if (pref === 'default') return defaultIdx;
 
@@ -1200,16 +1269,7 @@ export function pickPreferredAudioTrackIndex(
     }
   }
   if (matches.length === 0) return defaultIdx;
-  if (matches.length === 1) return matches[0];
-
-  const isSecondary = (idx: number) => {
-    const txt = `${tracks[idx]?.name || ''} ${tracks[idx]?.label || ''}`.toLowerCase();
-    return /\b(commentary|description|descriptive|isolated|director|cast)\b/.test(txt);
-  };
-  const primaryMatches = matches.filter((i) => !isSecondary(i));
-  const pool = primaryMatches.length > 0 ? primaryMatches : matches;
-  const defMatch = pool.find((i) => Boolean(tracks[i]?.isDefault));
-  return defMatch !== undefined ? defMatch : pool[0];
+  return pickBestFromPool(matches);
 }
 
 export async function decodeWasmAudioSegment(params: {
@@ -2214,6 +2274,9 @@ export function attachGlobalBridge() {
     getSavedVideoTrackChoice,
     setSavedVideoTrackChoice,
     pickPreferredAudioTrackIndex,
+    isPcPlayerEnv,
+    isEnglishAudioTrack,
+    isJapaneseAudioTrack,
   };
 }
 
