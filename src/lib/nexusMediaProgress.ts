@@ -66,6 +66,12 @@ function loadStore(): Record<string, MediaProgressEntry> {
   return cachedMap;
 }
 
+export function reloadMediaProgressCache(): Record<string, MediaProgressEntry> {
+  cachedMap = null;
+  cachedAltIndex = {};
+  return loadStore();
+}
+
 function persistStore(map: Record<string, MediaProgressEntry>): void {
   try {
     const keys = Object.keys(map);

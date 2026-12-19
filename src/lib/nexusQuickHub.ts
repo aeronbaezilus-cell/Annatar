@@ -31,6 +31,7 @@ import {
   getMediaProgressEntry,
   getSavedResumeSec,
   hydrateTrackMetaMap,
+  reloadMediaProgressCache,
   saveMediaProgress,
 } from './nexusMediaProgress';
 import {
@@ -149,7 +150,6 @@ export interface HubAppSnapshot {
   onExportBackup?: () => void;
   onImportBackupFile?: (file: File) => void;
   openFolderPicker?: () => void;
-  addAllVideos?: () => void;
   showToast: (msg: string) => void;
 }
 
@@ -176,7 +176,17 @@ interface VideoHistoryRecord {
   durationSec: number;
 }
 
+interface VideoFavoriteMeta {
+  id: string;
+  altKey: string;
+  name: string;
+  size: number;
+  folderPath?: string;
+  addedAt: number;
+}
+
 const VIDEO_FAVS_KEY = 'nexus_video_favorites_v1';
+const VIDEO_FAVS_META_KEY = 'nexus_video_favorites_meta_v1';
 const VIDEO_HISTORY_KEY = 'nexus_video_history_v1';
 const COLLAPSED_KEY = 'nexus_quick_hub_collapsed_v1';
 
@@ -289,8 +299,166 @@ function setHubCollapsed(val: boolean): void {
   }
 }
 
+function makeVideoAltKey(name?: string, size?: number): string {
+  const cleanName = (name || '').trim().toLowerCase();
+  if (!cleanName) return '';
+  const cleanSize = Number.isFinite(size) && (size as number) > 0 ? Math.floor(size as number) : 0;
+  return `video:${cleanName}:${cleanSize}`;
+}
+
+function loadVideoFavsMeta(): Record<string, VideoFavoriteMeta> {
+  try {
+    const raw = localStorage.getItem(VIDEO_FAVS_META_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, VideoFavoriteMeta> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, any>)) {
+      if (!v || typeof v !== 'object') continue;
+      const name = typeof v.name === 'string' ? v.name : '';
+      const size = typeof v.size === 'number' && Number.isFinite(v.size) && v.size > 0 ? Math.floor(v.size) : 0;
+      const altKey = typeof v.altKey === 'string' && v.altKey ? v.altKey.toLowerCase() : makeVideoAltKey(name, size);
+      out[k] = {
+        id: typeof v.id === 'string' && v.id ? v.id : k,
+        altKey,
+        name,
+        size,
+        folderPath: typeof v.folderPath === 'string' ? normalizeFolderPath(v.folderPath) : undefined,
+        addedAt: typeof v.addedAt === 'number' && Number.isFinite(v.addedAt) ? v.addedAt : 0,
+      };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveVideoFavsMeta(meta: Record<string, VideoFavoriteMeta>): void {
+  try {
+    localStorage.setItem(VIDEO_FAVS_META_KEY, JSON.stringify(meta));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 let videoFavorites = loadJsonSet(VIDEO_FAVS_KEY);
+let videoFavoritesMeta = loadVideoFavsMeta();
 let videoHistory = loadVideoHistory();
+
+function findVideoEntryById(id: string): HubFileEntry | null {
+  if (!appState || !id) return null;
+  for (const e of appState.videoEntries) if (e.id === id) return e;
+  for (const e of appState.allEntries) if (e.id === id && e.category === 'video') return e;
+  return null;
+}
+
+function getFavoriteMatchIndexes(): {
+  exactAltKeys: Set<string>;
+  nameOnlyKeys: Set<string>;
+} {
+  const exactAltKeys = new Set<string>();
+  const nameOnlyKeys = new Set<string>();
+  for (const favId of videoFavorites) {
+    const meta = videoFavoritesMeta[favId];
+    if (meta?.name) {
+      const cleanName = meta.name.trim().toLowerCase();
+      if (meta.size > 0) exactAltKeys.add(makeVideoAltKey(meta.name, meta.size));
+      else if (cleanName) nameOnlyKeys.add(cleanName);
+    } else if (meta?.altKey) {
+      exactAltKeys.add(meta.altKey.toLowerCase());
+    }
+  }
+  for (const vh of videoHistory) {
+    if (!videoFavorites.has(vh.id)) continue;
+    const cleanName = (vh.name || '').trim().toLowerCase();
+    if (cleanName && !videoFavoritesMeta[vh.id]) {
+      nameOnlyKeys.add(cleanName);
+    }
+  }
+  return { exactAltKeys, nameOnlyKeys };
+}
+
+function isVideoFavoriteEntry(entry: HubFileEntry | null | undefined): boolean {
+  if (!entry || !entry.id) return false;
+  if (videoFavorites.has(entry.id)) return true;
+  const { exactAltKeys, nameOnlyKeys } = getFavoriteMatchIndexes();
+  if (exactAltKeys.size === 0 && nameOnlyKeys.size === 0) return false;
+  const entryAlt = makeVideoAltKey(entry.name, entry.size);
+  if (entryAlt && exactAltKeys.has(entryAlt)) return true;
+  const entryName = (entry.name || '').trim().toLowerCase();
+  if (entryName && nameOnlyKeys.has(entryName)) return true;
+  return false;
+}
+
+function backfillVideoFavoriteMetaFromHistoryAndLoaded(): boolean {
+  let changed = false;
+  const now = Date.now();
+  const histById = new Map<string, VideoHistoryRecord>();
+  for (const vh of videoHistory) if (vh?.id && !histById.has(vh.id)) histById.set(vh.id, vh);
+  for (const favId of videoFavorites) {
+    const cur = videoFavoritesMeta[favId];
+    if (cur?.name && cur.size > 0) continue;
+    const live = findVideoEntryById(favId);
+    if (live) {
+      videoFavoritesMeta[favId] = {
+        id: live.id,
+        altKey: makeVideoAltKey(live.name, live.size),
+        name: live.name,
+        size: live.size > 0 ? Math.floor(live.size) : 0,
+        folderPath: normalizeFolderPath(live.folderPath),
+        addedAt: cur?.addedAt || now,
+      };
+      changed = true;
+      continue;
+    }
+    if (!cur?.name) {
+      const vh = histById.get(favId);
+      if (vh?.name) {
+        videoFavoritesMeta[favId] = {
+          id: favId,
+          altKey: makeVideoAltKey(vh.name, 0),
+          name: vh.name,
+          size: 0,
+          folderPath: normalizeFolderPath(vh.folderPath),
+          addedAt: cur?.addedAt || vh.playedAt || now,
+        };
+        changed = true;
+      }
+    }
+  }
+  if (changed) saveVideoFavsMeta(videoFavoritesMeta);
+  return changed;
+}
+
+function hydrateVideoFavoritesFromManifest(manifest: unknown): void {
+  if (!Array.isArray(manifest)) return;
+  videoFavorites = loadJsonSet(VIDEO_FAVS_KEY);
+  videoFavoritesMeta = loadVideoFavsMeta();
+  let changed = false;
+  const now = Date.now();
+  for (const raw of manifest) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Partial<HubFileEntry>;
+    const id = typeof item.id === 'string' ? item.id : '';
+    const name = typeof item.name === 'string' ? item.name : '';
+    if (!id || !name || !videoFavorites.has(id)) continue;
+    const cur = videoFavoritesMeta[id];
+    const size = typeof item.size === 'number' && Number.isFinite(item.size) && item.size > 0 ? Math.floor(item.size) : 0;
+    if (cur?.name && cur.size > 0) continue;
+    videoFavoritesMeta[id] = {
+      id,
+      altKey: makeVideoAltKey(name, size),
+      name,
+      size,
+      folderPath: normalizeFolderPath(item.folderPath),
+      addedAt: cur?.addedAt || now,
+    };
+    changed = true;
+  }
+  if (changed) saveVideoFavsMeta(videoFavoritesMeta);
+}
+
+backfillVideoFavoriteMetaFromHistoryAndLoaded();
 
 function normalizeFolderPath(p?: string): string {
   const clean = (p || '').replace(/^\/+|\/+$/g, '');
@@ -431,11 +599,21 @@ function getUniqueFolderList(): Array<{
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+function makeSongFavKey(title?: string, artist?: string): string {
+  const t = (title || '').trim().toLowerCase();
+  if (!t) return '';
+  const rawA = (artist || '').trim().toLowerCase();
+  const a = rawA === '<unknown>' || rawA === 'unknown' ? '' : rawA;
+  return `${t}|${a}`;
+}
+
 function getFavoriteItems(): Array<{
   kind: 'audio' | 'video' | 'pdf';
   entry: HubFileEntry;
   title: string;
   subtitle: string;
+  missingFile?: boolean;
+  favSourceId?: string;
 }> {
   if (!appState) return [];
   const visible = getVisibleFiles();
@@ -444,13 +622,40 @@ function getFavoriteItems(): Array<{
     entry: HubFileEntry;
     title: string;
     subtitle: string;
+    missingFile?: boolean;
+    favSourceId?: string;
   }> = [];
   const seen = new Set<string>();
+  const matchedFavAltKeys = new Set<string>();
+  const matchedFavNames = new Set<string>();
+  const matchedFavIds = new Set<string>();
+
+  // Index favorite trackMeta entries so songs with changed IDs (e.g. phone vs PC) still match
+  const favSongMetaByKey = new Map<string, { id: string; meta: HubTrackMeta }>();
+  const favSongMetaByTitle = new Map<string, { id: string; meta: HubTrackMeta }>();
+  const matchedSongFavIds = new Set<string>();
+  const matchedSongFavKeys = new Set<string>();
+  for (const [id, tm] of Object.entries(appState.trackMetaMap)) {
+    if (!tm?.isFavorite) continue;
+    const key = makeSongFavKey(tm.title, tm.artist);
+    if (key && !favSongMetaByKey.has(key)) {
+      favSongMetaByKey.set(key, { id: tm.id || id, meta: tm });
+    }
+    const titleKey = (tm.title || '').trim().toLowerCase();
+    if (titleKey && !favSongMetaByTitle.has(titleKey)) {
+      favSongMetaByTitle.set(titleKey, { id: tm.id || id, meta: tm });
+    }
+  }
 
   for (const e of visible) {
     if (seen.has(e.id)) continue;
-    if (e.category === 'video' && videoFavorites.has(e.id)) {
+    if (e.category === 'video' && isVideoFavoriteEntry(e)) {
       seen.add(e.id);
+      matchedFavIds.add(e.id);
+      const eAlt = makeVideoAltKey(e.name, e.size);
+      if (eAlt) matchedFavAltKeys.add(eAlt);
+      const eName = (e.name || '').trim().toLowerCase();
+      if (eName) matchedFavNames.add(eName);
       const vm = appState.videoMetaMap[e.id];
       const dur = vm?.duration ? formatDuration(vm.duration) : '';
       items.push({
@@ -459,16 +664,35 @@ function getFavoriteItems(): Array<{
         title: stripExt(e.name),
         subtitle: ['Video', dur, formatBytes(e.size)].filter(Boolean).join(' · '),
       });
-    } else if (e.category === 'audio' && appState.trackMetaMap[e.id]?.isFavorite) {
-      seen.add(e.id);
+    } else if (e.category === 'audio') {
       const tm = appState.trackMetaMap[e.id];
+      const exactFav = Boolean(tm?.isFavorite);
+      const entryTitle = tm?.title || stripExt(e.name);
+      const entryKey = makeSongFavKey(entryTitle, tm?.artist);
+      const entryTitleKey = entryTitle.trim().toLowerCase();
+      const rawArtist = (tm?.artist || '').trim().toLowerCase();
+      const hasKnownArtist = Boolean(rawArtist && rawArtist !== '<unknown>' && rawArtist !== 'unknown');
+      const fallbackMatch =
+        !exactFav && entryKey
+          ? favSongMetaByKey.get(entryKey) || (!hasKnownArtist ? favSongMetaByTitle.get(entryTitleKey) : undefined)
+          : undefined;
+      if (!exactFav && !fallbackMatch) continue;
+      const sourceTm = exactFav ? tm : fallbackMatch!.meta;
+      const sourceId = exactFav ? e.id : fallbackMatch!.id;
+      seen.add(e.id);
+      matchedSongFavIds.add(e.id);
+      matchedSongFavIds.add(sourceId);
+      const sourceKey = makeSongFavKey(sourceTm?.title, sourceTm?.artist);
+      if (entryKey) matchedSongFavKeys.add(entryKey);
+      if (sourceKey) matchedSongFavKeys.add(sourceKey);
       items.push({
         kind: 'audio',
         entry: e,
-        title: tm?.title || stripExt(e.name),
-        subtitle: ['Audio', tm?.artist && tm.artist !== '<unknown>' ? tm.artist : '', tm?.duration ? formatDuration(tm.duration) : '']
+        title: sourceTm?.title || entryTitle,
+        subtitle: ['Audio', sourceTm?.artist && sourceTm.artist !== '<unknown>' ? sourceTm.artist : '', sourceTm?.duration ? formatDuration(sourceTm.duration) : '']
           .filter(Boolean)
           .join(' · '),
+        favSourceId: sourceId,
       });
     } else if (e.category === 'pdf' && appState.pdfStates[e.id]?.starred) {
       seen.add(e.id);
@@ -479,6 +703,79 @@ function getFavoriteItems(): Array<{
         subtitle: ['PDF', formatBytes(e.size)].filter(Boolean).join(' · '),
       });
     }
+  }
+
+  // Also show liked songs restored from a backup whose files haven't been re-added yet
+  for (const [id, tm] of Object.entries(appState.trackMetaMap)) {
+    if (!tm?.isFavorite) continue;
+    const favId = tm.id || id;
+    if (matchedSongFavIds.has(favId) || matchedSongFavIds.has(id)) continue;
+    const key = makeSongFavKey(tm.title, tm.artist);
+    if (key && matchedSongFavKeys.has(key)) continue;
+    matchedSongFavIds.add(favId);
+    if (key) matchedSongFavKeys.add(key);
+    const title = tm.title || 'Saved Song';
+    const placeholder: HubFileEntry = {
+      id: favId,
+      name: title,
+      relativePath: title,
+      folderPath: '',
+      size: 0,
+      lastModified: tm.addedAt || tm.lastPlayedAt || 0,
+      mimeType: 'audio/*',
+      category: 'audio',
+      extension: 'mp3',
+    };
+    items.push({
+      kind: 'audio',
+      entry: placeholder,
+      title,
+      subtitle: ['Audio', tm.artist && tm.artist !== '<unknown>' ? tm.artist : '', tm.duration ? formatDuration(tm.duration) : '', 'Re-add file to play']
+        .filter(Boolean)
+        .join(' · '),
+      missingFile: true,
+      favSourceId: favId,
+    });
+  }
+
+  // Also show liked videos restored from a backup whose files haven't been re-added yet
+  const histById = new Map<string, VideoHistoryRecord>();
+  for (const vh of videoHistory) if (vh?.id && !histById.has(vh.id)) histById.set(vh.id, vh);
+  for (const favId of videoFavorites) {
+    if (matchedFavIds.has(favId)) continue;
+    const meta = videoFavoritesMeta[favId];
+    const vh = histById.get(favId);
+    const name = meta?.name || vh?.name || '';
+    if (!name) continue;
+    const size = meta?.size || 0;
+    const altKey = makeVideoAltKey(name, size);
+    const cleanName = name.trim().toLowerCase();
+    if (size > 0 && altKey && matchedFavAltKeys.has(altKey)) continue;
+    if (size === 0 && cleanName && matchedFavNames.has(cleanName)) continue;
+    if (matchedFavAltKeys.has(altKey || '') || (cleanName && matchedFavNames.has(cleanName) && size === 0)) continue;
+    matchedFavIds.add(favId);
+    if (size > 0 && altKey) matchedFavAltKeys.add(altKey);
+    if (cleanName) matchedFavNames.add(cleanName);
+    const folderPath = meta?.folderPath || vh?.folderPath || '';
+    const ext = (name.split('.').pop() || 'mp4').toLowerCase();
+    const placeholder: HubFileEntry = {
+      id: favId,
+      name,
+      relativePath: folderPath ? `${folderPath}/${name}` : name,
+      folderPath,
+      size,
+      lastModified: meta?.addedAt || vh?.playedAt || 0,
+      mimeType: 'video/*',
+      category: 'video',
+      extension: ext,
+    };
+    items.push({
+      kind: 'video',
+      entry: placeholder,
+      title: stripExt(name),
+      subtitle: ['Video', size > 0 ? formatBytes(size) : '', 'Re-add file to play'].filter(Boolean).join(' · '),
+      missingFile: true,
+    });
   }
   return items;
 }
@@ -1408,12 +1705,49 @@ function jumpToFilesFolder(folderPath: string, filter?: string): void {
 }
 
 function toggleVideoFavorite(entryOrId: string | HubFileEntry): boolean {
+  const passedEntry = typeof entryOrId === 'string' ? null : entryOrId;
   const id = typeof entryOrId === 'string' ? entryOrId : entryOrId.id;
   if (!id) return false;
-  const next = !videoFavorites.has(id);
-  if (next) videoFavorites.add(id);
-  else videoFavorites.delete(id);
+  const entry = passedEntry || findVideoEntryById(id);
+  const existingMeta = videoFavoritesMeta[id];
+  const refName = entry?.name || existingMeta?.name || '';
+  const refSize = entry?.size || existingMeta?.size || 0;
+  const refAlt = makeVideoAltKey(refName, refSize);
+  const refCleanName = refName.trim().toLowerCase();
+  const isCurrentlyFav = entry ? isVideoFavoriteEntry(entry) : videoFavorites.has(id);
+  const next = !isCurrentlyFav;
+
+  if (next) {
+    videoFavorites.add(id);
+    if (refName) {
+      videoFavoritesMeta[id] = {
+        id,
+        altKey: refAlt,
+        name: refName,
+        size: refSize > 0 ? Math.floor(refSize) : 0,
+        folderPath: normalizeFolderPath(entry?.folderPath || existingMeta?.folderPath),
+        addedAt: Date.now(),
+      };
+    }
+  } else {
+    videoFavorites.delete(id);
+    delete videoFavoritesMeta[id];
+    // Also remove any alias IDs matching the same name+size (or legacy name-only entry)
+    for (const favId of Array.from(videoFavorites)) {
+      const m = videoFavoritesMeta[favId];
+      if (!m) continue;
+      const mName = (m.name || '').trim().toLowerCase();
+      if (refSize > 0 && refAlt && m.size > 0 && makeVideoAltKey(m.name, m.size) === refAlt) {
+        videoFavorites.delete(favId);
+        delete videoFavoritesMeta[favId];
+      } else if (refCleanName && mName === refCleanName && (refSize === 0 || m.size === 0)) {
+        videoFavorites.delete(favId);
+        delete videoFavoritesMeta[favId];
+      }
+    }
+  }
   saveJsonSet(VIDEO_FAVS_KEY, videoFavorites);
+  saveVideoFavsMeta(videoFavoritesMeta);
   for (const fn of favChangeListeners) {
     try {
       fn();
@@ -1717,25 +2051,6 @@ function renderModal(): void {
   }
 
   if (activeModalSection === 'video') {
-    const addAllBtn = document.createElement('button');
-    addAllBtn.type = 'button';
-    addAllBtn.className = 'nh-collapse-btn';
-    addAllBtn.setAttribute('aria-label', 'Add All Videos');
-    addAllBtn.title = 'Add All Videos from Phone or Folder';
-    addAllBtn.style.minHeight = '36px';
-    addAllBtn.style.padding = '0 10px';
-    addAllBtn.style.borderColor = 'rgba(250, 204, 21, 0.45)';
-    addAllBtn.style.color = '#fde047';
-    addAllBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M12 10v6"/><path d="m9 13 3-3 3 3"/></svg><span>Add All</span>`;
-    addAllBtn.addEventListener('click', () => {
-      if (appState?.addAllVideos) {
-        appState.addAllVideos();
-      } else {
-        triggerHiddenUpload('', 'video/*,.mkv,.avi,.mov,.wmv,.flv,.webm,.srt,.vtt,.ass,.ssa', true);
-      }
-    });
-    headActions.appendChild(addAllBtn);
-
     const mp3HdrBtn = document.createElement('button');
     mp3HdrBtn.type = 'button';
     mp3HdrBtn.className = 'nh-collapse-btn';
@@ -1965,7 +2280,7 @@ function renderModalBodyInto(body: HTMLElement): void {
   if (activeModalSection === 'video') {
     let videos = getVideoEntriesVisible();
     if (modalSubFilter === 'favorites') {
-      videos = videos.filter((v) => videoFavorites.has(v.id));
+      videos = videos.filter((v) => isVideoFavoriteEntry(v));
     }
     if (q) {
       videos = videos.filter(
@@ -1981,31 +2296,12 @@ function renderModalBodyInto(body: HTMLElement): void {
         isFavFilter ? 'No favorite videos yet' : 'No videos found',
         isFavFilter
           ? 'Tap the heart on any video to keep it in your Favorites.'
-          : 'Import every video from your phone or folder in one tap, or pick specific video files.',
-        isFavFilter ? 'Add Video' : 'Add All Videos',
+          : 'Add individual video files so large libraries never slow down the player.',
+        'Add Video',
         () => {
-          if (!isFavFilter && appState?.addAllVideos) {
-            appState.addAllVideos();
-          } else {
-            triggerHiddenUpload('', 'video/*,.mkv,.avi,.mov,.wmv,.flv,.webm,.srt,.vtt,.ass,.ssa', true);
-          }
+          triggerHiddenUpload('', 'video/*,.mkv,.avi,.mov,.wmv,.flv,.webm,.srt,.vtt,.ass,.ssa', true);
         }
       );
-      if (!isFavFilter) {
-        const card = emptyEl.querySelector('.nh-empty-card');
-        if (card) {
-          const pickBtn = document.createElement('button');
-          pickBtn.type = 'button';
-          pickBtn.className = 'nh-collapse-btn';
-          pickBtn.style.minHeight = '36px';
-          pickBtn.style.padding = '0 14px';
-          pickBtn.textContent = 'Pick Individual Videos';
-          pickBtn.addEventListener('click', () =>
-            triggerHiddenUpload('', 'video/*,.mkv,.avi,.mov,.wmv,.flv,.webm,.srt,.vtt,.ass,.ssa', true)
-          );
-          card.appendChild(pickBtn);
-        }
-      }
       body.appendChild(emptyEl);
       return;
     }
@@ -2016,7 +2312,7 @@ function renderModalBodyInto(body: HTMLElement): void {
       const dur = vm?.duration ? formatDuration(vm.duration) : '';
       const ext = (v.extension || v.name.split('.').pop() || '').toUpperCase();
       const sub = [res, dur, ext, formatBytes(v.size)].filter(Boolean).join(' · ');
-      const isFav = videoFavorites.has(v.id);
+      const isFav = isVideoFavoriteEntry(v);
 
       const mp3Btn = document.createElement('button');
       mp3Btn.type = 'button';
@@ -2173,7 +2469,7 @@ function renderModalBodyInto(body: HTMLElement): void {
       unfav.addEventListener('click', (e) => {
         e.stopPropagation();
         if (it.kind === 'video') toggleVideoFavorite(it.entry);
-        else if (it.kind === 'audio') appState?.toggleSongFavorite(it.entry.id);
+        else if (it.kind === 'audio') appState?.toggleSongFavorite(it.favSourceId || it.entry.id);
         else appState?.togglePdfStar(it.entry.id);
       });
       body.appendChild(
@@ -2181,7 +2477,15 @@ function renderModalBodyInto(body: HTMLElement): void {
           it.kind === 'video' ? 'video' : it.kind === 'audio' ? 'audio' : 'pdf',
           it.title,
           it.subtitle,
-          () => playOrOpenEntry(it.entry),
+          () => {
+            if (it.missingFile) {
+              appState?.showToast?.(
+                it.kind === 'audio' ? 'Re-add this song file to play it' : 'Re-add this video file to play it'
+              );
+              return;
+            }
+            playOrOpenEntry(it.entry);
+          },
           [unfav]
         )
       );
@@ -2856,14 +3160,18 @@ function mountTileGrid(el: HTMLElement | null): void {
   renderTileGridInto(el);
 }
 
-function isVideoFavorite(id?: string): boolean {
-  return !!id && videoFavorites.has(id);
+function isVideoFavorite(idOrEntry?: string | HubFileEntry): boolean {
+  if (!idOrEntry) return false;
+  if (typeof idOrEntry !== 'string') return isVideoFavoriteEntry(idOrEntry);
+  if (videoFavorites.has(idOrEntry)) return true;
+  const entry = findVideoEntryById(idOrEntry);
+  return entry ? isVideoFavoriteEntry(entry) : false;
 }
 
 const mountedFavButtons = new Map<HTMLElement, HubFileEntry>();
 
 function updateSingleFavButton(el: HTMLElement, entry: HubFileEntry): void {
-  const fav = isVideoFavorite(entry.id);
+  const fav = isVideoFavoriteEntry(entry);
   el.innerHTML = '';
   el.setAttribute('aria-label', fav ? 'Remove video from favorites' : 'Add video to favorites');
   el.setAttribute('aria-pressed', String(fav));
@@ -3190,7 +3498,20 @@ export function initNexusQuickHub(): void {
     formatResumeTimestamp,
     triggerExportBackup: () => appState?.onExportBackup?.(),
     triggerImportBackup: (file: File) => appState?.onImportBackupFile?.(file),
+    hydrateVideoFavoritesFromManifest,
     refreshAfterBackupRestore: () => {
+      reloadMediaProgressCache();
+      videoFavorites = loadJsonSet(VIDEO_FAVS_KEY);
+      videoFavoritesMeta = loadVideoFavsMeta();
+      videoHistory = loadVideoHistory();
+      backfillVideoFavoriteMetaFromHistoryAndLoaded();
+      for (const fn of favChangeListeners) {
+        try {
+          fn();
+        } catch {
+          // ignore
+        }
+      }
       initLineTheme();
       initLetterTheme();
       initDiyTheme();
