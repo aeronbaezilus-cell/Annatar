@@ -7,7 +7,8 @@
 
 export type DiyThemeMode = 'default' | 'cyber' | 'diy';
 export type DiyLogoStyle = 'orig' | 'cyber';
-export type DiyBackdropStyle = 'dark' | 'oled' | 'oled-hc' | 'grid' | 'obsidian';
+export type DiyBackdropStyle = 'dark' | 'oled' | 'oled-hc' | 'grid' | 'obsidian' | 'parchment' | 'filigree';
+export type DiySkinStyle = 'none' | 'parchment' | 'filigree';
 
 export interface DiyThemeConfig {
   mode: DiyThemeMode;
@@ -15,6 +16,7 @@ export interface DiyThemeConfig {
   label: string;
   logoStyle: DiyLogoStyle;
   backdropStyle: DiyBackdropStyle;
+  skinStyle?: DiySkinStyle;
   primaryHex: string;
   secondaryHex: string;
   tertiaryHex: string;
@@ -58,6 +60,7 @@ export const DEFAULT_DIY_THEME: DiyThemeConfig = {
   label: 'Original Default',
   logoStyle: 'orig',
   backdropStyle: 'dark',
+  skinStyle: 'none',
   primaryHex: '#f97316',
   secondaryHex: '#a1a1aa',
   tertiaryHex: '#fb7185',
@@ -74,6 +77,7 @@ export const CYBER_HUD_PRESET: DiyThemeConfig = {
   label: 'Cyber HUD',
   logoStyle: 'cyber',
   backdropStyle: 'grid',
+  skinStyle: 'none',
   primaryHex: '#ffe600',
   secondaryHex: '#22d3ee',
   tertiaryHex: '#ff2a85',
@@ -90,10 +94,45 @@ export const OLED_HC_PRESET: DiyThemeConfig = {
   label: 'OLED High Contrast',
   logoStyle: 'orig',
   backdropStyle: 'oled-hc',
+  skinStyle: 'none',
   primaryHex: '#ffffff',
   secondaryHex: '#e4e4e7',
   tertiaryHex: '#38bdf8',
   glowStrength: 0,
+  hudRows: false,
+  hudTabs: false,
+  hudConsole: false,
+  hudSettings: false,
+};
+
+export const PARCHMENT_ARCHIVE_PRESET: DiyThemeConfig = {
+  mode: 'diy',
+  presetId: 'parchment-guild',
+  label: 'Parchment Archive',
+  logoStyle: 'orig',
+  backdropStyle: 'parchment',
+  skinStyle: 'parchment',
+  primaryHex: '#d4a24c',
+  secondaryHex: '#e7cf9e',
+  tertiaryHex: '#a84b2f',
+  glowStrength: 0.45,
+  hudRows: false,
+  hudTabs: false,
+  hudConsole: false,
+  hudSettings: false,
+};
+
+export const GOTHIC_FILIGREE_PRESET: DiyThemeConfig = {
+  mode: 'diy',
+  presetId: 'gothic-filigree',
+  label: 'Gothic Filigree',
+  logoStyle: 'orig',
+  backdropStyle: 'filigree',
+  skinStyle: 'filigree',
+  primaryHex: '#cfa052',
+  secondaryHex: '#8e6d36',
+  tertiaryHex: '#9b3b2e',
+  glowStrength: 0.55,
   hudRows: false,
   hudTabs: false,
   hudConsole: false,
@@ -209,6 +248,7 @@ export const DIY_PRESETS: DiyPreset[] = [
       label: 'Neon Emerald',
       logoStyle: 'cyber',
       backdropStyle: 'grid',
+      skinStyle: 'none',
       primaryHex: '#34d399',
       secondaryHex: '#22d3ee',
       tertiaryHex: '#fde047',
@@ -218,6 +258,18 @@ export const DIY_PRESETS: DiyPreset[] = [
       hudConsole: true,
       hudSettings: true,
     },
+  },
+  {
+    id: 'parchment-guild',
+    name: 'Parchment Archive',
+    desc: 'Aged scrolls, dark walnut & antique gold',
+    config: { ...PARCHMENT_ARCHIVE_PRESET },
+  },
+  {
+    id: 'gothic-filigree',
+    name: 'Gothic Filigree',
+    desc: 'Victorian brass scrollwork & oxblood',
+    config: { ...GOTHIC_FILIGREE_PRESET },
   },
 ];
 
@@ -283,9 +335,19 @@ export function loadDiyTheme(): DiyThemeConfig {
       p.backdropStyle === 'oled' ||
       p.backdropStyle === 'oled-hc' ||
       p.backdropStyle === 'grid' ||
-      p.backdropStyle === 'obsidian'
+      p.backdropStyle === 'obsidian' ||
+      p.backdropStyle === 'parchment' ||
+      p.backdropStyle === 'filigree'
         ? p.backdropStyle
         : 'dark';
+    const skinStyle: DiySkinStyle =
+      p.skinStyle === 'parchment' || p.skinStyle === 'filigree'
+        ? p.skinStyle
+        : backdropStyle === 'parchment'
+        ? 'parchment'
+        : backdropStyle === 'filigree'
+        ? 'filigree'
+        : 'none';
     return {
       mode,
       presetId: typeof p.presetId === 'string' && p.presetId ? p.presetId : mode,
@@ -294,6 +356,10 @@ export function loadDiyTheme(): DiyThemeConfig {
           ? p.label
           : mode === 'cyber'
           ? 'Cyber HUD'
+          : skinStyle === 'parchment'
+          ? 'Parchment Archive'
+          : skinStyle === 'filigree'
+          ? 'Gothic Filigree'
           : backdropStyle === 'oled-hc'
           ? 'OLED High Contrast'
           : backdropStyle === 'oled'
@@ -303,6 +369,7 @@ export function loadDiyTheme(): DiyThemeConfig {
           : 'Original Default',
       logoStyle: p.logoStyle === 'cyber' ? 'cyber' : 'orig',
       backdropStyle,
+      skinStyle,
       primaryHex: normalizeHex(p.primaryHex || '', DEFAULT_DIY_THEME.primaryHex),
       secondaryHex: normalizeHex(p.secondaryHex || '', DEFAULT_DIY_THEME.secondaryHex),
       tertiaryHex: normalizeHex(p.tertiaryHex || '', DEFAULT_DIY_THEME.tertiaryHex),
@@ -356,6 +423,10 @@ export function setDiyTheme(next: Partial<DiyThemeConfig>): DiyThemeConfig {
         : currentConfig.glowStrength,
   };
 
+  const skin: DiySkinStyle =
+    merged.skinStyle === 'parchment' || merged.skinStyle === 'filigree' ? merged.skinStyle : 'none';
+  merged.skinStyle = skin;
+
   const anyHud =
     merged.hudRows ||
     merged.hudTabs ||
@@ -367,6 +438,7 @@ export function setDiyTheme(next: Partial<DiyThemeConfig>): DiyThemeConfig {
   if (next.mode === undefined) {
     if (
       !anyHud &&
+      skin === 'none' &&
       merged.backdropStyle === 'dark' &&
       merged.primaryHex === DEFAULT_DIY_THEME.primaryHex
     ) {
@@ -376,13 +448,21 @@ export function setDiyTheme(next: Partial<DiyThemeConfig>): DiyThemeConfig {
     } else {
       merged.mode = 'diy';
       merged.presetId =
-        merged.backdropStyle === 'oled-hc' && !anyHud
+        skin === 'parchment' && !anyHud
+          ? 'parchment-guild'
+          : skin === 'filigree' && !anyHud
+          ? 'gothic-filigree'
+          : merged.backdropStyle === 'oled-hc' && !anyHud
           ? 'custom-oled-hc'
           : merged.backdropStyle === 'oled' && !anyHud
           ? 'custom-oled'
           : 'custom';
       const sw = ACCENT_SWATCHES.find((s) => s.hex === merged.primaryHex);
-      if (merged.backdropStyle === 'oled-hc' && !anyHud) {
+      if (skin === 'parchment') {
+        merged.label = sw ? `Parchment · ${sw.name}` : 'Parchment Archive';
+      } else if (skin === 'filigree') {
+        merged.label = sw ? `Filigree · ${sw.name}` : 'Gothic Filigree';
+      } else if (merged.backdropStyle === 'oled-hc' && !anyHud) {
         merged.label = sw ? `OLED HC · ${sw.name}` : 'OLED High Contrast';
       } else if (merged.backdropStyle === 'oled' && !anyHud) {
         merged.label = sw ? `OLED · ${sw.name}` : 'OLED Pure Black';
@@ -431,12 +511,16 @@ export function applyDiyTheme(cfg: DiyThemeConfig = currentConfig): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const isDefault = cfg.mode === 'default';
+  const skin: DiySkinStyle =
+    cfg.skinStyle === 'parchment' || cfg.skinStyle === 'filigree' ? cfg.skinStyle : 'none';
   const isPureDefault =
     isDefault &&
+    skin === 'none' &&
     cfg.backdropStyle === 'dark' &&
     cfg.primaryHex.toLowerCase() === DEFAULT_DIY_THEME.primaryHex.toLowerCase();
   const hasCustomAccent =
     !isDefault ||
+    skin !== 'none' ||
     cfg.backdropStyle !== 'dark' ||
     cfg.primaryHex.toLowerCase() !== DEFAULT_DIY_THEME.primaryHex.toLowerCase();
   const hasCyberLook =
@@ -452,9 +536,12 @@ export function applyDiyTheme(cfg: DiyThemeConfig = currentConfig): void {
   const isOled = bg === 'oled';
   const isOledHc = bg === 'oled-hc';
   const anyOled = isOled || isOledHc;
+  const isParchmentBg = bg === 'parchment';
+  const isFiligreeBg = bg === 'filigree';
 
   root.setAttribute('data-nx-theme', cfg.mode);
   root.setAttribute('data-nx-preset', cfg.presetId);
+  root.setAttribute('data-nx-skin', skin);
   root.setAttribute('data-nx-hud', hasCyberLook ? 'on' : 'off');
   root.setAttribute('data-nx-accent', hasCustomAccent ? 'custom' : 'default');
   root.setAttribute('data-nx-contrast', isOledHc ? 'high' : 'normal');
@@ -565,6 +652,27 @@ export function applyDiyTheme(cfg: DiyThemeConfig = currentConfig): void {
       '--nx-kw-border',
       `rgba(${c1r}, ${c1g}, ${c1b}, ${isOledHc ? 0.94 : 0.72})`
     );
+  } else if (isParchmentBg || isFiligreeBg) {
+    const isPa = isParchmentBg;
+    root.style.setProperty('--nx-ow-bg', isPa ? '#18110b' : '#0f0b08');
+    root.style.setProperty('--nx-ow-bg2', isPa ? '#110c07' : '#090705');
+    root.style.setProperty('--nx-ow-mini', isPa ? 'rgba(29, 20, 13, 0.96)' : 'rgba(18, 13, 9, 0.97)');
+    root.style.setProperty('--nx-ow-text', isPa ? '#f5e8cc' : '#f2e3c4');
+    root.style.setProperty('--nx-ow-muted', isPa ? 'rgba(229, 206, 162, 0.78)' : 'rgba(218, 192, 146, 0.76)');
+    root.style.setProperty('--nx-ow-border', `rgba(${c1r}, ${c1g}, ${c1b}, ${isPa ? 0.52 : 0.48})`);
+    root.style.setProperty('--nx-ow-track-bg', `rgba(${c1r}, ${c1g}, ${c1b}, 0.22)`);
+    root.style.setProperty('--nx-ow-track-fill', c1);
+    root.style.setProperty('--nx-ow-pill', isPa ? 'rgba(231, 207, 158, 0.16)' : `rgba(${c1r}, ${c1g}, ${c1b}, 0.14)`);
+    root.style.setProperty('--nx-kw-hdr', isPa ? '#1a120c' : '#100c08');
+    root.style.setProperty('--nx-kw-nav', isPa ? 'rgba(20, 14, 9, 0.98)' : 'rgba(12, 9, 6, 0.98)');
+    root.style.setProperty('--nx-kw-accent', c1);
+    root.style.setProperty('--nx-kw-accent-hi', c1Hi);
+    root.style.setProperty('--nx-kw-grad-from', isPa ? '#f3e3bd' : c1Hi);
+    root.style.setProperty('--nx-kw-grad-to', isPa ? '#c8a05d' : c1Deep);
+    root.style.setProperty('--nx-kw-contrast', isPa ? '#23160a' : c1Contrast);
+    root.style.setProperty('--nx-kw-soft', `rgba(${c1r}, ${c1g}, ${c1b}, 0.16)`);
+    root.style.setProperty('--nx-kw-row', `rgba(${c1r}, ${c1g}, ${c1b}, 0.14)`);
+    root.style.setProperty('--nx-kw-border', `rgba(${c1r}, ${c1g}, ${c1b}, 0.65)`);
   } else {
     const isObsidian = bg === 'obsidian';
     const isDark = bg === 'dark';
@@ -638,9 +746,21 @@ export function applyDiyTheme(cfg: DiyThemeConfig = currentConfig): void {
     );
   }
 
-  root.style.backgroundColor = anyOled ? '#000000' : '';
+  root.style.backgroundColor = anyOled
+    ? '#000000'
+    : isParchmentBg
+    ? '#140e09'
+    : isFiligreeBg
+    ? '#0c0906'
+    : '';
   if (document.body) {
-    document.body.style.backgroundColor = anyOled ? '#000000' : '';
+    document.body.style.backgroundColor = anyOled
+      ? '#000000'
+      : isParchmentBg
+      ? '#140e09'
+      : isFiligreeBg
+      ? '#0c0906'
+      : '';
   }
 
   // Update browser theme-color meta tag
@@ -650,6 +770,10 @@ export function applyDiyTheme(cfg: DiyThemeConfig = currentConfig): void {
       'content',
       anyOled
         ? '#000000'
+        : isParchmentBg
+        ? '#140e09'
+        : isFiligreeBg
+        ? '#0c0906'
         : bg === 'grid'
         ? '#050a0f'
         : bg === 'obsidian'
@@ -866,18 +990,20 @@ export function openDiyThemeModal(opts?: {
   }
   card.appendChild(swatchRow);
 
-  // Backdrop Selector (supports OLED Pure Black & High-Contrast OLED)
+  // Backdrop Selector (supports OLED, Parchment & Filigree)
   const bgWrap = document.createElement('div');
   bgWrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
   bgWrap.appendChild(sectionLabel('Canvas & Contrast'));
   const bgBar = document.createElement('div');
-  bgBar.style.cssText = 'display:grid;grid-template-columns:repeat(5,1fr);gap:5px;';
+  bgBar.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:5px;';
   const bgItems: Array<{ id: DiyBackdropStyle; text: string }> = [
     { id: 'dark', text: 'Dark' },
     { id: 'oled', text: 'OLED' },
     { id: 'oled-hc', text: 'OLED HC' },
     { id: 'grid', text: 'Grid' },
     { id: 'obsidian', text: 'Deep' },
+    { id: 'parchment', text: 'Walnut' },
+    { id: 'filigree', text: 'Velvet' },
   ];
   const bgBtns: Array<{ id: string; btn: HTMLButtonElement }> = [];
   for (const it of bgItems) {
@@ -894,6 +1020,41 @@ export function openDiyThemeModal(opts?: {
   }
   bgWrap.appendChild(bgBar);
   card.appendChild(bgWrap);
+
+  // Ornate Skin Selector (mix & match Parchment Archive or Gothic Filigree with any accent color!)
+  const skinWrap = document.createElement('div');
+  skinWrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;';
+  skinWrap.appendChild(sectionLabel('Ornate Theme Skin'));
+  const skinBar = document.createElement('div');
+  skinBar.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:6px;';
+  const skinItems: Array<{ id: DiySkinStyle; text: string }> = [
+    { id: 'none', text: 'Clean' },
+    { id: 'parchment', text: 'Parchment' },
+    { id: 'filigree', text: 'Filigree' },
+  ];
+  const skinBtns: Array<{ id: DiySkinStyle; btn: HTMLButtonElement }> = [];
+  for (const it of skinItems) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.style.cssText =
+      'min-height:38px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.04);color:#e4e4e7;font-size:11.5px;font-weight:700;cursor:pointer;padding:0 6px;';
+    b.textContent = it.text;
+    b.addEventListener('click', () => {
+      const nextBg =
+        it.id === 'parchment'
+          ? 'parchment'
+          : it.id === 'filigree'
+          ? 'filigree'
+          : currentConfig.backdropStyle === 'parchment' || currentConfig.backdropStyle === 'filigree'
+          ? 'dark'
+          : currentConfig.backdropStyle;
+      syncControls(setDiyTheme({ skinStyle: it.id, backdropStyle: nextBg }));
+    });
+    skinBar.appendChild(b);
+    skinBtns.push({ id: it.id, btn: b });
+  }
+  skinWrap.appendChild(skinBar);
+  card.appendChild(skinWrap);
 
   // Custom Color Pickers (Primary + HUD Trim + Slash) + Logo Style
   const logoWrap = document.createElement('div');
@@ -1062,7 +1223,16 @@ export function openDiyThemeModal(opts?: {
   function syncControls(cfg: DiyThemeConfig) {
     const oled = isOledBackdrop(cfg.backdropStyle);
     const oledHc = cfg.backdropStyle === 'oled-hc';
-    card.style.background = oled ? '#000000' : 'rgba(12,13,18,0.98)';
+    const skin: DiySkinStyle =
+      cfg.skinStyle === 'parchment' || cfg.skinStyle === 'filigree' ? cfg.skinStyle : 'none';
+    const isOrnate = skin !== 'none';
+    card.style.background = oled
+      ? '#000000'
+      : cfg.backdropStyle === 'parchment'
+      ? 'linear-gradient(180deg, #1b130c 0%, #120d08 100%)'
+      : cfg.backdropStyle === 'filigree'
+      ? 'linear-gradient(180deg, #120d09 0%, #0a0705 100%)'
+      : 'rgba(12,13,18,0.98)';
     card.style.borderColor = oledHc
       ? 'rgba(255,255,255,0.45)'
       : cfg.mode === 'default'
@@ -1071,6 +1241,10 @@ export function openDiyThemeModal(opts?: {
 
     preview.style.background = oled
       ? '#000000'
+      : cfg.backdropStyle === 'parchment'
+      ? '#1a120b'
+      : cfg.backdropStyle === 'filigree'
+      ? '#100b08'
       : cfg.backdropStyle === 'grid'
       ? '#050a0f'
       : cfg.backdropStyle === 'obsidian'
@@ -1083,16 +1257,26 @@ export function openDiyThemeModal(opts?: {
       : cfg.mode === 'default'
       ? 'rgba(255,255,255,0.16)'
       : cfg.primaryHex;
-    prevArt.style.borderRadius = cfg.hudRows ? '8px' : '10px';
+    prevArt.style.borderRadius = cfg.hudRows ? '8px' : isOrnate ? '4px' : '10px';
     prevArt.style.border = `2px solid ${
-      cfg.hudRows ? cfg.secondaryHex : oledHc ? 'rgba(255,255,255,0.42)' : 'rgba(255,255,255,0.22)'
+      isOrnate
+        ? cfg.primaryHex
+        : cfg.hudRows
+        ? cfg.secondaryHex
+        : oledHc
+        ? 'rgba(255,255,255,0.42)'
+        : 'rgba(255,255,255,0.22)'
     }`;
     prevArt.style.color = cfg.primaryHex;
     prevArt.style.background = oled
       ? '#000000'
+      : isOrnate
+      ? '#1b130b'
       : cfg.hudRows
       ? 'rgba(6,17,27,0.9)'
       : 'rgba(255,255,255,0.06)';
+    prevBrand.style.fontFamily = isOrnate ? '"Cinzel", Georgia, serif' : '';
+    prevBrand.style.letterSpacing = isOrnate ? '0.09em' : '0.04em';
     prevBrand.style.color =
       cfg.logoStyle === 'cyber' || cfg.primaryHex !== DEFAULT_DIY_THEME.primaryHex
         ? cfg.primaryHex
@@ -1100,9 +1284,12 @@ export function openDiyThemeModal(opts?: {
     prevStatus.style.color = oledHc ? '#f4f4f5' : cfg.mode === 'default' ? 'rgba(255,255,255,0.78)' : cfg.secondaryHex;
     prevStatus.textContent = `${cfg.label} · ${cfg.primaryHex.toUpperCase()}`;
 
-    prevPill.style.background = cfg.primaryHex;
-    prevPill.style.color = contrastTextFor(cfg.primaryHex);
-    prevPill.style.borderRadius = cfg.hudTabs ? '4px' : '9999px';
+    prevPill.style.background =
+      skin === 'parchment'
+        ? `linear-gradient(180deg, #f3e3bd 0%, #c8a05d 100%)`
+        : cfg.primaryHex;
+    prevPill.style.color = skin === 'parchment' ? '#231509' : contrastTextFor(cfg.primaryHex);
+    prevPill.style.borderRadius = cfg.hudTabs ? '4px' : isOrnate ? '6px' : '9999px';
 
     for (const pb of presetBtns) {
       const active = cfg.presetId === pb.id;
@@ -1140,6 +1327,25 @@ export function openDiyThemeModal(opts?: {
       bb.btn.style.borderColor = active ? cfg.primaryHex : oledHc ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.16)';
       bb.btn.style.background = active ? cfg.primaryHex : oled ? '#000000' : 'rgba(255,255,255,0.04)';
       bb.btn.style.color = active ? contrastTextFor(cfg.primaryHex) : '#e4e4e7';
+    }
+
+    for (const skb of skinBtns) {
+      const active = skin === skb.id;
+      skb.btn.style.borderColor = active ? cfg.primaryHex : oledHc ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.16)';
+      skb.btn.style.background =
+        active && skb.id === 'parchment'
+          ? 'linear-gradient(180deg, #f3e3bd 0%, #c8a05d 100%)'
+          : active
+          ? cfg.primaryHex
+          : oled
+          ? '#000000'
+          : 'rgba(255,255,255,0.04)';
+      skb.btn.style.color =
+        active && skb.id === 'parchment'
+          ? '#231509'
+          : active
+          ? contrastTextFor(cfg.primaryHex)
+          : '#e4e4e7';
     }
 
     for (const tb of toggleBtns) {
