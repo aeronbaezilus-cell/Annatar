@@ -2247,6 +2247,159 @@ public class InternalStoragePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void shareMediaFiles(PluginCall call) {
+        final String itemsJson = call.getString("itemsJson", "[]");
+        final String title = call.getString("title", "");
+        META_EXEC.execute(() -> {
+            JSObject res = new JSObject();
+            try {
+                File shareDir = new File(getContext().getCacheDir(), "shared");
+                if (!shareDir.exists()) shareDir.mkdirs();
+                try {
+                    long cutoff = System.currentTimeMillis() - 7200000L;
+                    File[] oldFiles = shareDir.listFiles();
+                    if (oldFiles != null) {
+                        for (File of : oldFiles) {
+                            if (of.isFile() && of.lastModified() < cutoff) of.delete();
+                        }
+                    }
+                } catch (Throwable ignored) {}
+
+                org.json.JSONArray arr = new org.json.JSONArray(itemsJson != null && !itemsJson.isEmpty() ? itemsJson : "[]");
+                java.util.ArrayList<Uri> uris = new java.util.ArrayList<>();
+                java.util.ArrayList<String> mimes = new java.util.ArrayList<>();
+                String firstName = "";
+
+                for (int idx = 0; idx < arr.length(); idx++) {
+                    org.json.JSONObject item = arr.optJSONObject(idx);
+                    if (item == null) continue;
+                    String abs = item.optString("absolutePath", "");
+                    String sid = item.optString("sessionId", "");
+                    String rawName = item.optString("fileName", "shared-file");
+                    String cleanName = (rawName == null || rawName.trim().isEmpty())
+                        ? ("shared-file-" + idx)
+                        : new File(rawName.trim()).getName();
+                    String mime = item.optString("mimeType", "");
+                    File target = null;
+
+                    if (sid != null && !sid.isEmpty()) {
+                        File tmp;
+                        synchronized (WRITE_SESSIONS) {
+                            tmp = WRITE_SESSIONS.remove(sid);
+                        }
+                        if (tmp != null && tmp.exists() && tmp.length() > 0) {
+                            File dst = new File(shareDir, cleanName);
+                            if (dst.exists()) {
+                                int dot = cleanName.lastIndexOf('.');
+                                String alt = dot > 0
+                                    ? cleanName.substring(0, dot) + "_" + idx + cleanName.substring(dot)
+                                    : (cleanName + "_" + idx);
+                                dst = new File(shareDir, alt);
+                            }
+                            if (!tmp.renameTo(dst)) {
+                                try (FileInputStream fis = new FileInputStream(tmp)) {
+                                    copyStreamToFile(fis, dst);
+                                }
+                                tmp.delete();
+                            }
+                            target = dst;
+                        }
+                    } else if (abs != null && !abs.isEmpty()) {
+                        File f = new File(abs);
+                        if (f.exists() && f.isFile()) {
+                            target = f;
+                            if (cleanName.equals("shared-file")) cleanName = f.getName();
+                        }
+                    }
+
+                    if (target == null || !target.exists()) continue;
+
+                    Uri uri = null;
+                    try {
+                        uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", target);
+                    } catch (Throwable fpErr) {
+                        try {
+                            Uri msUri = findMediaStoreUriForPath(target.getAbsolutePath());
+                            if (msUri != null) uri = msUri;
+                        } catch (Throwable ignored) {}
+                        if (uri == null && target.length() <= 268435456L) {
+                            try {
+                                File copyDst = new File(shareDir, cleanName);
+                                try (FileInputStream fis = new FileInputStream(target)) {
+                                    copyStreamToFile(fis, copyDst);
+                                }
+                                uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", copyDst);
+                            } catch (Throwable ignored) {}
+                        }
+                    }
+
+                    if (uri != null) {
+                        uris.add(uri);
+                        String gMime = (mime != null && !mime.isEmpty() && !"application/octet-stream".equals(mime))
+                            ? mime
+                            : guessMime(cleanName, "application/octet-stream");
+                        mimes.add(gMime != null && !gMime.isEmpty() ? gMime : "*/*");
+                        if (firstName.isEmpty()) firstName = cleanName;
+                    }
+                }
+
+                if (uris.isEmpty()) {
+                    res.put("shared", false);
+                    res.put("error", "No readable files to share");
+                    call.resolve(res);
+                    return;
+                }
+
+                String resolvedMime = mimes.get(0);
+                if (mimes.size() > 1) {
+                    boolean allAudio = true;
+                    boolean allVideo = true;
+                    boolean allImage = true;
+                    for (String mm : mimes) {
+                        String lm = mm != null ? mm.toLowerCase(Locale.US) : "";
+                        if (!lm.startsWith("audio/")) allAudio = false;
+                        if (!lm.startsWith("video/")) allVideo = false;
+                        if (!lm.startsWith("image/")) allImage = false;
+                    }
+                    resolvedMime = allAudio ? "audio/*" : allVideo ? "video/*" : allImage ? "image/*" : "*/*";
+                }
+
+                String chooserTitle = (title != null && !title.trim().isEmpty())
+                    ? title.trim()
+                    : (uris.size() == 1 ? ("Sharing " + firstName) : ("Sharing " + uris.size() + " files"));
+
+                Intent send;
+                if (uris.size() == 1) {
+                    send = new Intent(Intent.ACTION_SEND);
+                    send.setType(resolvedMime);
+                    send.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+                    send.putExtra(Intent.EXTRA_SUBJECT, firstName);
+                    send.setClipData(android.content.ClipData.newRawUri(firstName, uris.get(0)));
+                } else {
+                    send = new Intent(Intent.ACTION_SEND_MULTIPLE);
+                    send.setType(resolvedMime);
+                    send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+                    android.content.ClipData clip = android.content.ClipData.newRawUri(chooserTitle, uris.get(0));
+                    for (int ci = 1; ci < uris.size(); ci++) {
+                        clip.addItem(new android.content.ClipData.Item(uris.get(ci)));
+                    }
+                    send.setClipData(clip);
+                }
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                Intent chooser = Intent.createChooser(send, chooserTitle);
+                chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(chooser);
+                res.put("shared", true);
+                res.put("count", uris.size());
+            } catch (Throwable err) {
+                res.put("shared", false);
+                res.put("error", err.getMessage() != null ? err.getMessage() : "Share failed");
+            }
+            call.resolve(res);
+        });
+    }
+
+    @PluginMethod
     public void openVideoExternal(PluginCall call) {
         String abs = call.getString("absolutePath", "");
         JSObject res = new JSObject();
@@ -3144,12 +3297,31 @@ function patchGradle() {
   console.log('Configured versionCode 2 (v1.0.2) and deterministic debug keystore for in-place APK updates.');
 }
 
+function patchFilePaths() {
+  const xmlDir = path.join(appResDir, 'xml');
+  fs.mkdirSync(xmlDir, { recursive: true });
+  const fpPath = path.join(xmlDir, 'file_paths.xml');
+  const desired = `<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="my_images" path="." />
+    <cache-path name="my_cache_images" path="." />
+    <files-path name="nexus_files" path="." />
+    <external-files-path name="nexus_ext_files" path="." />
+    <external-cache-path name="nexus_ext_cache" path="." />
+    <root-path name="nexus_root" path="." />
+</paths>
+`;
+  fs.writeFileSync(fpPath, desired, 'utf8');
+  console.log('Configured res/xml/file_paths.xml for native FileProvider sharing.');
+}
+
 function main() {
   if (!fs.existsSync(androidDir)) {
     throw new Error('android/ directory does not exist yet. Run npx cap add android first.');
   }
   patchManifest();
   patchDrawables();
+  patchFilePaths();
   patchIconsAndTheme();
   patchNativeMediaPlugin();
   patchGradle();
