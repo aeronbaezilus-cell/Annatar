@@ -2476,16 +2476,82 @@ public class InternalStoragePlugin extends Plugin {
             if (tmp != null && tmp.exists() && tmp.length() > 0 && abs != null && !abs.isEmpty()) {
                 File dest = new File(abs);
                 final long preWriteMtimeMs = (dest.exists() && dest.lastModified() > 0L) ? dest.lastModified() : 0L;
-                final long keepMs = (preserveMs > 0L && (preWriteMtimeMs <= 0L || preserveMs <= preWriteMtimeMs + 5000L))
+                final ContentResolver crPre = getContext().getContentResolver();
+                final Uri preAudioUri = findMediaStoreUriForPath(dest.getAbsolutePath());
+                long preDateAddedSec = 0L;
+                long preDateModSec = 0L;
+                long preAlbumId = 0L;
+                if (preAudioUri != null) {
+                    try (Cursor ac = crPre.query(
+                        preAudioUri,
+                        new String[] {
+                            MediaStore.MediaColumns.DATE_ADDED,
+                            MediaStore.MediaColumns.DATE_MODIFIED,
+                            MediaStore.Audio.Media.ALBUM_ID
+                        },
+                        null,
+                        null,
+                        null
+                    )) {
+                        if (ac != null && ac.moveToFirst()) {
+                            preDateAddedSec = ac.getLong(0);
+                            preDateModSec = ac.getLong(1);
+                            preAlbumId = ac.getLong(2);
+                        }
+                    } catch (Throwable ignored) {}
+                }
+                long baseOrigMs = preWriteMtimeMs;
+                if (baseOrigMs <= 0L && preDateModSec > 0L) {
+                    baseOrigMs = preDateModSec * 1000L;
+                }
+                final long keepMs = (preserveMs > 0L && (baseOrigMs <= 0L || preserveMs <= baseOrigMs + 5000L))
                     ? preserveMs
-                    : (preWriteMtimeMs > 0L ? preWriteMtimeMs : preserveMs);
+                    : (baseOrigMs > 0L ? baseOrigMs : preserveMs);
+                final long keepDateModSec = keepMs > 0L ? (keepMs / 1000L) : 0L;
+                final long keepDateAddedSec = (preDateAddedSec > 0L && keepDateModSec > 0L)
+                    ? Math.min(preDateAddedSec, keepDateModSec)
+                    : (preDateAddedSec > 0L ? preDateAddedSec : keepDateModSec);
                 File parent = dest.getParentFile();
                 if (parent != null && !parent.exists()) {
                     try { parent.mkdirs(); } catch (Throwable ignored) {}
                 }
 
-                // Method 1: Same-filesystem atomic stage + swap (works whenever direct File write is allowed)
-                if (parent != null && parent.exists()) {
+                // Method 1A: Safe in-place overwrite with cache backup (preserves exact inode, MediaStore _ID, and DATE_ADDED!)
+                if (dest.exists() && dest.isFile()) {
+                    File bak = null;
+                    try {
+                        bak = File.createTempFile("nxbak_", ".tmp", getContext().getCacheDir());
+                        try (FileInputStream origIn = new FileInputStream(dest)) {
+                            copyStreamToFile(origIn, bak);
+                        }
+                        if (bak.exists() && bak.length() == dest.length()) {
+                            try (FileInputStream fis = new FileInputStream(tmp)) {
+                                copyStreamToFile(fis, dest);
+                            }
+                            if (dest.exists() && dest.length() == tmp.length()) {
+                                written = true;
+                                method = "direct-inplace";
+                                if (keepMs > 0L) {
+                                    try { dest.setLastModified(keepMs); } catch (Throwable ignored) {}
+                                }
+                            } else {
+                                try (FileInputStream restoreIn = new FileInputStream(bak)) {
+                                    copyStreamToFile(restoreIn, dest);
+                                }
+                                if (keepMs > 0L) {
+                                    try { dest.setLastModified(keepMs); } catch (Throwable ignored) {}
+                                }
+                            }
+                        }
+                    } catch (Throwable inPlaceErr) {
+                        errorMsg = inPlaceErr.getMessage() != null ? inPlaceErr.getMessage() : "In-place write denied";
+                    } finally {
+                        if (bak != null && bak.exists()) bak.delete();
+                    }
+                }
+
+                // Method 1B: Same-filesystem atomic stage + swap fallback
+                if (!written && parent != null && parent.exists()) {
                     String tag = UUID.randomUUID().toString().substring(0, 8);
                     File stage = new File(parent, "." + dest.getName() + ".nxtmp_" + tag);
                     File oldBak = new File(parent, "." + dest.getName() + ".nxold_" + tag);
@@ -2519,7 +2585,9 @@ public class InternalStoragePlugin extends Plugin {
                             }
                         }
                     } catch (Throwable directErr) {
-                        errorMsg = directErr.getMessage() != null ? directErr.getMessage() : "Direct storage write denied";
+                        if (errorMsg.isEmpty()) {
+                            errorMsg = directErr.getMessage() != null ? directErr.getMessage() : "Direct storage write denied";
+                        }
                     } finally {
                         if (stage.exists()) stage.delete();
                         if (oldBak.exists() && dest.exists()) oldBak.delete();
@@ -2528,7 +2596,7 @@ public class InternalStoragePlugin extends Plugin {
 
                 // Method 2: MediaStore ContentResolver fallback when direct java.io.File write is restricted
                 if (!written) {
-                    Uri mediaUri = findMediaStoreUriForPath(abs);
+                    Uri mediaUri = preAudioUri != null ? preAudioUri : findMediaStoreUriForPath(abs);
                     if (mediaUri != null) {
                         ContentResolver cr = getContext().getContentResolver();
                         for (String mode : new String[] { "rwt", "wt" }) {
@@ -2557,15 +2625,19 @@ public class InternalStoragePlugin extends Plugin {
                     }
                 }
 
-                // Force Android MediaStore & album-art thumbnail cache to re-read embedded cover art and tags, THEN preserve original file date
+                // Refresh Android MediaStore tags & album-art thumbnail cache WITHOUT ever changing the phone's file date/time to "now"
                 boolean rescanned = false;
                 if (written) {
-                    final long scanBumpMs = System.currentTimeMillis();
                     final ContentResolver cr = getContext().getContentResolver();
-                    final Uri audioUri = findMediaStoreUriForPath(dest.getAbsolutePath());
+                    final Uri audioUri = preAudioUri != null ? preAudioUri : findMediaStoreUriForPath(dest.getAbsolutePath());
+                    final long finalSize = dest.length();
 
                     // Step 1: Invalidate cached MediaStore album art thumbnail so other apps show the new cover immediately
-                    if (audioUri != null) {
+                    if (preAlbumId > 0L) {
+                        Uri artUri = Uri.parse("content://media/external/audio/albumart/" + preAlbumId);
+                        try { cr.delete(artUri, null, null); } catch (Throwable ignored) {}
+                        try { cr.notifyChange(artUri, null); } catch (Throwable ignored) {}
+                    } else if (audioUri != null) {
                         try (Cursor ac = cr.query(
                             audioUri,
                             new String[] { MediaStore.Audio.Media.ALBUM_ID },
@@ -2584,13 +2656,20 @@ public class InternalStoragePlugin extends Plugin {
                         } catch (Throwable ignored) {}
                     }
 
-                    // Step 2: Briefly bump mtime so MediaScannerConnection always re-parses ID3/FLAC/MP4 tags & APIC cover art
-                    try { dest.setLastModified(scanBumpMs); } catch (Throwable ignored) {}
+                    // Step 2: Keep original mtime on disk, and reset SIZE=0L in MediaStore so MediaScanner re-parses artwork/tags without touching DATE_MODIFIED to "now"
+                    if (keepMs > 0L) {
+                        try { dest.setLastModified(keepMs); } catch (Throwable ignored) {}
+                    }
                     if (audioUri != null) {
                         try {
                             ContentValues pre = new ContentValues();
-                            pre.put(MediaStore.MediaColumns.SIZE, dest.length());
-                            pre.put(MediaStore.MediaColumns.DATE_MODIFIED, scanBumpMs / 1000L);
+                            pre.put(MediaStore.MediaColumns.SIZE, 0L);
+                            if (keepDateModSec > 0L) {
+                                pre.put(MediaStore.MediaColumns.DATE_MODIFIED, keepDateModSec);
+                            }
+                            if (keepDateAddedSec > 0L) {
+                                pre.put(MediaStore.MediaColumns.DATE_ADDED, keepDateAddedSec);
+                            }
                             cr.update(audioUri, pre, null, null);
                         } catch (Throwable ignored) {}
                     }
@@ -2600,14 +2679,20 @@ public class InternalStoragePlugin extends Plugin {
                         new String[] { guessMime(dest.getName(), null) }
                     );
 
-                    // Step 3: Push edited tags cleanly into MediaStore.Audio.Media (in case scanner deferred them)
+                    // Step 3: Push edited tags AND lock original DATE_MODIFIED / DATE_ADDED / SIZE back into MediaStore
                     try {
+                        if (keepMs > 0L) {
+                            try { dest.setLastModified(keepMs); } catch (Throwable ignored) {}
+                        }
                         Uri refreshedUri = findMediaStoreUriForPath(dest.getAbsolutePath());
                         if (refreshedUri != null) {
                             ContentValues cv = new ContentValues();
-                            cv.put(MediaStore.MediaColumns.SIZE, dest.length());
-                            if (keepMs > 0L) {
-                                cv.put(MediaStore.MediaColumns.DATE_MODIFIED, keepMs / 1000L);
+                            cv.put(MediaStore.MediaColumns.SIZE, finalSize);
+                            if (keepDateModSec > 0L) {
+                                cv.put(MediaStore.MediaColumns.DATE_MODIFIED, keepDateModSec);
+                            }
+                            if (keepDateAddedSec > 0L) {
+                                cv.put(MediaStore.MediaColumns.DATE_ADDED, keepDateAddedSec);
                             }
                             if (tagTitle != null && !tagTitle.trim().isEmpty()) {
                                 cv.put(MediaStore.Audio.Media.TITLE, tagTitle.trim());
@@ -2634,8 +2719,13 @@ public class InternalStoragePlugin extends Plugin {
                         try {
                             Uri filesUri = MediaStore.Files.getContentUri("external");
                             ContentValues dv = new ContentValues();
-                            dv.put(MediaStore.MediaColumns.DATE_MODIFIED, keepMs / 1000L);
-                            dv.put(MediaStore.MediaColumns.SIZE, dest.length());
+                            dv.put(MediaStore.MediaColumns.SIZE, finalSize);
+                            if (keepDateModSec > 0L) {
+                                dv.put(MediaStore.MediaColumns.DATE_MODIFIED, keepDateModSec);
+                            }
+                            if (keepDateAddedSec > 0L) {
+                                dv.put(MediaStore.MediaColumns.DATE_ADDED, keepDateAddedSec);
+                            }
                             cr.update(
                                 filesUri,
                                 dv,
@@ -2643,9 +2733,43 @@ public class InternalStoragePlugin extends Plugin {
                                 new String[] { dest.getAbsolutePath() }
                             );
                         } catch (Throwable ignored) {}
+
+                        // Step 5: Delayed guard against async MediaProvider/FUSE inotify overwriting DATE_MODIFIED after write
+                        final File guardDest = dest;
+                        final long guardKeepMs = keepMs;
+                        final long guardModSec = keepDateModSec;
+                        final long guardAddSec = keepDateAddedSec;
+                        final long guardSize = finalSize;
+                        final String guardPath = dest.getAbsolutePath();
+                        try {
+                            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                                META_EXEC.execute(() -> {
+                                    try {
+                                        if (guardDest.exists() && Math.abs(guardDest.lastModified() - guardKeepMs) > 2000L) {
+                                            try { guardDest.setLastModified(guardKeepMs); } catch (Throwable ignored) {}
+                                        }
+                                        ContentResolver gcr = getContext().getContentResolver();
+                                        Uri gUri = findMediaStoreUriForPath(guardPath);
+                                        if (gUri != null) {
+                                            ContentValues gcv = new ContentValues();
+                                            gcv.put(MediaStore.MediaColumns.SIZE, guardSize);
+                                            if (guardModSec > 0L) gcv.put(MediaStore.MediaColumns.DATE_MODIFIED, guardModSec);
+                                            if (guardAddSec > 0L) gcv.put(MediaStore.MediaColumns.DATE_ADDED, guardAddSec);
+                                            gcr.update(gUri, gcv, null, null);
+                                        }
+                                        Uri fUri = MediaStore.Files.getContentUri("external");
+                                        ContentValues gdv = new ContentValues();
+                                        gdv.put(MediaStore.MediaColumns.SIZE, guardSize);
+                                        if (guardModSec > 0L) gdv.put(MediaStore.MediaColumns.DATE_MODIFIED, guardModSec);
+                                        if (guardAddSec > 0L) gdv.put(MediaStore.MediaColumns.DATE_ADDED, guardAddSec);
+                                        gcr.update(fUri, gdv, MediaStore.MediaColumns.DATA + "=?", new String[] { guardPath });
+                                    } catch (Throwable ignored) {}
+                                });
+                            }, 1200L);
+                        } catch (Throwable ignored) {}
                     }
 
-                    // Step 5: Notify albums/artists/genres/albumart observers
+                    // Step 6: Notify albums/artists/genres/albumart observers
                     try {
                         cr.notifyChange(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, null);
                         cr.notifyChange(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, null);
@@ -2654,7 +2778,7 @@ public class InternalStoragePlugin extends Plugin {
                         cr.notifyChange(Uri.parse("content://media/external/audio/albumart"), null);
                     } catch (Throwable ignored) {}
 
-                    res.put("size", dest.length());
+                    res.put("size", finalSize);
                     res.put("lastModified", keepMs > 0L ? keepMs : dest.lastModified());
                 }
 
