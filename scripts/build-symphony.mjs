@@ -2748,6 +2748,48 @@ async function main() {
     html = html.replace(orig, patch);
   }
 
+  // 64. Direct video playback: play uploaded/local videos directly without auto-decoding or FFmpeg hijacking
+  for (const [label, orig, patch] of [
+    [
+      'video direct fallback ref',
+      'nxVidCurDurRef=(0,L.useRef)(0),[x,S]=(0,L.useState)(null)',
+      'nxVidCurDurRef=(0,L.useRef)(0),nxVidAltIdxRef=(0,L.useRef)(0),[x,S]=(0,L.useState)(null)',
+    ],
+    [
+      'Gt direct playback fresh URL resolver with fallback chain',
+      'let Gt=(0,L.useCallback)(async(e,t)=>{if(Je.current&&(URL.revokeObjectURL(Je.current),Je.current=null),e.nativeUrl){S(e.nativeUrl);return}if(e.file){let t=URL.createObjectURL(e.file);Je.current=t,S(t);return}let n=await m9(e);if(t())return;if(!n){je(`Unable to read video file from storage`);return}let r=URL.createObjectURL(n);Je.current=r,S(r)},[]),',
+      'let __nxResolveVidSrc=async(e,step)=>{let __desk=typeof window<`u`&&window.__NEXUS_DESKTOP__,__cap=typeof window<`u`&&window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.InternalStorage,__cands=[];if(e.file)__cands.push({k:`file`,fn:async()=>({u:URL.createObjectURL(e.file),blob:!0})});if(e.nativePath&&__desk&&__desk.resolveNativeUrl){let __du=__desk.resolveNativeUrl(e.nativePath);__du&&__cands.push({k:`pc`,fn:async()=>({u:__du,blob:!1})})}if(e.nativePath&&__cap&&__cap.getNativeStreamUrl)__cands.push({k:`android`,fn:async()=>{try{let __r=await __cap.getNativeStreamUrl({absolutePath:e.nativePath});return __r&&__r.url?{u:__r.url,blob:!1}:null}catch{return null}}});if(e.nativeUrl)__cands.push({k:`nativeUrl`,fn:async()=>({u:e.nativeUrl,blob:!1})});__cands.push({k:`m9`,fn:async()=>{let __f=await m9(e);if(!__f&&e.id&&e.id.startsWith(`fs:`)&&window.__NEXUS_RECONNECT_AND_SCAN__){let __rc=await window.__NEXUS_RECONNECT_AND_SCAN__(e.id);if(__rc){if(__rc.nativeUrl)return{u:__rc.nativeUrl,blob:!1};if(__rc.file)return{u:URL.createObjectURL(__rc.file),blob:!0};__f=await m9(__rc)}}return __f?{u:URL.createObjectURL(__f),blob:!0}:null}});for(let i=step||0;i<__cands.length;i++){try{let __res=await __cands[i].fn();if(__res&&__res.u)return{...__res,next:i+1}}catch{}}return null},Gt=(0,L.useCallback)(async(e,t,startStep)=>{if(Je.current&&(URL.revokeObjectURL(Je.current),Je.current=null),!startStep)nxVidAltIdxRef.current=0;let __res=await __nxResolveVidSrc(e,startStep||0);if(t())return;if(!__res){je(`Unable to read video file from storage.`);ke(!1),w(!1),V(!0);return}nxVidAltIdxRef.current=__res.next,__res.blob&&(Je.current=__res.u),S(__res.u)},[]),',
+    ],
+    [
+      'video open effect plays directly without auto-decode',
+      'Ge.current===`SW`||dS(e)?(qe.current=Ge.current===`SW`?`force-transcode`:`remux-or-auto`,Kt(e,{forceTranscode:Ge.current===`SW`})):(qe.current=`none`,Gt(e,()=>t))',
+      'Ge.current===`SW`?(qe.current=`force-transcode`,Kt(e,{forceTranscode:!0})):(qe.current=`none`,Gt(e,()=>t))',
+    ],
+    [
+      'Jt skip auto-transcode hijack 1',
+      'if(qe.current===`none`&&!($b&&$b.shouldAvoidRemoteVideoUpload&&$b.shouldAvoidRemoteVideoUpload())&&$b&&$b.checkServerVideoAvailable&&await $b.checkServerVideoAvailable()){if(t!==nt.current)return;qe.current=`remux-or-auto`,Kt(e,{forceTranscode:!1,reasonToast:`Converting audio via Universal Engine…`});return}Lt(__msg||`Could not decode this audio track.`)',
+      'Lt(__msg||`Playing video directly (audio track not supported here).`)',
+    ],
+    [
+      'Jt skip auto-transcode hijack 2',
+      'if(qe.current===`none`&&!($b&&$b.shouldAvoidRemoteVideoUpload&&$b.shouldAvoidRemoteVideoUpload())&&$b&&$b.checkServerVideoAvailable&&!($b.isKnownNoAudio&&$b.isKnownNoAudio(e))&&await $b.checkServerVideoAvailable()){if(t!==nt.current)return;qe.current=`remux-or-auto`,Kt(e,{forceTranscode:!1,reasonToast:`Converting audio via Universal Engine…`});return}Lt(err instanceof Error?err.message:`Could',
+      'Lt(err instanceof Error?err.message:`Could',
+    ],
+    [
+      'HW mode switch always restores direct playback',
+      'e&&!dS(e)&&qe.current!==`none`&&(Ke.current&&(Ke.current.abort(),Ke.current=null),bS(),qe.current=`none`,Ve(null),Ue(null),Gt(e,()=>!1))',
+      'e&&qe.current!==`none`&&(Ke.current&&(Ke.current.abort(),Ke.current=null),bS(),qe.current=`none`,Ve(null),Ue(null),Gt(e,()=>!1))',
+    ],
+    [
+      'video onError tries next direct source instead of auto-decoding',
+      'onError:()=>{e&&(qe.current===`none`?(qe.current=`remux-or-auto`,Kt(e,{forceTranscode:!1,reasonToast:`Switched to Universal Codec Engine`})):qe.current===`remux-or-auto`?(qe.current=`force-transcode`,Kt(e,{forceTranscode:!0,reasonToast:`Software decoded for compatibility`})):(ke(!1),w(!1),V(!0),je(`This video format or audio codec could not be decoded in the built-in player.`)))},',
+      'onError:()=>{if(!e)return;if(qe.current===`none`){let __step=nxVidAltIdxRef.current||0;__nxResolveVidSrc(e,__step).then(__res=>{if(__res&&__res.u){nxVidAltIdxRef.current=__res.next,Je.current&&(URL.revokeObjectURL(Je.current),Je.current=null),__res.blob&&(Je.current=__res.u),S(__res.u)}else{ke(!1),w(!1),V(!0),je(`This video could not be played directly on this device.`)}}).catch(()=>{ke(!1),w(!1),V(!0),je(`This video could not be played directly on this device.`)});return}ke(!1),w(!1),V(!0),je(`This video format or audio codec could not be decoded in the built-in player.`)},',
+    ],
+  ]) {
+    if (!html.includes(orig)) throw new Error('Missing ' + label + ' hook point');
+    html = html.replace(orig, patch);
+  }
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,

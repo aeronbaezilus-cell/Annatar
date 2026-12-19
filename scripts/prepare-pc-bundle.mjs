@@ -304,10 +304,19 @@ const MIME_MAP = {
   '.amr': 'audio/amr',
   '.3gp': 'audio/3gpp',
   '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
   '.mkv': 'video/x-matroska',
   '.webm': 'video/webm',
   '.mov': 'video/quicktime',
   '.avi': 'video/x-msvideo',
+  '.wmv': 'video/x-ms-wmv',
+  '.flv': 'video/x-flv',
+  '.ogv': 'video/ogg',
+  '.ts': 'video/mp2t',
+  '.m2ts': 'video/mp2t',
+  '.mts': 'video/mp2t',
+  '.mpg': 'video/mpeg',
+  '.mpeg': 'video/mpeg',
 };
 
 let serverPort = 0;

@@ -340,6 +340,17 @@ export async function getVideoWorkerSource(
       type: entry.mimeType || 'video/x-matroska',
     };
   }
+  if (typeof window !== 'undefined' && entry.nativePath) {
+    const desk = (
+      window as unknown as {
+        __NEXUS_DESKTOP__?: { resolveNativeUrl?: (p: string) => string };
+      }
+    ).__NEXUS_DESKTOP__;
+    const freshUrl = desk?.resolveNativeUrl?.(entry.nativePath);
+    if (freshUrl) {
+      return getFile({ ...entry, nativeUrl: freshUrl });
+    }
+  }
   return getFile(entry);
 }
 
