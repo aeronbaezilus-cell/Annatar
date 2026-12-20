@@ -42,6 +42,15 @@ import {
   openClockModal,
   openFullClockScreen,
 } from './nexusClock';
+import {
+  clearSmartVideoQueue,
+  getSmartVideoQueueNext,
+  getSmartVideoQueuePrev,
+  getSmartVideoQueueStatus,
+  isPcSmartPickEnv,
+  openSmartPickModal,
+  setSmartVideoQueue,
+} from './nexusSmartPick';
 
 export type HubSectionId =
   | 'video'
@@ -150,6 +159,7 @@ export interface HubAppSnapshot {
   onExportBackup?: () => void;
   onImportBackupFile?: (file: File) => void;
   openFolderPicker?: () => void;
+  deleteEntries?: (entries: HubFileEntry[]) => Promise<void> | void;
   showToast: (msg: string) => void;
 }
 
@@ -1905,6 +1915,21 @@ function renderTileGridInto(host: HTMLElement): void {
   rightGroup.style.justifyContent = 'flex-end';
   rightGroup.style.gap = '6px';
 
+  if (isPcSmartPickEnv()) {
+    const smartPickBtn = document.createElement('button');
+    smartPickBtn.type = 'button';
+    smartPickBtn.className = 'nh-collapse-btn';
+    smartPickBtn.setAttribute('data-nh-smart-pick', '1');
+    smartPickBtn.setAttribute('aria-label', 'Open Smart Pick');
+    smartPickBtn.title = 'Smart Pick files by name (Alt+P)';
+    smartPickBtn.appendChild(svgIcon('search', 14));
+    const spText = document.createElement('span');
+    spText.textContent = 'Smart Pick';
+    smartPickBtn.appendChild(spText);
+    smartPickBtn.addEventListener('click', () => openSmartPick());
+    rightGroup.appendChild(smartPickBtn);
+  }
+
   const toggleBtn = document.createElement('button');
   toggleBtn.type = 'button';
   toggleBtn.className = 'nh-collapse-btn';
@@ -3262,6 +3287,70 @@ function openVideoToMp3(initialEntry?: HubFileEntry | null): void {
   );
 }
 
+function openSmartPick(initialQuery = ''): void {
+  if (!isPcSmartPickEnv()) return;
+  openSmartPickModal(
+    {
+      getAllEntries: () => getVisibleFiles(),
+      getTrackMetaMap: () => appState?.trackMetaMap || {},
+      getVideoMetaMap: () => appState?.videoMetaMap || {},
+      getPlaylists: () => appState?.playlists || [],
+      playAudioQueue: (orderedIds: string[]) => {
+        if (!appState || orderedIds.length === 0) return;
+        closeModal();
+        clearSmartVideoQueue();
+        appState.playAudioTrack(orderedIds[0], orderedIds);
+        appState.setWorkspace('audio');
+        appState.showToast(
+          `Playing ${orderedIds.length} song${orderedIds.length === 1 ? '' : 's'} in order`
+        );
+      },
+      playVideoQueue: (orderedVideos: HubFileEntry[]) => {
+        if (!appState || orderedVideos.length === 0) return;
+        closeModal();
+        setSmartVideoQueue(orderedVideos);
+        playOrOpenEntry(orderedVideos[0]);
+        appState.showToast(
+          `Playing ${orderedVideos.length} video${orderedVideos.length === 1 ? '' : 's'} in order`
+        );
+      },
+      createPlaylistWithTracks: (name: string, trackIds: string[]) => {
+        if (!appState || !name.trim() || trackIds.length === 0) return;
+        appState.createPlaylistWithTracks(name.trim(), trackIds);
+        refreshAllUI();
+      },
+      addTracksToPlaylist: (playlistId: string, trackIds: string[]) => {
+        if (!appState || !playlistId || trackIds.length === 0) return;
+        const pl = appState.playlists.find((p) => p.id === playlistId);
+        const existing = new Set(pl?.trackIds || []);
+        let added = 0;
+        for (const id of trackIds) {
+          if (existing.has(id)) continue;
+          existing.add(id);
+          appState.addTrackToPlaylist(playlistId, id);
+          added += 1;
+        }
+        const label = pl?.name || 'playlist';
+        appState.showToast(
+          added > 0
+            ? `Added ${added} song${added === 1 ? '' : 's'} to "${label}"`
+            : `All picked songs are already in "${label}"`
+        );
+        refreshAllUI();
+      },
+      deleteEntries: appState?.deleteEntries
+        ? async (entries: HubFileEntry[]) => {
+            await appState!.deleteEntries!(entries);
+            refreshAllUI();
+          }
+        : undefined,
+      showToast: (msg: string) => appState?.showToast(msg),
+      onLibraryChanged: () => refreshAllUI(),
+    },
+    initialQuery
+  );
+}
+
 function mountVideoMp3Button(el: HTMLElement | null, entry: HubFileEntry | null | undefined): void {
   if (!el || !entry) return;
   if (el.dataset.nhMp3Mounted !== '1') {
@@ -3345,6 +3434,7 @@ export function initNexusQuickHub(): void {
       if (ac?.openSearch) ac.openSearch();
       else openSection('history');
     },
+    openSmartPick: () => openSmartPick(),
     openSettings: () => appState?.openPermissions?.(),
     onImportFiles: (files: FileList | File[]) => {
       const list = Array.from(files || []);
@@ -3475,6 +3565,7 @@ export function initNexusQuickHub(): void {
         onSetMainOpener:
           opts?.onSetMainOpener ||
           (() => void requestSetAsMainOpener((m) => appState?.showToast(m))),
+        onOpenSmartPick: isPcSmartPickEnv() ? () => openSmartPick() : undefined,
         onToast: opts?.onToast || ((m: string) => appState?.showToast(m)),
       }),
     requestSetAsMainOpener: (cb?: (m: string) => void) =>
@@ -3482,6 +3573,12 @@ export function initNexusQuickHub(): void {
     initNexusFileOpener,
     initPcWorkflow,
     openVideoToMp3,
+    openSmartPick,
+    isPcSmartPickAvailable: isPcSmartPickEnv,
+    getSmartVideoQueueNext,
+    getSmartVideoQueuePrev,
+    clearSmartVideoQueue,
+    getSmartVideoQueueStatus,
     openSection,
     closeModal,
     hasOpenModal,

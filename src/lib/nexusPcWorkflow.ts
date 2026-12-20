@@ -17,6 +17,7 @@ export interface PcWorkflowHandlers {
   togglePiP: () => void;
   openSearch: () => void;
   openSettings: () => void;
+  openSmartPick?: () => void;
   onImportFiles: (files: FileList | File[]) => void;
   showToast: (msg: string) => void;
 }
@@ -25,6 +26,7 @@ export interface PcWorkflowModalOptions {
   onDownloadOfflineHtml?: () => void;
   onOpenFolderPicker?: () => void;
   onSetMainOpener?: () => void;
+  onOpenSmartPick?: () => void;
   onToast?: (msg: string) => void;
 }
 
@@ -133,6 +135,9 @@ export function initPcWorkflow(handlers: PcWorkflowHandlers): () => void {
     } else if (key === 'f') {
       e.preventDefault();
       handlers.toggleFullscreen();
+    } else if (key === 'p' && e.altKey && handlers.openSmartPick) {
+      e.preventDefault();
+      handlers.openSmartPick();
     } else if (key === 'p') {
       e.preventDefault();
       handlers.togglePiP();
@@ -442,6 +447,18 @@ export function openPcWorkflowModal(opts: PcWorkflowModalOptions = {}): void {
     grid1.appendChild(openerBtn);
   }
 
+  if (opts.onOpenSmartPick) {
+    const pickBtn = document.createElement('button');
+    pickBtn.type = 'button';
+    pickBtn.className = 'npw-btn npw-btn-primary';
+    pickBtn.textContent = 'Smart Pick (Match by Name)';
+    pickBtn.addEventListener('click', () => {
+      close();
+      opts.onOpenSmartPick?.();
+    });
+    grid1.appendChild(pickBtn);
+  }
+
   appCard.appendChild(grid1);
 
   const hintBox = document.createElement('div');
@@ -476,6 +493,7 @@ export function openPcWorkflowModal(opts: PcWorkflowModalOptions = {}): void {
     ['Mute', 'M'],
     ['Fullscreen', 'F'],
     ['Picture-in-Pic', 'P'],
+    ['Smart Pick', 'Alt + P'],
     ['Search Tracks', 'S'],
     ['Web Browser', 'B'],
   ];

@@ -2937,6 +2937,33 @@ async function main() {
     html = html.replace(orig, patch);
   }
 
+  // 68. PC Smart Pick: wire bulk delete (ni) into __NEXUS_HUB__ and hook sequential Smart Pick video queue into uE
+  for (const [label, orig, patch] of [
+    [
+      'syncAppState expose real bulk deleteEntries (ni)',
+      'onImportBackupFile:f=>void dr(f),openFolderPicker:ar,showToast:U})',
+      'onImportBackupFile:f=>void dr(f),openFolderPicker:ar,deleteEntries:async e=>{await ni(e)},showToast:U})',
+    ],
+    [
+      'uE Smart Pick sequential video queue prev/next',
+      'un=()=>{!r||t.length===0?cn(-10):T>4||t.length<=1?l.current&&(l.current.currentTime=0,E(0)):r(t[ln>0?ln-1:t.length-1])},dn=(0,L.useCallback)(()=>{!r||t.length<=1?cn(10):r(t[(Math.max(0,ln)+1)%t.length])},[r,t,ln,cn]),',
+      'un=()=>{let __nh=typeof window<`u`?window.__NEXUS_HUB__:null,__sp=__nh&&__nh.getSmartVideoQueuePrev&&e?__nh.getSmartVideoQueuePrev(e.id):null;if(T<=4&&__sp&&r){r(__sp);return}!r||t.length===0?cn(-10):T>4||t.length<=1?l.current&&(l.current.currentTime=0,E(0)):r(t[ln>0?ln-1:t.length-1])},dn=(0,L.useCallback)(()=>{let __nh=typeof window<`u`?window.__NEXUS_HUB__:null,__sp=__nh&&__nh.getSmartVideoQueueNext&&e?__nh.getSmartVideoQueueNext(e.id):null;if(__sp&&r){r(__sp);return}!r||t.length<=1?cn(10):r(t[(Math.max(0,ln)+1)%t.length])},[r,t,ln,cn,e]),',
+    ],
+    [
+      'uE Smart Pick sequential video queue onEnded',
+      'onEnded:()=>{nxVidCurTimeRef.current=0,nxSaveVidPos(!0),oe||(t.length>1&&r?dn():(w(!1),V(!0)))},',
+      'onEnded:()=>{nxVidCurTimeRef.current=0,nxSaveVidPos(!0);let __nh=typeof window<`u`?window.__NEXUS_HUB__:null,__sq=__nh&&__nh.getSmartVideoQueueStatus?__nh.getSmartVideoQueueStatus():null,__nx=__nh&&__nh.getSmartVideoQueueNext&&e?__nh.getSmartVideoQueueNext(e.id):null;if(oe)return;if(__nx&&r){r(__nx);return}if(__sq&&__sq.active){__nh.clearSmartVideoQueue&&__nh.clearSmartVideoQueue(),w(!1),V(!0);return}t.length>1&&r?dn():(w(!1),V(!0))},',
+    ],
+    [
+      'Clear Smart Pick video queue when video player closes',
+      'onSelectVideo:e=>ri(e),onClose:()=>ri(null)',
+      'onSelectVideo:e=>ri(e),onClose:()=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.clearSmartVideoQueue&&window.__NEXUS_HUB__.clearSmartVideoQueue()}catch{}ri(null)}',
+    ],
+  ]) {
+    if (!html.includes(orig)) throw new Error('Missing ' + label + ' hook point');
+    html = html.replace(orig, patch);
+  }
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
