@@ -2959,6 +2959,31 @@ async function main() {
       'onSelectVideo:e=>ri(e),onClose:()=>ri(null)',
       'onSelectVideo:e=>ri(e),onClose:()=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.clearSmartVideoQueue&&window.__NEXUS_HUB__.clearSmartVideoQueue()}catch{}ri(null)}',
     ],
+    [
+      'De live Audio Transcript state sync effect',
+      'ha=(0,L.useMemo)(()=>!rn||!Kn||Wr!==`lyrics`||Kr||!ma.hasTimestamps?-1:SE(ma.lines,f),[rn,Kn,Wr,Kr,ma,f]);(0,L.useEffect)(()=>{ha>=0&&ti.current&&ti.current.scrollIntoView({behavior:`smooth`,block:`center`})},[ha]);',
+      'ha=(0,L.useMemo)(()=>!rn||!Kn||Wr!==`lyrics`||Kr||!ma.hasTimestamps?-1:SE(ma.lines,f),[rn,Kn,Wr,Kr,ma,f]);(0,L.useEffect)(()=>{ha>=0&&ti.current&&ti.current.scrollIntoView({behavior:`smooth`,block:`center`})},[ha]),(0,L.useEffect)(()=>{let __nh=typeof window<`u`?window.__NEXUS_HUB__:null;__nh&&__nh.syncTranscriptTrackState&&__nh.syncTranscriptTrackState({trackId:u,title:oa?oa.title:``,artist:oa?oa.artist:``,entry:aa,existingText:pa,onSeek:B,onSaveLyrics:Ae,getAudioFile:m9,onToast:Nt})},[u,oa,aa,pa,B,Ae,Nt]);',
+    ],
+    [
+      'Mobile Now Playing Lyrics button opens Audio Transcript',
+      'onClick:()=>Fi(aa,!1),"aria-label":`Lyrics`,title:`Lyrics`,"data-hud-active":(Vt=oa.lyrics)!=null&&Vt.trim()?`true`:`false`,className:`nexus-hud-np-c2btn flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-black/10`,style:{color:(Vt=oa.lyrics)!=null&&Vt.trim()?X.accentLight:Z.mutedText},children:(0,$.jsx)(Be,{className:`h-4.5 w-4.5`})}),',
+      'onClick:()=>{let __nh=typeof window<`u`?window.__NEXUS_HUB__:null;__nh&&__nh.openAudioTranscript?__nh.openAudioTranscript():Fi(aa,!1)},"aria-label":`Audio Transcript`,title:`Audio Transcript`,"data-hud-active":(Vt=oa.lyrics)!=null&&Vt.trim()?`true`:`false`,className:`nexus-hud-np-c2btn flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-black/10`,style:{color:(Vt=oa.lyrics)!=null&&Vt.trim()?X.accentLight:Z.mutedText},children:(0,$.jsx)(Be,{className:`h-4.5 w-4.5`})}),',
+    ],
+    [
+      'PC player bar Transcript button beside Lyrics',
+      'onClick:()=>{Gr(`lyrics`),qn(!0)},"aria-label":`Open studio lyrics`,title:`Lyrics`,className:`flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-white/10`,style:{color:(Pt=oa.lyrics)!=null&&Pt.trim()?X.accentLight:Z.mutedText},children:(0,$.jsx)(Be,{className:`h-4 w-4`})}),',
+      'onClick:()=>{Gr(`lyrics`),qn(!0)},"aria-label":`Open studio lyrics`,title:`Lyrics`,className:`flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-white/10`,style:{color:(Pt=oa.lyrics)!=null&&Pt.trim()?X.accentLight:Z.mutedText},children:(0,$.jsx)(Be,{className:`h-4 w-4`})}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openAudioTranscript&&window.__NEXUS_HUB__.openAudioTranscript()}catch{}},"aria-label":`Audio Transcript`,title:`Transcribe exact audio`,className:`flex h-8 items-center justify-center rounded-lg border px-2 font-mono text-[10px] font-bold uppercase tracking-wide transition-colors hover:bg-white/10`,style:{borderColor:Z.subtleBorder,color:Z.mutedText},children:`Transcript`}),',
+    ],
+    [
+      'PC Studio Lyrics toolbar Transcript button',
+      'Wr===`lyrics`?(0,$.jsxs)(`div`,{className:`flex items-center gap-1.5`,children:[',
+      'Wr===`lyrics`?(0,$.jsxs)(`div`,{className:`flex items-center gap-1.5`,children:[(0,$.jsx)(`button`,{type:`button`,onClick:()=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openAudioTranscript&&window.__NEXUS_HUB__.openAudioTranscript()}catch{}},className:`flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-semibold hover:bg-white/10`,style:{borderColor:Z.subtleBorder,color:X.accentLight},title:`Transcribe exact audio`,children:`Transcript`}),',
+    ],
+    [
+      'Mobile Lyrics modal Transcript button',
+      'title:`Import .lrc or .txt lyrics file`,children:[(0,$.jsx)(Zt,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:`.lrc`})]}),',
+      'title:`Import .lrc or .txt lyrics file`,children:[(0,$.jsx)(Zt,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:`.lrc`})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openAudioTranscript&&window.__NEXUS_HUB__.openAudioTranscript()}catch{}},className:`flex h-9 items-center gap-1 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25`,title:`Transcribe exact audio`,children:`Transcript`}),',
+    ],
   ]) {
     if (!html.includes(orig)) throw new Error('Missing ' + label + ' hook point');
     html = html.replace(orig, patch);

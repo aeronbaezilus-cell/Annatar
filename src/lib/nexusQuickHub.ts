@@ -51,6 +51,11 @@ import {
   openSmartPickModal,
   setSmartVideoQueue,
 } from './nexusSmartPick';
+import {
+  closeAudioTranscript,
+  openAudioTranscript,
+  syncTranscriptTrackState,
+} from './nexusAudioTranscript';
 
 export type HubSectionId =
   | 'video'
@@ -3579,6 +3584,9 @@ export function initNexusQuickHub(): void {
     getSmartVideoQueuePrev,
     clearSmartVideoQueue,
     getSmartVideoQueueStatus,
+    syncTranscriptTrackState,
+    openAudioTranscript,
+    closeAudioTranscript,
     openSection,
     closeModal,
     hasOpenModal,

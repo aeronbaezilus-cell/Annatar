@@ -21,6 +21,7 @@ import {
   handleUploadChunk,
 } from './server/videoEngine.ts';
 import { handleAiAnalyze, handleAiStatus } from './server/aiAnalyst.ts';
+import { handleTranscribeAudio } from './server/audioTranscribe.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -189,7 +190,10 @@ async function startServer() {
       res.setHeader('Vary', 'Origin');
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Range, Accept');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Range, Accept, X-Audio-Filename, X-Audio-Mime, X-Audio-Timestamps',
+    );
     res.setHeader('Access-Control-Expose-Headers', 'Content-Type, Content-Length, Accept-Ranges, Content-Disposition');
     if (req.method === 'OPTIONS') {
       res.status(204).end();
@@ -212,6 +216,11 @@ async function startServer() {
 
   app.get('/api/ai/status', handleAiStatus);
   app.post('/api/ai/analyze', handleAiAnalyze);
+  app.post(
+    '/api/audio/transcribe',
+    express.raw({ limit: '26mb', type: '*/*' }),
+    handleTranscribeAudio,
+  );
 
   app.post(
     '/api/video/probe-header',
