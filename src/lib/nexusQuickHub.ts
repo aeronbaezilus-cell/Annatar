@@ -3397,8 +3397,54 @@ function mountVideoMp3Button(el: HTMLElement | null, entry: HubFileEntry | null 
   };
 }
 
+function applyAndroidGoLowRamCompat(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  try {
+    const win = window as unknown as {
+      NexusDevice?: { isLowRamDevice?: () => boolean; getSdkInt?: () => number };
+      __NEXUS_DEVICE__?: { isLowRam?: boolean };
+    };
+    const nav = navigator as unknown as { deviceMemory?: number; userAgent?: string };
+    const ua = String(nav.userAgent || '');
+    const isAndroid = /Android/i.test(ua);
+    const nativeLowRam = Boolean(
+      win.__NEXUS_DEVICE__?.isLowRam ||
+        (win.NexusDevice && typeof win.NexusDevice.isLowRamDevice === 'function' && win.NexusDevice.isLowRamDevice()),
+    );
+    const mem = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 0;
+    const isTecnoGo = /SPARK Go|Go edition|TECNO\s*BG\d|TECNO\s*KL\d|TECNO\s*BF\d/i.test(ua);
+    const isLowRam = nativeLowRam || isTecnoGo || (isAndroid && mem > 0 && mem <= 4);
+    if (!isLowRam) return;
+
+    document.documentElement.setAttribute('data-nx-lowram', 'true');
+    if (document.getElementById('nexus-lowram-go-styles')) return;
+    const st = document.createElement('style');
+    st.id = 'nexus-lowram-go-styles';
+    st.textContent = `
+      html[data-nx-lowram="true"] *,
+      html[data-nx-lowram="true"] *::before,
+      html[data-nx-lowram="true"] *::after {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      html[data-nx-lowram="true"] .nh-overlay,
+      html[data-nx-lowram="true"] .nds-overlay,
+      html[data-nx-lowram="true"] .nx-tr-overlay {
+        background: rgba(6, 7, 10, 0.96) !important;
+      }
+      html[data-nx-lowram="true"] .soty-page {
+        background: rgba(7, 8, 12, 0.99) !important;
+      }
+    `;
+    document.head.appendChild(st);
+  } catch {
+    // ignore detection errors
+  }
+}
+
 export function initNexusQuickHub(): void {
   if (typeof window === 'undefined') return;
+  applyAndroidGoLowRamCompat();
   initLineTheme();
   initLetterTheme();
   initDiyTheme();

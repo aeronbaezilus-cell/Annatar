@@ -49,11 +49,29 @@ function patchManifest() {
 
   const missingPerms = permissions
     .filter((perm) => !xml.includes(`android:name="${perm}"`))
-    .map((perm) => `    <uses-permission android:name="${perm}" />`);
+    .map((perm) => {
+      if (perm === 'android.permission.READ_EXTERNAL_STORAGE') {
+        return `    <uses-permission android:name="${perm}" android:maxSdkVersion="32" />`;
+      }
+      if (perm === 'android.permission.WRITE_EXTERNAL_STORAGE') {
+        return `    <uses-permission android:name="${perm}" android:maxSdkVersion="29" />`;
+      }
+      return `    <uses-permission android:name="${perm}" />`;
+    });
 
   if (missingPerms.length > 0) {
     xml = xml.replace('<application', `${missingPerms.join('\n')}\n\n    <application`);
   }
+
+  // Ensure existing legacy storage permissions also declare Android 14 maxSdkVersion cleanly
+  xml = xml.replace(
+    /<uses-permission android:name="android\.permission\.READ_EXTERNAL_STORAGE"\s*\/>/,
+    '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />',
+  );
+  xml = xml.replace(
+    /<uses-permission android:name="android\.permission\.WRITE_EXTERNAL_STORAGE"\s*\/>/,
+    '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />',
+  );
 
   if (!xml.includes('android:usesCleartextTraffic=')) {
     xml = xml.replace('<application', '<application\n        android:usesCleartextTraffic="true"');
@@ -64,12 +82,16 @@ function patchManifest() {
   if (!xml.includes('android:hardwareAccelerated=')) {
     xml = xml.replace('<application', '<application\n        android:hardwareAccelerated="true"');
   }
+  if (!xml.includes('android:largeHeap=')) {
+    xml = xml.replace('<application', '<application\n        android:largeHeap="true"');
+  }
 
   if (!xml.includes('android:name=".MediaNotificationService"')) {
     const serviceDecl = [
       '        <service',
       '            android:name=".MediaNotificationService"',
       '            android:exported="false"',
+      '            android:stopWithTask="false"',
       '            android:foregroundServiceType="mediaPlayback" />',
     ].join('\n');
     xml = xml.replace('</application>', `${serviceDecl}\n    </application>`);
@@ -79,6 +101,12 @@ function patchManifest() {
     xml = xml.replace(
       '<activity',
       '<activity\n            android:launchMode="singleTask"',
+    );
+  }
+  if (!xml.includes('android:windowSoftInputMode=')) {
+    xml = xml.replace(
+      '<activity',
+      '<activity\n            android:windowSoftInputMode="adjustResize"',
     );
   }
 
@@ -314,6 +342,7 @@ function patchNativeMediaPlugin() {
 
   const serviceJava = `package ${pkgName};
 
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -357,13 +386,16 @@ public class MediaNotificationService extends Service {
     private static final AtomicLong artworkSeq = new AtomicLong(0L);
     private static final ConcurrentHashMap<Long, String> artworkQueue = new ConcurrentHashMap<>();
 
+    private static volatile boolean cachedLowRam = false;
+
     public static long enqueuePendingArtwork(String artworkBase64) {
         pendingArtworkBase64 = artworkBase64;
         if (artworkBase64 == null || artworkBase64.isEmpty()) {
             return -1L;
         }
         long id = artworkSeq.incrementAndGet();
-        if (artworkQueue.size() > 8) {
+        int cap = cachedLowRam ? 2 : 8;
+        if (artworkQueue.size() >= cap) {
             artworkQueue.clear();
         }
         artworkQueue.put(id, artworkBase64);
@@ -463,11 +495,44 @@ public class MediaNotificationService extends Service {
         notificationManager.createNotificationChannel(ch);
     }
 
+    private boolean isLowRamDevice() {
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            boolean low = am != null && am.isLowRamDevice();
+            cachedLowRam = low;
+            return low;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private int getMaxArtworkSize() {
+        return isLowRamDevice() ? 256 : 512;
+    }
+
+    private int calculateInSampleSize(int rawW, int rawH, int targetSize) {
+        int inSampleSize = 1;
+        int minDim = Math.min(rawW, rawH);
+        while ((minDim / (inSampleSize * 2)) >= targetSize) {
+            inSampleSize *= 2;
+        }
+        return Math.max(1, inSampleSize);
+    }
+
     private void loadDefaultCover() {
         try {
-            Bitmap raw = BitmapFactory.decodeResource(getResources(), R.drawable.batman_cover);
+            int targetSize = getMaxArtworkSize();
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeResource(getResources(), R.drawable.batman_cover, bounds);
+            BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+            decodeOpts.inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, targetSize);
+            if (isLowRamDevice()) {
+                decodeOpts.inPreferredConfig = Bitmap.Config.RGB_565;
+            }
+            Bitmap raw = BitmapFactory.decodeResource(getResources(), R.drawable.batman_cover, decodeOpts);
             if (raw != null) {
-                defaultCoverBitmap = cropSquareBitmap(raw, 512);
+                defaultCoverBitmap = cropSquareBitmap(raw, targetSize);
                 if (raw != defaultCoverBitmap && !raw.isRecycled()) {
                     raw.recycle();
                 }
@@ -506,13 +571,27 @@ public class MediaNotificationService extends Service {
                 clean = clean.substring(commaIdx + 1);
             }
             byte[] bytes = Base64.decode(clean.trim(), Base64.DEFAULT);
-            Bitmap decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            int targetSize = getMaxArtworkSize();
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return defaultCoverBitmap;
+            }
+            BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+            decodeOpts.inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, targetSize);
+            if (isLowRamDevice()) {
+                decodeOpts.inPreferredConfig = Bitmap.Config.RGB_565;
+            }
+            Bitmap decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, decodeOpts);
             if (decoded != null) {
-                Bitmap sq = cropSquareBitmap(decoded, 512);
+                Bitmap sq = cropSquareBitmap(decoded, targetSize);
                 if (sq != decoded && !decoded.isRecycled()) decoded.recycle();
                 lastArtDataUrl = base64OrDataUrl;
                 return sq;
             }
+        } catch (OutOfMemoryError oom) {
+            return defaultCoverBitmap;
         } catch (Throwable ignored) {}
         return defaultCoverBitmap;
     }
@@ -1141,6 +1220,7 @@ public class MediaNotificationPlugin extends Plugin {
   const internalStorageJava = `package ${pkgName};
 
 import android.Manifest;
+import android.app.ActivityManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -1280,9 +1360,35 @@ public class InternalStoragePlugin extends Plugin {
             == PackageManager.PERMISSION_GRANTED;
     }
 
+    private boolean isLowRamDevice() {
+        try {
+            ActivityManager am = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+            return am != null && am.isLowRamDevice();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private boolean safeIsExternalStorageManager() {
+        if (Build.VERSION.SDK_INT < 30) return false;
+        try {
+            return Environment.isExternalStorageManager();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private boolean safeCanDrawOverlays() {
+        try {
+            return Settings.canDrawOverlays(getContext());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private boolean hasAllFilesPermission() {
         if (Build.VERSION.SDK_INT >= 30) {
-            return Environment.isExternalStorageManager();
+            return safeIsExternalStorageManager();
         }
         Context ctx = getContext();
         return hasBasicAudioPermission()
@@ -1295,21 +1401,29 @@ public class InternalStoragePlugin extends Plugin {
         try {
             Intent i = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
             i.setData(Uri.parse("package:" + getContext().getPackageName()));
-            getActivity().startActivity(i);
-        } catch (Throwable t) {
-            try {
-                getActivity().startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
-            } catch (Throwable ignored) {}
-        }
+            if (i.resolveActivity(getContext().getPackageManager()) != null) {
+                getActivity().startActivity(i);
+                return;
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Intent fallback = new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION);
+            if (fallback.resolveActivity(getContext().getPackageManager()) != null) {
+                getActivity().startActivity(fallback);
+            }
+        } catch (Throwable ignored) {}
     }
 
     private JSObject buildPermissionStatus() {
         JSObject res = new JSObject();
+        boolean lowRam = isLowRamDevice();
         res.put("granted", hasBasicAudioPermission());
         res.put("videoGranted", hasVideoPermission());
         res.put("allFilesGranted", hasAllFilesPermission());
-        res.put("overlayGranted", Settings.canDrawOverlays(getContext()));
+        res.put("overlayGranted", safeCanDrawOverlays());
         res.put("sdkInt", Build.VERSION.SDK_INT);
+        res.put("isLowRam", lowRam);
+        res.put("isAndroidGo", lowRam);
         return res;
     }
 
@@ -1336,7 +1450,7 @@ public class InternalStoragePlugin extends Plugin {
 
     @PluginMethod
     public void requestVideoPermissions(PluginCall call) {
-        boolean openAllFiles = Boolean.TRUE.equals(call.getBoolean("openAllFilesSettings", false));
+        boolean openAllFiles = Boolean.TRUE.equals(call.getBoolean("openAllFilesSettings", false)) && !isLowRamDevice();
         pendingOpenAllFilesOnResult = openAllFiles;
         if (!hasVideoPermission() || !hasBasicAudioPermission()) {
             if (Build.VERSION.SDK_INT >= 33) {
@@ -1346,7 +1460,7 @@ public class InternalStoragePlugin extends Plugin {
             }
             return;
         }
-        if (openAllFiles && Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+        if (openAllFiles && Build.VERSION.SDK_INT >= 30 && !safeIsExternalStorageManager()) {
             launchAllFilesSettings();
         }
         call.resolve(buildPermissionStatus());
@@ -1354,7 +1468,9 @@ public class InternalStoragePlugin extends Plugin {
 
     @PluginMethod
     public void requestAllStoragePermissions(PluginCall call) {
-        boolean openAllFiles = Boolean.TRUE.equals(call.getBoolean("openAllFilesSettings", true));
+        // On Android Go / low-RAM devices (e.g., Tecno Spark Go 1 Android 14 Go), avoid auto-launching
+        // All Files Access because Go edition often restricts that settings screen; READ_MEDIA_* works normally.
+        boolean openAllFiles = Boolean.TRUE.equals(call.getBoolean("openAllFilesSettings", true)) && !isLowRamDevice();
         boolean includeVideos = Boolean.TRUE.equals(call.getBoolean("includeVideos", false));
         pendingOpenAllFilesOnResult = openAllFiles;
         if (!hasBasicAudioPermission() || (includeVideos && !hasVideoPermission())) {
@@ -1368,7 +1484,7 @@ public class InternalStoragePlugin extends Plugin {
             }
             return;
         }
-        if (openAllFiles && Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+        if (openAllFiles && Build.VERSION.SDK_INT >= 30 && !safeIsExternalStorageManager()) {
             launchAllFilesSettings();
         }
         call.resolve(buildPermissionStatus());
@@ -1376,10 +1492,11 @@ public class InternalStoragePlugin extends Plugin {
 
     @PermissionCallback
     private void onStoragePermsResult(PluginCall call) {
-        if (pendingOpenAllFilesOnResult && Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+        if (pendingOpenAllFilesOnResult && !isLowRamDevice() && Build.VERSION.SDK_INT >= 30 && !safeIsExternalStorageManager()) {
             pendingOpenAllFilesOnResult = false;
             launchAllFilesSettings();
         }
+        pendingOpenAllFilesOnResult = false;
         call.resolve(buildPermissionStatus());
     }
 
@@ -1660,23 +1777,32 @@ public class InternalStoragePlugin extends Plugin {
     private String encodeArtworkDataUrl(byte[] embedded) {
         if (embedded == null || embedded.length == 0) return null;
         try {
+            boolean lowRam = isLowRamDevice();
+            int targetMax = lowRam ? 384 : 640;
+            int maxBytes = lowRam ? 131072 : 262144;
+            int jpegQuality = lowRam ? 78 : 85;
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(embedded, 0, embedded.length, opts);
             int maxDim = Math.max(opts.outWidth, opts.outHeight);
-            if (maxDim > 640 || embedded.length > 262144) {
+            if (maxDim > targetMax || embedded.length > maxBytes) {
                 opts.inJustDecodeBounds = false;
-                opts.inSampleSize = maxDim > 640 ? Math.max(1, maxDim / 640) : 1;
+                opts.inSampleSize = maxDim > targetMax ? Math.max(1, maxDim / targetMax) : 1;
+                if (lowRam) {
+                    opts.inPreferredConfig = Bitmap.Config.RGB_565;
+                }
                 Bitmap bmp = BitmapFactory.decodeByteArray(embedded, 0, embedded.length, opts);
                 if (bmp != null) {
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    bmp.compress(Bitmap.CompressFormat.JPEG, 85, out);
+                    bmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out);
                     bmp.recycle();
                     return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
                 }
             }
             String mime = opts.outMimeType != null && opts.outMimeType.startsWith("image/") ? opts.outMimeType : "image/jpeg";
             return "data:" + mime + ";base64," + Base64.encodeToString(embedded, Base64.NO_WRAP);
+        } catch (OutOfMemoryError oom) {
+            return null;
         } catch (Throwable ignored) {
             return null;
         }
@@ -3246,6 +3372,36 @@ public class InternalStoragePlugin extends Plugin {
   fs.writeFileSync(path.join(javaPkgDir, 'InternalStoragePlugin.java'), internalStorageJava, 'utf8');
 
   let updatedMain = mainSrc;
+  if (!updatedMain.includes('import android.app.ActivityManager;')) {
+    updatedMain = updatedMain.replace(
+      'import com.getcapacitor.BridgeActivity;',
+      'import android.app.ActivityManager;\nimport com.getcapacitor.BridgeActivity;',
+    );
+  }
+  if (!updatedMain.includes('import android.content.Context;')) {
+    updatedMain = updatedMain.replace(
+      'import com.getcapacitor.BridgeActivity;',
+      'import android.content.Context;\nimport com.getcapacitor.BridgeActivity;',
+    );
+  }
+  if (!updatedMain.includes('import android.os.Build;')) {
+    updatedMain = updatedMain.replace(
+      'import com.getcapacitor.BridgeActivity;',
+      'import android.os.Build;\nimport com.getcapacitor.BridgeActivity;',
+    );
+  }
+  if (!updatedMain.includes('import android.webkit.JavascriptInterface;')) {
+    updatedMain = updatedMain.replace(
+      'import com.getcapacitor.BridgeActivity;',
+      'import android.webkit.JavascriptInterface;\nimport com.getcapacitor.BridgeActivity;',
+    );
+  }
+  if (!updatedMain.includes('import android.webkit.WebSettings;')) {
+    updatedMain = updatedMain.replace(
+      'import com.getcapacitor.BridgeActivity;',
+      'import android.webkit.WebSettings;\nimport com.getcapacitor.BridgeActivity;',
+    );
+  }
   if (!updatedMain.includes('import android.content.Intent;')) {
     updatedMain = updatedMain.replace(
       'import com.getcapacitor.BridgeActivity;',
@@ -3322,6 +3478,29 @@ public class InternalStoragePlugin extends Plugin {
       '            }',
       '        } catch (Throwable ignored) {}',
       '        InternalStoragePlugin.queueIncomingIntent(getIntent());',
+      '        try {',
+      '            if (bridge != null && bridge.getWebView() != null) {',
+      '                WebSettings ws = bridge.getWebView().getSettings();',
+      '                ws.setDomStorageEnabled(true);',
+      '                ws.setDatabaseEnabled(true);',
+      '                ws.setAllowFileAccess(true);',
+      '                ws.setMediaPlaybackRequiresUserGesture(false);',
+      '                ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);',
+      '                ws.setTextZoom(100);',
+      '                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);',
+      '                final boolean lowRam = am != null && am.isLowRamDevice();',
+      '                bridge.getWebView().addJavascriptInterface(new Object() {',
+      '                    @JavascriptInterface',
+      '                    public boolean isLowRamDevice() { return lowRam; }',
+      '                    @JavascriptInterface',
+      '                    public int getSdkInt() { return Build.VERSION.SDK_INT; }',
+      '                    @JavascriptInterface',
+      '                    public String getManufacturer() { return Build.MANUFACTURER != null ? Build.MANUFACTURER : ""; }',
+      '                    @JavascriptInterface',
+      '                    public String getModel() { return Build.MODEL != null ? Build.MODEL : ""; }',
+      '                }, "NexusDevice");',
+      '            }',
+      '        } catch (Throwable ignored) {}',
       '        try { getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); } catch (Throwable ignored) {}',
       '        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {',
       '            @Override',
@@ -3361,8 +3540,24 @@ public class InternalStoragePlugin extends Plugin {
       '            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);',
       '            if (bridge != null && bridge.getWebView() != null) {',
       '                bridge.getWebView().setKeepScreenOn(false);',
+      '                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);',
+      '                if (am != null && am.isLowRamDevice()) {',
+      '                    bridge.getWebView().evaluateJavascript("try{document.documentElement.setAttribute(\'data-nx-lowram\',\'true\')}catch(e){}", null);',
+      '                }',
       '            }',
       '        } catch (Throwable ignored) {}',
+      '    }',
+      '',
+      '    @Override',
+      '    public void onTrimMemory(int level) {',
+      '        super.onTrimMemory(level);',
+      '        if (level >= TRIM_MEMORY_RUNNING_LOW) {',
+      '            try {',
+      '                if (bridge != null && bridge.getWebView() != null) {',
+      '                    bridge.getWebView().clearCache(false);',
+      '                }',
+      '            } catch (Throwable ignored) {}',
+      '        }',
       '    }',
       '',
       '    @Override',
@@ -3395,8 +3590,8 @@ function patchGradle() {
 
   let gradle = fs.readFileSync(buildGradlePath, 'utf8');
   gradle = gradle
-    .replace(/versionCode\s+\d+/, 'versionCode 3')
-    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.3"');
+    .replace(/versionCode\s+\d+/, 'versionCode 4')
+    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.4"');
 
   if (fs.existsSync(destKeystore) && !gradle.includes('nexus-debug.p12')) {
     const signingBlock = `
@@ -3418,7 +3613,7 @@ function patchGradle() {
   }
 
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
-  console.log('Configured versionCode 2 (v1.0.2) and deterministic debug keystore for in-place APK updates.');
+  console.log('Configured versionCode 4 (v1.0.4), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
 }
 
 function patchFilePaths() {
