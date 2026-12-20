@@ -26,13 +26,18 @@ import { openDataSaverModal } from './nexusDataSaver';
 import { initNexusFileOpener, requestSetAsMainOpener } from './nexusFileOpener';
 import { initPcWorkflow, openPcWorkflowModal } from './nexusPcWorkflow';
 import {
+  clearAllSavedSongPositions,
   clearMediaProgress,
   formatResumeTimestamp,
   getMediaProgressEntry,
   getSavedResumeSec,
+  getSongResumePref,
   hydrateTrackMetaMap,
+  mountSongResumeSettingsCard,
   reloadMediaProgressCache,
   saveMediaProgress,
+  setSongResumePref,
+  shouldResumeSong,
 } from './nexusMediaProgress';
 import {
   addSongsToClock,
@@ -56,6 +61,15 @@ import {
   openAudioTranscript,
   syncTranscriptTrackState,
 } from './nexusAudioTranscript';
+import {
+  addTrackIdToActiveYear,
+  closeSongsOfYearModal,
+  getSotyActiveYearSummary,
+  getSotyTotalCount,
+  openSongsOfYearModal,
+  reloadSotyCache,
+  setSotyBridge,
+} from './nexusSongsOfYear';
 
 export type HubSectionId =
   | 'video'
@@ -3075,8 +3089,21 @@ function computeSnapshotSignature(s: HubAppSnapshot): string {
   ].join('|');
 }
 
+let lastSotyWorkspace = '';
+
 function syncAppState(snapshot: HubAppSnapshot): void {
+  if (lastSotyWorkspace && lastSotyWorkspace !== snapshot.activeWorkspace) {
+    closeSongsOfYearModal();
+  }
+  lastSotyWorkspace = snapshot.activeWorkspace;
   appState = snapshot;
+  setSotyBridge({
+    getAudioEntries: () => appState?.audioEntries || [],
+    getTrackMeta: (id: string) => appState?.trackMetaMap?.[id] || null,
+    playTrack: (id: string, queueIds?: string[]) => appState?.playAudioTrack(id, queueIds),
+    showToast: (msg: string) => appState?.showToast(msg),
+    onChanged: () => refreshAllUI(),
+  });
   syncAudioPlayCounts(snapshot.audioEntries, snapshot.trackMetaMap);
 
   initNexusFileOpener({
@@ -3587,6 +3614,11 @@ export function initNexusQuickHub(): void {
     syncTranscriptTrackState,
     openAudioTranscript,
     closeAudioTranscript,
+    openSongsOfYearModal,
+    closeSongsOfYearModal,
+    addTrackToSongsOfYear: addTrackIdToActiveYear,
+    getSotyActiveYearSummary,
+    getSotyTotalCount,
     openSection,
     closeModal,
     hasOpenModal,
@@ -3597,6 +3629,12 @@ export function initNexusQuickHub(): void {
     mountVideoMp3Button,
     saveMediaProgress,
     getSavedResumeSec,
+    getSongResumePref,
+    setSongResumePref,
+    shouldResumeSong,
+    clearAllSavedSongPositions,
+    mountSongResumeSettingsCard: (el: HTMLElement | null) =>
+      mountSongResumeSettingsCard(el, (m) => appState?.showToast(m)),
     getMediaProgressEntry,
     clearMediaProgress,
     hydrateTrackMetaMap,
@@ -3606,6 +3644,7 @@ export function initNexusQuickHub(): void {
     hydrateVideoFavoritesFromManifest,
     refreshAfterBackupRestore: () => {
       reloadMediaProgressCache();
+      reloadSotyCache();
       videoFavorites = loadJsonSet(VIDEO_FAVS_KEY);
       videoFavoritesMeta = loadVideoFavsMeta();
       videoHistory = loadVideoHistory();
