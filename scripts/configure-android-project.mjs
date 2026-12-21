@@ -2132,20 +2132,23 @@ public class MediaNotificationPlugin extends Plugin {
     @PluginMethod
     public void updateLockScreenPrefs(PluginCall call) {
         try {
-            android.content.SharedPreferences.Editor ed = getContext()
-                .getSharedPreferences(MediaNotificationService.LOCK_PREFS_NAME, Context.MODE_PRIVATE)
-                .edit();
-            if (call.hasOption("enabled")) ed.putBoolean("enabled", Boolean.TRUE.equals(call.getBoolean("enabled", false)));
-            if (call.hasOption("backgroundMode")) ed.putString("backgroundMode", call.getString("backgroundMode", "album-art"));
-            if (call.hasOption("swipeTrackChange")) ed.putBoolean("swipeTrackChange", Boolean.TRUE.equals(call.getBoolean("swipeTrackChange", true)));
-            if (call.hasOption("showQueueAndLyrics")) ed.putBoolean("showQueueAndLyrics", Boolean.TRUE.equals(call.getBoolean("showQueueAndLyrics", true)));
-            if (call.hasOption("showSeekButtons")) ed.putBoolean("showSeekButtons", Boolean.TRUE.equals(call.getBoolean("showSeekButtons", true)));
-            if (call.hasOption("showAddToPlaylistWhenPlaying")) ed.putBoolean("showAddToPlaylistWhenPlaying", Boolean.TRUE.equals(call.getBoolean("showAddToPlaylistWhenPlaying", true)));
-            if (call.hasOption("hideIfPausedOver1Min")) ed.putBoolean("hideIfPausedOver1Min", Boolean.TRUE.equals(call.getBoolean("hideIfPausedOver1Min", true)));
-            if (call.hasOption("hideIfAlreadyUnlocked")) ed.putBoolean("hideIfAlreadyUnlocked", Boolean.TRUE.equals(call.getBoolean("hideIfAlreadyUnlocked", true)));
-            if (call.hasOption("keepScreenOnLockScreen")) ed.putBoolean("keepScreenOnLockScreen", Boolean.TRUE.equals(call.getBoolean("keepScreenOnLockScreen", true)));
-            if (call.hasOption("keepScreenOnLyrics")) ed.putBoolean("keepScreenOnLyrics", Boolean.TRUE.equals(call.getBoolean("keepScreenOnLyrics", false)));
-            ed.apply();
+            JSObject data = call.getData();
+            if (data != null) {
+                android.content.SharedPreferences.Editor ed = getContext()
+                    .getSharedPreferences(MediaNotificationService.LOCK_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit();
+                if (data.has("enabled")) ed.putBoolean("enabled", Boolean.TRUE.equals(call.getBoolean("enabled", false)));
+                if (data.has("backgroundMode")) ed.putString("backgroundMode", call.getString("backgroundMode", "album-art"));
+                if (data.has("swipeTrackChange")) ed.putBoolean("swipeTrackChange", Boolean.TRUE.equals(call.getBoolean("swipeTrackChange", true)));
+                if (data.has("showQueueAndLyrics")) ed.putBoolean("showQueueAndLyrics", Boolean.TRUE.equals(call.getBoolean("showQueueAndLyrics", true)));
+                if (data.has("showSeekButtons")) ed.putBoolean("showSeekButtons", Boolean.TRUE.equals(call.getBoolean("showSeekButtons", true)));
+                if (data.has("showAddToPlaylistWhenPlaying")) ed.putBoolean("showAddToPlaylistWhenPlaying", Boolean.TRUE.equals(call.getBoolean("showAddToPlaylistWhenPlaying", true)));
+                if (data.has("hideIfPausedOver1Min")) ed.putBoolean("hideIfPausedOver1Min", Boolean.TRUE.equals(call.getBoolean("hideIfPausedOver1Min", true)));
+                if (data.has("hideIfAlreadyUnlocked")) ed.putBoolean("hideIfAlreadyUnlocked", Boolean.TRUE.equals(call.getBoolean("hideIfAlreadyUnlocked", true)));
+                if (data.has("keepScreenOnLockScreen")) ed.putBoolean("keepScreenOnLockScreen", Boolean.TRUE.equals(call.getBoolean("keepScreenOnLockScreen", true)));
+                if (data.has("keepScreenOnLyrics")) ed.putBoolean("keepScreenOnLyrics", Boolean.TRUE.equals(call.getBoolean("keepScreenOnLyrics", false)));
+                ed.apply();
+            }
         } catch (Throwable ignoredErr) {}
         call.resolve();
     }
