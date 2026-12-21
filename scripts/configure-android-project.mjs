@@ -2696,9 +2696,17 @@ public class InternalStoragePlugin extends Plugin {
             int targetMax = lowRam ? 384 : 640;
             int maxBytes = lowRam ? 131072 : 262144;
             int jpegQuality = lowRam ? 78 : 85;
+            boolean isGifHeader = embedded.length >= 6
+                && embedded[0] == 'G' && embedded[1] == 'I' && embedded[2] == 'F'
+                && embedded[3] == '8';
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(embedded, 0, embedded.length, opts);
+            if (isGifHeader || "image/gif".equalsIgnoreCase(opts.outMimeType)) {
+                if (embedded.length <= 6 * 1024 * 1024) {
+                    return "data:image/gif;base64," + Base64.encodeToString(embedded, Base64.NO_WRAP);
+                }
+            }
             int maxDim = Math.max(opts.outWidth, opts.outHeight);
             if (maxDim > targetMax || embedded.length > maxBytes) {
                 opts.inJustDecodeBounds = false;
@@ -4505,8 +4513,8 @@ function patchGradle() {
 
   let gradle = fs.readFileSync(buildGradlePath, 'utf8');
   gradle = gradle
-    .replace(/versionCode\s+\d+/, 'versionCode 5')
-    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.5"');
+    .replace(/versionCode\s+\d+/, 'versionCode 6')
+    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.6"');
 
   if (fs.existsSync(destKeystore) && !gradle.includes('nexus-debug.p12')) {
     const signingBlock = `
@@ -4528,7 +4536,7 @@ function patchGradle() {
   }
 
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
-  console.log('Configured versionCode 4 (v1.0.4), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
+  console.log('Configured versionCode 6 (v1.0.6), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
 }
 
 function patchFilePaths() {
