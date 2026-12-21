@@ -98,6 +98,23 @@ function patchManifest() {
     xml = xml.replace('</application>', `${serviceDecl}\n    </application>`);
   }
 
+  if (!xml.includes('android:name=".LockScreenActivity"')) {
+    const lockActDecl = [
+      '        <activity',
+      '            android:name=".LockScreenActivity"',
+      '            android:exported="false"',
+      '            android:excludeFromRecents="true"',
+      '            android:launchMode="singleTop"',
+      '            android:taskAffinity=""',
+      '            android:screenOrientation="portrait"',
+      '            android:showOnLockScreen="true"',
+      '            android:showWhenLocked="true"',
+      '            android:turnScreenOn="false"',
+      '            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />',
+    ].join('\n');
+    xml = xml.replace('</application>', `${lockActDecl}\n    </application>`);
+  }
+
   if (!xml.includes('android:launchMode=')) {
     xml = xml.replace(
       '<activity',
@@ -372,6 +389,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.app.KeyguardManager;
+import android.content.SharedPreferences;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Base64;
@@ -506,6 +525,137 @@ public class MediaNotificationService extends Service {
     private long currentDurationMs = 0L;
     private long currentPositionMs = 0L;
     private float currentRate = 1.0f;
+    private long lastPausedAtMs = 0L;
+    private volatile String currentLyricsText = "";
+    private volatile String currentLyricsTrackId = "";
+    private volatile byte[] currentArtRawBytes = null;
+    private volatile String currentArtRawMime = "";
+    private boolean screenReceiverRegistered = false;
+
+    public static final String LOCK_PREFS_NAME = "nexus_lock_screen";
+
+    private final BroadcastReceiver screenStateReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (intent == null) return;
+            String act = intent.getAction();
+            if (!Intent.ACTION_SCREEN_ON.equals(act)) return;
+            try {
+                SharedPreferences prefs = context.getSharedPreferences(LOCK_PREFS_NAME, Context.MODE_PRIVATE);
+                if (!prefs.getBoolean("enabled", false)) return;
+                if (!currentPlaying && !nativePrepared && (currentTrackId == null || currentTrackId.isEmpty()) && "NEXUS #1".equals(currentTitle)) {
+                    return;
+                }
+                boolean hideIfPaused1m = prefs.getBoolean("hideIfPausedOver1Min", true);
+                if (hideIfPaused1m && !currentPlaying && lastPausedAtMs > 0L && (System.currentTimeMillis() - lastPausedAtMs) > 60000L) {
+                    return;
+                }
+                boolean hideIfUnlocked = prefs.getBoolean("hideIfAlreadyUnlocked", true);
+                if (hideIfUnlocked) {
+                    KeyguardManager km = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
+                    if (km != null && !km.isKeyguardLocked()) {
+                        return;
+                    }
+                }
+                Intent ls = new Intent(context, LockScreenActivity.class);
+                ls.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                context.startActivity(ls);
+            } catch (Throwable ignored) {}
+        }
+    };
+
+    public static MediaNotificationService getRunningInstance() {
+        return runningInstance;
+    }
+
+    public static void setLockScreenLyrics(String trackId, String lyrics) {
+        MediaNotificationService svc = runningInstance;
+        if (svc != null) {
+            svc.currentLyricsTrackId = trackId != null ? trackId : "";
+            svc.currentLyricsText = lyrics != null ? lyrics : "";
+        }
+    }
+
+    public static void enqueuePendingPlaylistAdd(Context ctx, String playlistId, String trackId) {
+        if (ctx == null || playlistId == null || playlistId.isEmpty() || trackId == null || trackId.isEmpty()) return;
+        try {
+            SharedPreferences prefs = ctx.getSharedPreferences(LOCK_PREFS_NAME, Context.MODE_PRIVATE);
+            String raw = prefs.getString("pending_pl_adds", "[]");
+            JSONArray arr = new JSONArray(raw);
+            JSONObject obj = new JSONObject();
+            obj.put("playlistId", playlistId);
+            obj.put("trackId", trackId);
+            arr.put(obj);
+            prefs.edit().putString("pending_pl_adds", arr.toString()).apply();
+        } catch (Throwable ignored) {}
+    }
+
+    public String getLockTitle() { return currentTitle; }
+    public String getLockArtist() { return currentArtist; }
+    public String getLockAlbum() { return currentAlbum; }
+    public String getLockTrackId() { return currentTrackId; }
+    public boolean isLockPlaying() { return currentPlaying; }
+    public boolean isLockFavorite() { return currentFavorite; }
+    public long getLockDurationMs() { return currentDurationMs; }
+    public long getLockPositionMs() { return currentPositionMs; }
+    public String getLockLyrics() {
+        if (currentLyricsTrackId != null && !currentLyricsTrackId.isEmpty() && currentTrackId != null && !currentTrackId.isEmpty() && !currentLyricsTrackId.equals(currentTrackId)) {
+            return "";
+        }
+        return currentLyricsText != null ? currentLyricsText : "";
+    }
+    public byte[] getLockRawArtBytes() { return currentArtRawBytes; }
+    public String getLockRawArtMime() { return currentArtRawMime; }
+    public Bitmap getLockArtBitmap() { return currentArtBitmap != null ? currentArtBitmap : defaultCoverBitmap; }
+    public int getLockQueueIndex() { return queueIndex; }
+    public List<QueueEntry> getLockQueueSnapshot() {
+        synchronized (queueItems) {
+            return new ArrayList<>(queueItems);
+        }
+    }
+    public void lockTogglePlayPause() {
+        if (isNativeEngineActive) {
+            if (currentPlaying) pauseNativePlayback();
+            else resumeNativePlayback();
+        } else {
+            MediaNotificationPlugin.emitMediaAction(currentPlaying ? "pause" : "play", -1L);
+        }
+    }
+    public void lockPrev() {
+        if (isNativeEngineActive) skipPreviousNative();
+        else MediaNotificationPlugin.emitMediaAction("previous", -1L);
+    }
+    public void lockNext() {
+        if (isNativeEngineActive) skipNextNative(false);
+        else MediaNotificationPlugin.emitMediaAction("next", -1L);
+    }
+    public void lockSeekTo(long posMs) {
+        long clamped = Math.max(0L, currentDurationMs > 0L ? Math.min(currentDurationMs, posMs) : posMs);
+        currentPositionMs = clamped;
+        if (isNativeEngineActive) seekNative(clamped);
+        else {
+            updatePlaybackStateOnly();
+            MediaNotificationPlugin.emitMediaAction("seekto", clamped);
+        }
+    }
+    public void lockSeekDelta(long deltaMs) {
+        lockSeekTo(currentPositionMs + deltaMs);
+    }
+    public void lockToggleFavorite() {
+        toggleFavoriteNativeOrEmit();
+    }
+    public void lockPlayQueueIndex(int idx) {
+        synchronized (queueItems) {
+            if (idx < 0 || idx >= queueItems.size()) return;
+            queueIndex = idx;
+            QueueEntry q = queueItems.get(idx);
+            if (isNativeEngineActive) {
+                startNativeEntry(q.id, q.absolutePath, q.url, q.title, q.artist, q.album, q.durationMs, 0L, currentRate, currentVolume, q.isFavorite, null);
+            } else {
+                MediaNotificationPlugin.emitMediaAction("next", -1L);
+            }
+        }
+    }
 
     private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
         @Override
@@ -633,6 +783,30 @@ public class MediaNotificationService extends Service {
             }
         });
         mediaSession.setActive(true);
+        registerScreenStateReceiver();
+    }
+
+    private void registerScreenStateReceiver() {
+        if (screenReceiverRegistered) return;
+        try {
+            IntentFilter sf = new IntentFilter();
+            sf.addAction(Intent.ACTION_SCREEN_ON);
+            sf.addAction(Intent.ACTION_SCREEN_OFF);
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(screenStateReceiver, sf, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(screenStateReceiver, sf);
+            }
+            screenReceiverRegistered = true;
+        } catch (Throwable ignored) {}
+    }
+
+    private void unregisterScreenStateReceiver() {
+        if (!screenReceiverRegistered) return;
+        try {
+            unregisterReceiver(screenStateReceiver);
+        } catch (Throwable ignored) {}
+        screenReceiverRegistered = false;
     }
 
     private void registerNoisyReceiver() {
@@ -762,8 +936,20 @@ public class MediaNotificationService extends Service {
     }
 
     private Bitmap decodeArtworkBytes(byte[] bytes, String cacheKey) {
-        if (bytes == null || bytes.length == 0) return defaultCoverBitmap;
+        if (bytes == null || bytes.length == 0) {
+            currentArtRawBytes = null;
+            currentArtRawMime = "";
+            return defaultCoverBitmap;
+        }
         try {
+            boolean isGif = bytes.length >= 6 && bytes[0] == 'G' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == '8';
+            if (isGif && bytes.length <= 6 * 1024 * 1024) {
+                currentArtRawBytes = bytes;
+                currentArtRawMime = "image/gif";
+            } else {
+                currentArtRawBytes = null;
+                currentArtRawMime = "";
+            }
             int targetSize = getMaxArtworkSize();
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
@@ -1056,6 +1242,7 @@ public class MediaNotificationService extends Service {
     private void pauseNativePlayback() {
         nativePlayingWanted = false;
         currentPlaying = false;
+        lastPausedAtMs = System.currentTimeMillis();
         mainHandler.removeCallbacks(progressTickRunnable);
         try {
             if (nativePlayer != null && nativePrepared && nativePlayer.isPlaying()) {
@@ -1305,6 +1492,11 @@ public class MediaNotificationService extends Service {
             currentPositionMs = Math.max(0L, intent.getLongExtra("positionMs", currentPositionMs));
             currentRate = intent.getFloatExtra("playbackRate", currentRate);
             boolean stateChanged = nextPlaying != currentPlaying;
+            if (!nextPlaying && currentPlaying) {
+                lastPausedAtMs = System.currentTimeMillis();
+            } else if (nextPlaying) {
+                lastPausedAtMs = 0L;
+            }
             currentPlaying = nextPlaying;
             updateWakeLock(currentPlaying);
             updateMetadataOnly();
@@ -1576,6 +1768,7 @@ public class MediaNotificationService extends Service {
         releaseNativePlayerOnly();
         abandonNativeAudioFocus();
         unregisterNoisyReceiver();
+        unregisterScreenStateReceiver();
         updateWakeLock(false);
         try { artExec.shutdownNow(); } catch (Throwable ignored) {}
         try {
@@ -1933,6 +2126,133 @@ public class MediaNotificationPlugin extends Plugin {
         JSObject res = new JSObject();
         res.put("requested", requested);
         res.put("ignored", ignored);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void updateLockScreenPrefs(PluginCall call) {
+        try {
+            android.content.SharedPreferences.Editor ed = getContext()
+                .getSharedPreferences(MediaNotificationService.LOCK_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit();
+            if (call.hasOption("enabled")) ed.putBoolean("enabled", Boolean.TRUE.equals(call.getBoolean("enabled", false)));
+            if (call.hasOption("backgroundMode")) ed.putString("backgroundMode", call.getString("backgroundMode", "album-art"));
+            if (call.hasOption("swipeTrackChange")) ed.putBoolean("swipeTrackChange", Boolean.TRUE.equals(call.getBoolean("swipeTrackChange", true)));
+            if (call.hasOption("showQueueAndLyrics")) ed.putBoolean("showQueueAndLyrics", Boolean.TRUE.equals(call.getBoolean("showQueueAndLyrics", true)));
+            if (call.hasOption("showSeekButtons")) ed.putBoolean("showSeekButtons", Boolean.TRUE.equals(call.getBoolean("showSeekButtons", true)));
+            if (call.hasOption("showAddToPlaylistWhenPlaying")) ed.putBoolean("showAddToPlaylistWhenPlaying", Boolean.TRUE.equals(call.getBoolean("showAddToPlaylistWhenPlaying", true)));
+            if (call.hasOption("hideIfPausedOver1Min")) ed.putBoolean("hideIfPausedOver1Min", Boolean.TRUE.equals(call.getBoolean("hideIfPausedOver1Min", true)));
+            if (call.hasOption("hideIfAlreadyUnlocked")) ed.putBoolean("hideIfAlreadyUnlocked", Boolean.TRUE.equals(call.getBoolean("hideIfAlreadyUnlocked", true)));
+            if (call.hasOption("keepScreenOnLockScreen")) ed.putBoolean("keepScreenOnLockScreen", Boolean.TRUE.equals(call.getBoolean("keepScreenOnLockScreen", true)));
+            if (call.hasOption("keepScreenOnLyrics")) ed.putBoolean("keepScreenOnLyrics", Boolean.TRUE.equals(call.getBoolean("keepScreenOnLyrics", false)));
+            ed.apply();
+        } catch (Throwable ignoredErr) {}
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setLockScreenWallpaper(PluginCall call) {
+        JSObject res = new JSObject();
+        try {
+            String b64 = call.getString("base64", "");
+            String mime = call.getString("mimeType", "image/jpeg");
+            if (b64 == null || b64.isEmpty()) {
+                res.put("saved", false);
+                call.resolve(res);
+                return;
+            }
+            byte[] bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+            java.io.File out = new java.io.File(getContext().getFilesDir(), "nexus_lock_wallpaper.dat");
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out, false)) {
+                fos.write(bytes);
+                fos.flush();
+            }
+            getContext()
+                .getSharedPreferences(MediaNotificationService.LOCK_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString("wallpaperMime", mime != null ? mime : "image/jpeg")
+                .apply();
+            res.put("saved", true);
+        } catch (Throwable ignoredErr) {
+            res.put("saved", false);
+        }
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void clearLockScreenWallpaper(PluginCall call) {
+        try {
+            java.io.File out = new java.io.File(getContext().getFilesDir(), "nexus_lock_wallpaper.dat");
+            if (out.exists()) out.delete();
+            getContext()
+                .getSharedPreferences(MediaNotificationService.LOCK_PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove("wallpaperMime")
+                .apply();
+        } catch (Throwable ignoredErr) {}
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setLockScreenLyrics(PluginCall call) {
+        String trackId = call.getString("trackId", "");
+        String lyrics = call.getString("lyrics", "");
+        MediaNotificationService.setLockScreenLyrics(trackId, lyrics);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void syncPlaylistsForLockScreen(PluginCall call) {
+        try {
+            com.getcapacitor.JSArray arr = call.getArray("playlists");
+            if (arr != null) {
+                getContext()
+                    .getSharedPreferences(MediaNotificationService.LOCK_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("synced_playlists", arr.toString())
+                    .apply();
+            }
+        } catch (Throwable ignoredErr) {}
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void openNativeLockScreenPreview(PluginCall call) {
+        JSObject res = new JSObject();
+        try {
+            Intent ls = new Intent(getContext(), LockScreenActivity.class);
+            ls.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            getContext().startActivity(ls);
+            res.put("opened", true);
+        } catch (Throwable ignoredErr) {
+            res.put("opened", false);
+        }
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void consumePendingLockScreenPlaylistAdds(PluginCall call) {
+        JSObject res = new JSObject();
+        com.getcapacitor.JSArray items = new com.getcapacitor.JSArray();
+        try {
+            android.content.SharedPreferences prefs = getContext()
+                .getSharedPreferences(MediaNotificationService.LOCK_PREFS_NAME, Context.MODE_PRIVATE);
+            String raw = prefs.getString("pending_pl_adds", "[]");
+            org.json.JSONArray arr = new org.json.JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject o = arr.optJSONObject(i);
+                if (o != null) {
+                    JSObject item = new JSObject();
+                    item.put("playlistId", o.optString("playlistId", ""));
+                    item.put("trackId", o.optString("trackId", ""));
+                    items.put(item);
+                }
+            }
+            if (arr.length() > 0) {
+                prefs.edit().putString("pending_pl_adds", "[]").apply();
+            }
+        } catch (Throwable ignoredErr) {}
+        res.put("items", items);
         call.resolve(res);
     }
 
@@ -4290,9 +4610,673 @@ public class InternalStoragePlugin extends Plugin {
 }
 `;
 
+  const lockScreenJava = `package ${pkgName};
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.ImageDecoder;
+import android.graphics.Typeface;
+import android.graphics.drawable.AnimatedImageDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.TextClock;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.io.File;
+import java.lang.reflect.Method;
+import java.util.List;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Lightweight native Lock-Screen Activity shown above the system lock-screen.
+ * Uses pure Android Views (zero WebView) so it opens instantaneously even on
+ * low-RAM Android 14 Go Edition devices (e.g. Tecno Spark Go 1), and supports
+ * animated GIF wallpapers & album art via ImageDecoder + AnimatedImageDrawable.
+ */
+public class LockScreenActivity extends Activity {
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private ImageView bgImage;
+    private View scrimView;
+    private TextView titleView;
+    private TextView artistView;
+    private TextView albumView;
+    private TextView remTimeView;
+    private TextView durTimeView;
+    private SeekBar seekBar;
+    private ImageButton queueBtn;
+    private ImageButton lyricsBtn;
+    private ImageButton rewBtn;
+    private ImageButton ffBtn;
+    private ImageButton favBtn;
+    private ImageButton playBtn;
+    private ImageButton rightBtn;
+    private Drawable activeAnimDrawable = null;
+    private String lastBgKey = "";
+    private boolean userSeeking = false;
+    private boolean rightIsAddToPlaylist = false;
+    private float downY = 0f;
+    private float downX = 0f;
+    private boolean lyricsDialogOpen = false;
+
+    private boolean optSwipe = true;
+    private boolean optQueueLyrics = true;
+    private boolean optSeekBtns = true;
+    private boolean optAddToPlaylist = true;
+    private boolean optKeepOnLock = true;
+    private boolean optKeepOnLyrics = false;
+    private String optBgMode = "album-art";
+
+    private final Runnable refreshTick = new Runnable() {
+        @Override
+        public void run() {
+            refreshUi();
+            handler.postDelayed(this, 600L);
+        }
+    };
+
+    private int dp(int v) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(false);
+        } else {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
+        }
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        loadPrefs();
+        applyKeepScreenOn(optKeepOnLock);
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+
+        bgImage = new ImageView(this);
+        bgImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        root.addView(bgImage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        scrimView = new View(this);
+        GradientDrawable scrim = new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[] { 0x88000000, 0x55000000, 0xBB000000, 0xE6000000 }
+        );
+        scrimView.setBackground(scrim);
+        root.addView(scrimView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(42), dp(20), dp(24));
+
+        // Top bar: Queue | Clock + Date | Lyrics
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.TOP | Gravity.CENTER_VERTICAL);
+
+        queueBtn = makeIconBtn(R.drawable.ic_media_prev, dp(44));
+        queueBtn.setVisibility(optQueueLyrics ? View.VISIBLE : View.INVISIBLE);
+        queueBtn.setOnClickListener(v -> showQueueDialog());
+
+        LinearLayout clockCol = new LinearLayout(this);
+        clockCol.setOrientation(LinearLayout.VERTICAL);
+        clockCol.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextClock clock = new TextClock(this);
+        clock.setFormat12Hour("h:mm a");
+        clock.setFormat24Hour("HH:mm");
+        clock.setTextColor(0xF2FFFFFF);
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 38);
+        clock.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        clockCol.addView(clock, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextClock dateClock = new TextClock(this);
+        dateClock.setFormat12Hour("MMM d, EEE");
+        dateClock.setFormat24Hour("MMM d, EEE");
+        dateClock.setTextColor(0xCCFFFFFF);
+        dateClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dLp.topMargin = dp(6);
+        clockCol.addView(dateClock, dLp);
+
+        lyricsBtn = makeIconBtn(R.drawable.ic_media_heart_outline, dp(44));
+        lyricsBtn.setVisibility(optQueueLyrics ? View.VISIBLE : View.INVISIBLE);
+        lyricsBtn.setOnClickListener(v -> showLyricsDialog());
+
+        topBar.addView(queueBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        topBar.addView(clockCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        topBar.addView(lyricsBtn, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        content.addView(topBar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Flexible spacer
+        content.addView(new View(this), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Title
+        titleView = new TextView(this);
+        titleView.setTextColor(Color.WHITE);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setSingleLine(true);
+        titleView.setEllipsize(TextUtils.TruncateAt.END);
+        titleView.setGravity(Gravity.CENTER_HORIZONTAL);
+        titleView.setShadowLayer(8f, 0f, 2f, 0xAA000000);
+        content.addView(titleView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Rewind | Artist + Album | Fast-forward
+        LinearLayout metaRow = new LinearLayout(this);
+        metaRow.setOrientation(LinearLayout.HORIZONTAL);
+        metaRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mLp.topMargin = dp(8);
+
+        rewBtn = makeTextBtn("<<", 18);
+        rewBtn.setVisibility(optSeekBtns ? View.VISIBLE : View.INVISIBLE);
+        rewBtn.setOnClickListener(v -> {
+            MediaNotificationService svc = MediaNotificationService.getRunningInstance();
+            if (svc != null) svc.lockSeekDelta(-10000L);
+            refreshUi();
+        });
+
+        LinearLayout artistCol = new LinearLayout(this);
+        artistCol.setOrientation(LinearLayout.VERTICAL);
+        artistCol.setGravity(Gravity.CENTER_HORIZONTAL);
+        artistView = new TextView(this);
+        artistView.setTextColor(0xDDFFFFFF);
+        artistView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        artistView.setSingleLine(true);
+        artistView.setEllipsize(TextUtils.TruncateAt.END);
+        artistView.setGravity(Gravity.CENTER_HORIZONTAL);
+        albumView = new TextView(this);
+        albumView.setTextColor(0xAAFFFFFF);
+        albumView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        albumView.setSingleLine(true);
+        albumView.setEllipsize(TextUtils.TruncateAt.END);
+        albumView.setGravity(Gravity.CENTER_HORIZONTAL);
+        artistCol.addView(artistView);
+        artistCol.addView(albumView);
+
+        ffBtn = makeTextBtn(">>", 18);
+        ffBtn.setVisibility(optSeekBtns ? View.VISIBLE : View.INVISIBLE);
+        ffBtn.setOnClickListener(v -> {
+            MediaNotificationService svc = MediaNotificationService.getRunningInstance();
+            if (svc != null) svc.lockSeekDelta(10000L);
+            refreshUi();
+        });
+
+        metaRow.addView(rewBtn, new LinearLayout.LayoutParams(dp(48), dp(44)));
+        metaRow.addView(artistCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        metaRow.addView(ffBtn, new LinearLayout.LayoutParams(dp(48), dp(44)));
+        content.addView(metaRow, mLp);
+
+        // SeekBar row
+        LinearLayout seekRow = new LinearLayout(this);
+        seekRow.setOrientation(LinearLayout.HORIZONTAL);
+        seekRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sLp.topMargin = dp(20);
+
+        remTimeView = new TextView(this);
+        remTimeView.setTextColor(0xEEFFFFFF);
+        remTimeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        remTimeView.setMinWidth(dp(44));
+        remTimeView.setGravity(Gravity.CENTER);
+
+        seekBar = new SeekBar(this);
+        seekBar.setMax(1000);
+        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                MediaNotificationService svc = MediaNotificationService.getRunningInstance();
+                long dur = svc != null ? svc.getLockDurationMs() : 0L;
+                long pos = (long) ((progress / 1000.0) * dur);
+                remTimeView.setText("-" + formatMs(Math.max(0L, dur - pos)));
+            }
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) { userSeeking = true; }
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+                userSeeking = false;
+                MediaNotificationService svc = MediaNotificationService.getRunningInstance();
+                if (svc != null) {
+                    long dur = svc.getLockDurationMs();
+                    svc.lockSeekTo((long) ((sb.getProgress() / 1000.0) * dur));
+                }
+                refreshUi();
+            }
+        });
+
+        durTimeView = new TextView(this);
+        durTimeView.setTextColor(0xEEFFFFFF);
+        durTimeView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        durTimeView.setMinWidth(dp(44));
+        durTimeView.setGravity(Gravity.CENTER);
+
+        seekRow.addView(remTimeView);
+        seekRow.addView(seekBar, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        seekRow.addView(durTimeView);
+        content.addView(seekRow, sLp);
+
+        // Main transport controls row
+        LinearLayout ctrlRow = new LinearLayout(this);
+        ctrlRow.setOrientation(LinearLayout.HORIZONTAL);
+        ctrlRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cLp.topMargin = dp(22);
+
+        favBtn = makeIconBtn(R.drawable.ic_media_heart_outline, dp(48));
+        favBtn.setOnClickListener(v -> {
+            MediaNotificationService svc = MediaNotificationService.getRunningInstance();
+            if (svc != null) svc.lockToggleFavorite();
+            refreshUi();
+        });
+        ImageButton prevBtn = makeIconBtn(R.drawable.ic_media_prev, dp(52));
+        prevBtn.setOnClickListener(v -> {
+            MediaNotificationService svc = MediaNotificationService.getRunningInstance();
+            if (svc != null) svc.lockPrev();
+            refreshUi();
+        });
+        playBtn = makeIconBtn(R.drawable.ic_media_pause, dp(64));
+        playBtn.setOnClickListener(v -> {
+            MediaNotificationService svc = MediaNotificationService.getRunningInstance();
+            if (svc != null) svc.lockTogglePlayPause();
+            refreshUi();
+        });
+        ImageButton nextBtn = makeIconBtn(R.drawable.ic_media_next, dp(52));
+        nextBtn.setOnClickListener(v -> {
+            MediaNotificationService svc = MediaNotificationService.getRunningInstance();
+            if (svc != null) svc.lockNext();
+            refreshUi();
+        });
+        rightBtn = makeTextBtn("+", 26);
+        rightBtn.setOnClickListener(v -> {
+            if (rightIsAddToPlaylist) showPlaylistDialog();
+            else finish();
+        });
+
+        // Swap top icons to crisp text badges for zero missing drawable risk
+        queueBtn.setImageDrawable(null);
+        TextView qTxt = new TextView(this);
+        qTxt.setText("≡");
+        qTxt.setTextColor(Color.WHITE);
+        qTxt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        qTxt.setGravity(Gravity.CENTER);
+        qTxt.setVisibility(optQueueLyrics ? View.VISIBLE : View.INVISIBLE);
+        qTxt.setOnClickListener(v -> showQueueDialog());
+
+        lyricsBtn.setImageDrawable(null);
+        TextView lTxt = new TextView(this);
+        lTxt.setText("▤");
+        lTxt.setTextColor(Color.WHITE);
+        lTxt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        lTxt.setGravity(Gravity.CENTER);
+        lTxt.setVisibility(optQueueLyrics ? View.VISIBLE : View.INVISIBLE);
+        lTxt.setOnClickListener(v -> showLyricsDialog());
+
+        topBar.removeAllViews();
+        topBar.addView(qTxt, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        topBar.addView(clockCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        topBar.addView(lTxt, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        ctrlRow.addView(favBtn, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        ctrlRow.addView(prevBtn, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        ctrlRow.addView(playBtn, new LinearLayout.LayoutParams(0, dp(64), 1f));
+        ctrlRow.addView(nextBtn, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        ctrlRow.addView(rightBtn, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        content.addView(ctrlRow, cLp);
+
+        // Footer: Unlock/Close button | #NEXUS #1
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams fLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fLp.topMargin = dp(26);
+
+        TextView unlockBtn = new TextView(this);
+        unlockBtn.setText("🔒");
+        unlockBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        unlockBtn.setGravity(Gravity.CENTER);
+        unlockBtn.setOnClickListener(v -> finish());
+
+        TextView brandTxt = new TextView(this);
+        brandTxt.setText("▶ #NEXUS #1");
+        brandTxt.setTextColor(0xBBFFFFFF);
+        brandTxt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        brandTxt.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+
+        footer.addView(unlockBtn, new LinearLayout.LayoutParams(dp(48), dp(44)));
+        footer.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        footer.addView(brandTxt, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
+        content.addView(footer, fLp);
+
+        root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Swipe up (next song) / swipe down (previous song)
+        root.setOnTouchListener((v, ev) -> {
+            if (!optSwipe) return false;
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                downY = ev.getY();
+                downX = ev.getX();
+                return false;
+            }
+            if (ev.getActionMasked() == MotionEvent.ACTION_UP) {
+                float dy = ev.getY() - downY;
+                float dx = Math.abs(ev.getX() - downX);
+                if (Math.abs(dy) > dp(90) && Math.abs(dy) > dx * 1.4f) {
+                    MediaNotificationService svc = MediaNotificationService.getRunningInstance();
+                    if (svc != null) {
+                        if (dy < 0) svc.lockNext();
+                        else svc.lockPrev();
+                        refreshUi();
+                    }
+                    return true;
+                }
+            }
+            return false;
+        });
+
+        setContentView(root);
+        refreshUi();
+    }
+
+    private ImageButton makeIconBtn(int resId, int sizePx) {
+        ImageButton b = new ImageButton(this);
+        b.setBackgroundColor(Color.TRANSPARENT);
+        b.setImageResource(resId);
+        b.setColorFilter(Color.WHITE);
+        b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        b.setPadding(dp(8), dp(8), dp(8), dp(8));
+        b.setMinimumWidth(sizePx);
+        b.setMinimumHeight(sizePx);
+        return b;
+    }
+
+    private ImageButton makeTextBtn(String label, int spSize) {
+        Bitmap bmp = Bitmap.createBitmap(dp(48), dp(44), Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(bmp);
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        p.setColor(Color.WHITE);
+        p.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, spSize, getResources().getDisplayMetrics()));
+        p.setTypeface(Typeface.DEFAULT_BOLD);
+        p.setTextAlign(android.graphics.Paint.Align.CENTER);
+        float y = (c.getHeight() / 2f) - ((p.descent() + p.ascent()) / 2f);
+        c.drawText(label, c.getWidth() / 2f, y, p);
+        ImageButton b = new ImageButton(this);
+        b.setBackgroundColor(Color.TRANSPARENT);
+        b.setImageBitmap(bmp);
+        b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        return b;
+    }
+
+    private void loadPrefs() {
+        SharedPreferences prefs = getSharedPreferences(MediaNotificationService.LOCK_PREFS_NAME, Context.MODE_PRIVATE);
+        optBgMode = prefs.getString("backgroundMode", "album-art");
+        optSwipe = prefs.getBoolean("swipeTrackChange", true);
+        optQueueLyrics = prefs.getBoolean("showQueueAndLyrics", true);
+        optSeekBtns = prefs.getBoolean("showSeekButtons", true);
+        optAddToPlaylist = prefs.getBoolean("showAddToPlaylistWhenPlaying", true);
+        optKeepOnLock = prefs.getBoolean("keepScreenOnLockScreen", true);
+        optKeepOnLyrics = prefs.getBoolean("keepScreenOnLyrics", false);
+    }
+
+    private void applyKeepScreenOn(boolean on) {
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    private void stopActiveAnim() {
+        if (activeAnimDrawable != null && Build.VERSION.SDK_INT >= 28 && activeAnimDrawable instanceof AnimatedImageDrawable) {
+            try { ((AnimatedImageDrawable) activeAnimDrawable).stop(); } catch (Throwable ignored) {}
+        }
+        activeAnimDrawable = null;
+    }
+
+    private void setBackgroundFromBytesOrBitmap(byte[] rawBytes, Bitmap fallbackBmp) {
+        stopActiveAnim();
+        if (rawBytes != null && rawBytes.length > 0 && Build.VERSION.SDK_INT >= 28) {
+            try {
+                ImageDecoder.Source src = ImageDecoder.createSource(java.nio.ByteBuffer.wrap(rawBytes));
+                Drawable d = ImageDecoder.decodeDrawable(src);
+                bgImage.setImageDrawable(d);
+                bgImage.setVisibility(View.VISIBLE);
+                if (d instanceof AnimatedImageDrawable) {
+                    activeAnimDrawable = d;
+                    ((AnimatedImageDrawable) d).start();
+                }
+                return;
+            } catch (Throwable ignored) {}
+        }
+        if (fallbackBmp != null && !fallbackBmp.isRecycled()) {
+            bgImage.setImageBitmap(fallbackBmp);
+            bgImage.setVisibility(View.VISIBLE);
+        } else {
+            bgImage.setVisibility(View.GONE);
+        }
+    }
+
+    private void updateBackground(MediaNotificationService svc) {
+        if ("amoled-black".equals(optBgMode)) {
+            if (!"amoled".equals(lastBgKey)) {
+                lastBgKey = "amoled";
+                stopActiveAnim();
+                bgImage.setVisibility(View.GONE);
+                scrimView.setBackgroundColor(Color.BLACK);
+            }
+            return;
+        }
+        if ("wallpaper".equals(optBgMode)) {
+            File wp = new File(getFilesDir(), "nexus_lock_wallpaper.dat");
+            if (wp.exists()) {
+                String key = "wp:" + wp.length() + ":" + wp.lastModified();
+                if (!key.equals(lastBgKey)) {
+                    lastBgKey = key;
+                    stopActiveAnim();
+                    if (Build.VERSION.SDK_INT >= 28) {
+                        try {
+                            ImageDecoder.Source src = ImageDecoder.createSource(wp);
+                            Drawable d = ImageDecoder.decodeDrawable(src);
+                            bgImage.setImageDrawable(d);
+                            bgImage.setVisibility(View.VISIBLE);
+                            if (d instanceof AnimatedImageDrawable) {
+                                activeAnimDrawable = d;
+                                ((AnimatedImageDrawable) d).start();
+                            }
+                            return;
+                        } catch (Throwable ignored) {}
+                    }
+                    Bitmap bm = BitmapFactory.decodeFile(wp.getAbsolutePath());
+                    setBackgroundFromBytesOrBitmap(null, bm);
+                }
+                return;
+            }
+        }
+        String tid = svc != null ? svc.getLockTrackId() : "";
+        byte[] raw = svc != null ? svc.getLockRawArtBytes() : null;
+        String key = "art:" + tid + ":" + (raw != null ? raw.length : 0);
+        if (!key.equals(lastBgKey)) {
+            lastBgKey = key;
+            setBackgroundFromBytesOrBitmap(raw, svc != null ? svc.getLockArtBitmap() : null);
+        }
+    }
+
+    private void refreshUi() {
+        MediaNotificationService svc = MediaNotificationService.getRunningInstance();
+        String title = svc != null ? svc.getLockTitle() : "NEXUS #1";
+        String artist = svc != null ? svc.getLockArtist() : "<unknown>";
+        String album = svc != null ? svc.getLockAlbum() : "NEXUS #1";
+        boolean playing = svc != null && svc.isLockPlaying();
+        boolean fav = svc != null && svc.isLockFavorite();
+        long dur = svc != null ? svc.getLockDurationMs() : 0L;
+        long pos = svc != null ? svc.getLockPositionMs() : 0L;
+
+        titleView.setText(title);
+        artistView.setText(artist);
+        albumView.setText(album);
+        favBtn.setImageResource(fav ? R.drawable.ic_media_heart_filled : R.drawable.ic_media_heart_outline);
+        favBtn.setColorFilter(fav ? 0xFFF43F5E : Color.WHITE);
+        playBtn.setImageResource(playing ? R.drawable.ic_media_pause : R.drawable.ic_media_play);
+
+        if (!userSeeking) {
+            int p = dur > 0L ? (int) Math.min(1000L, Math.max(0L, (pos * 1000L) / dur)) : 0;
+            seekBar.setProgress(p);
+            remTimeView.setText("-" + formatMs(Math.max(0L, dur - pos)));
+            durTimeView.setText(formatMs(dur));
+        }
+
+        boolean showAdd = playing && optAddToPlaylist;
+        if (showAdd != rightIsAddToPlaylist) {
+            rightIsAddToPlaylist = showAdd;
+            ImageButton nb = makeTextBtn(showAdd ? "+" : "×", showAdd ? 26 : 24);
+            rightBtn.setImageDrawable(nb.getDrawable());
+        }
+        updateBackground(svc);
+    }
+
+    private void showQueueDialog() {
+        MediaNotificationService svc = MediaNotificationService.getRunningInstance();
+        if (svc == null) return;
+        List<String> labels = new java.util.ArrayList<>();
+        try {
+            Method m = svc.getClass().getMethod("getLockQueueSnapshot");
+            List<?> q = (List<?>) m.invoke(svc);
+            if (q != null) {
+                for (Object item : q) {
+                    java.lang.reflect.Field tf = item.getClass().getDeclaredField("title");
+                    tf.setAccessible(true);
+                    Object tv = tf.get(item);
+                    labels.add(tv != null ? String.valueOf(tv) : "Song");
+                }
+            }
+        } catch (Throwable ignored) {}
+        if (labels.isEmpty()) {
+            Toast.makeText(this, "Queue is empty", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] arr = labels.toArray(new String[0]);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Currently playing queue")
+            .setSingleChoiceItems(arr, svc.getLockQueueIndex(), (d, which) -> {
+                svc.lockPlayQueueIndex(which);
+                d.dismiss();
+                refreshUi();
+            })
+            .setNegativeButton("Close", null)
+            .show();
+    }
+
+    private void showLyricsDialog() {
+        MediaNotificationService svc = MediaNotificationService.getRunningInstance();
+        String lyr = svc != null ? svc.getLockLyrics() : "";
+        if (lyr == null || lyr.trim().isEmpty()) lyr = "No lyrics saved for this song yet.";
+        ScrollView sv = new ScrollView(this);
+        TextView tv = new TextView(this);
+        tv.setText(lyr);
+        tv.setTextColor(Color.WHITE);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        tv.setLineSpacing(dp(6), 1f);
+        tv.setPadding(dp(20), dp(14), dp(20), dp(20));
+        sv.addView(tv);
+        lyricsDialogOpen = true;
+        if (optKeepOnLyrics) applyKeepScreenOn(true);
+        AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(svc != null ? svc.getLockTitle() : "Lyrics")
+            .setView(sv)
+            .setPositiveButton("Close", null)
+            .create();
+        dlg.setOnDismissListener(d -> {
+            lyricsDialogOpen = false;
+            applyKeepScreenOn(optKeepOnLock);
+        });
+        dlg.show();
+    }
+
+    private void showPlaylistDialog() {
+        MediaNotificationService svc = MediaNotificationService.getRunningInstance();
+        if (svc == null || svc.getLockTrackId() == null || svc.getLockTrackId().isEmpty()) return;
+        SharedPreferences prefs = getSharedPreferences(MediaNotificationService.LOCK_PREFS_NAME, Context.MODE_PRIVATE);
+        String raw = prefs.getString("synced_playlists", "[]");
+        try {
+            JSONArray arr = new JSONArray(raw);
+            if (arr.length() == 0) {
+                Toast.makeText(this, "No playlists yet — create one in the app", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String[] names = new String[arr.length()];
+            String[] ids = new String[arr.length()];
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                names[i] = o != null ? o.optString("name", "Playlist") : "Playlist";
+                ids[i] = o != null ? o.optString("id", "") : "";
+            }
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Add to playlist")
+                .setItems(names, (d, which) -> {
+                    MediaNotificationService.enqueuePendingPlaylistAdd(this, ids[which], svc.getLockTrackId());
+                    Toast.makeText(this, "Added to \\"" + names[which] + "\\"", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+        } catch (Throwable ignored) {}
+    }
+
+    private String formatMs(long ms) {
+        long sec = Math.max(0L, ms / 1000L);
+        return String.format(Locale.US, "%d:%02d", sec / 60L, sec % 60L);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        loadPrefs();
+        applyKeepScreenOn(optKeepOnLock || (lyricsDialogOpen && optKeepOnLyrics));
+        handler.removeCallbacks(refreshTick);
+        handler.post(refreshTick);
+    }
+
+    @Override
+    protected void onPause() {
+        handler.removeCallbacks(refreshTick);
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        handler.removeCallbacks(refreshTick);
+        stopActiveAnim();
+        super.onDestroy();
+    }
+}
+`;
+
   fs.writeFileSync(path.join(javaPkgDir, 'MediaNotificationService.java'), serviceJava, 'utf8');
   fs.writeFileSync(path.join(javaPkgDir, 'MediaNotificationPlugin.java'), pluginJava, 'utf8');
   fs.writeFileSync(path.join(javaPkgDir, 'InternalStoragePlugin.java'), internalStorageJava, 'utf8');
+  fs.writeFileSync(path.join(javaPkgDir, 'LockScreenActivity.java'), lockScreenJava, 'utf8');
 
   let updatedMain = mainSrc;
   if (!updatedMain.includes('import android.app.ActivityManager;')) {
@@ -4513,8 +5497,8 @@ function patchGradle() {
 
   let gradle = fs.readFileSync(buildGradlePath, 'utf8');
   gradle = gradle
-    .replace(/versionCode\s+\d+/, 'versionCode 6')
-    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.6"');
+    .replace(/versionCode\s+\d+/, 'versionCode 7')
+    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.7"');
 
   if (fs.existsSync(destKeystore) && !gradle.includes('nexus-debug.p12')) {
     const signingBlock = `
@@ -4536,7 +5520,7 @@ function patchGradle() {
   }
 
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
-  console.log('Configured versionCode 6 (v1.0.6), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
+  console.log('Configured versionCode 7 (v1.0.7), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
 }
 
 function patchFilePaths() {

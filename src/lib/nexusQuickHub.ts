@@ -96,6 +96,16 @@ import {
   subscribeNativePlaybackState,
   syncNativeQueue,
 } from './nexusBackgroundAudio';
+import {
+  closeLockScreenOverlay,
+  getLockScreenPrefs,
+  mountLockScreenSettingsCard,
+  openLockScreenPreview,
+  openLockScreenSettingsModal,
+  reloadLockScreenCache,
+  setLockScreenPrefs,
+  syncLockScreenHost,
+} from './nexusLockScreen';
 
 export type HubSectionId =
   | 'video'
@@ -3734,11 +3744,19 @@ export function initNexusQuickHub(): void {
     getNativePlaybackState,
     subscribeNativePlaybackState,
     mountBackgroundPlaybackSettingsCard,
+    syncLockScreenHost,
+    mountLockScreenSettingsCard,
+    openLockScreenSettingsModal,
+    openLockScreenPreview,
+    closeLockScreenOverlay,
+    getLockScreenPrefs,
+    setLockScreenPrefs,
     hydrateVideoFavoritesFromManifest,
     refreshAfterBackupRestore: () => {
       reloadMediaProgressCache();
       reloadSotyCache();
       reloadAutoBackupCache();
+      reloadLockScreenCache();
       videoFavorites = loadJsonSet(VIDEO_FAVS_KEY);
       videoFavoritesMeta = loadVideoFavsMeta();
       videoHistory = loadVideoHistory();
