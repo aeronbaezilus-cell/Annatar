@@ -70,6 +70,32 @@ import {
   reloadSotyCache,
   setSotyBridge,
 } from './nexusSongsOfYear';
+import {
+  getAutoBackupPref,
+  mountAutoBackupSettingsCard,
+  recordBackupCompleted,
+  reloadAutoBackupCache,
+  runAutoBackupNow,
+  setAutoBackupPref,
+  syncAutoBackupHost,
+} from './nexusAutoBackup';
+import {
+  getNativePlaybackState,
+  isNativeAudioActive,
+  isNativeBackgroundAudioAvailable,
+  mountBackgroundPlaybackSettingsCard,
+  pauseNativeAudio,
+  resumeNativeAudio,
+  seekNativeAudio,
+  setNativeAudioActive,
+  setNativeFavorite,
+  setNativePlaybackRate,
+  setNativeVolume,
+  startNativeTrack,
+  stopNativeAudio,
+  subscribeNativePlaybackState,
+  syncNativeQueue,
+} from './nexusBackgroundAudio';
 
 export type HubSectionId =
   | 'video'
@@ -3687,10 +3713,32 @@ export function initNexusQuickHub(): void {
     formatResumeTimestamp,
     triggerExportBackup: () => appState?.onExportBackup?.(),
     triggerImportBackup: (file: File) => appState?.onImportBackupFile?.(file),
+    syncAutoBackupHost,
+    getAutoBackupPref,
+    setAutoBackupPref,
+    recordBackupCompleted,
+    runAutoBackupNow,
+    mountAutoBackupSettingsCard,
+    isNativeBackgroundAudioAvailable,
+    isNativeAudioActive,
+    setNativeAudioActive,
+    startNativeTrack,
+    syncNativeQueue,
+    pauseNativeAudio,
+    resumeNativeAudio,
+    seekNativeAudio,
+    setNativeVolume,
+    setNativePlaybackRate,
+    setNativeFavorite,
+    stopNativeAudio,
+    getNativePlaybackState,
+    subscribeNativePlaybackState,
+    mountBackgroundPlaybackSettingsCard,
     hydrateVideoFavoritesFromManifest,
     refreshAfterBackupRestore: () => {
       reloadMediaProgressCache();
       reloadSotyCache();
+      reloadAutoBackupCache();
       videoFavorites = loadJsonSet(VIDEO_FAVS_KEY);
       videoFavoritesMeta = loadVideoFavsMeta();
       videoHistory = loadVideoHistory();

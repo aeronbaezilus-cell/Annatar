@@ -232,6 +232,10 @@ contextBridge.exposeInMainWorld('__NEXUS_DESKTOP__', {
   scanNativeDir: (rootDir) => ipcRenderer.invoke('nexus:scan-native-dir', { rootDir }),
   saveTextFile: (defaultName, content, mimeType) =>
     ipcRenderer.invoke('nexus:save-text-file', { defaultName, content, mimeType }),
+  autoSaveBackup: (defaultName, content) =>
+    ipcRenderer.invoke('nexus:auto-save-backup', { defaultName, content }),
+  showNotification: (title, body) =>
+    ipcRenderer.invoke('nexus:show-notification', { title, body }),
 });
 `,
     'utf8',
@@ -240,7 +244,7 @@ contextBridge.exposeInMainWorld('__NEXUS_DESKTOP__', {
   fs.writeFileSync(
     path.join(appDir, 'electron-main.cjs'),
     `'use strict';
-const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, session, shell } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
@@ -756,6 +760,42 @@ if (!gotLock) {
       } catch (err) {
         return { saved: false, error: err && err.message ? err.message : 'Save failed' };
       }
+    });
+
+    ipcMain.handle('nexus:auto-save-backup', async (_event, payload) => {
+      try {
+        const cleanName = path.basename(String(payload?.defaultName || 'nexus-1-backup.json').trim()).replace(/[\\/:*?"<>|]/g, '_') || 'nexus-1-backup.json';
+        const content = typeof payload?.content === 'string' ? payload.content : '';
+        if (!content) return { saved: false, error: 'Empty backup' };
+        const dir = app.getPath('downloads');
+        fs.mkdirSync(dir, { recursive: true });
+        const target = path.join(dir, cleanName);
+        fs.writeFileSync(target, content, 'utf8');
+        return { saved: true, filePath: target };
+      } catch (err) {
+        return { saved: false, error: err && err.message ? err.message : 'Auto-backup failed' };
+      }
+    });
+
+    ipcMain.handle('nexus:show-notification', async (_event, payload) => {
+      try {
+        if (Notification && typeof Notification.isSupported === 'function' && Notification.isSupported()) {
+          const n = new Notification({
+            title: String(payload?.title || 'NEXUS #1'),
+            body: String(payload?.body || ''),
+            icon: path.join(__dirname, 'icons', 'icon-192.png'),
+          });
+          n.on('click', () => {
+            if (mainWindow) {
+              if (mainWindow.isMinimized()) mainWindow.restore();
+              mainWindow.focus();
+            }
+          });
+          n.show();
+          return { shown: true };
+        }
+      } catch {}
+      return { shown: false };
     });
 
     mainWindow = new BrowserWindow({

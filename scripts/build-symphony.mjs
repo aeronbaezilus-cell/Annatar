@@ -3024,6 +3024,91 @@ async function main() {
       'Ct&&(0,$.jsxs)(`div`,{className:`nexus-ps-card nexus-ps-slate space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-950 p-3.5`,children:[(0,$.jsx)(`div`,{className:`flex items-center justify-between gap-2`,children:(0,$.jsxs)(`div`,{className:`flex items-center gap-2.5`,children:[rn?(0,$.jsx)(gt,{className:`h-4 w-4 shrink-0 text-violet-400`}):(0,$.jsx)(Ut,{className:`h-4 w-4 shrink-0 text-violet-400`}),(0,$.jsxs)(`div`,{children:[(0,$.jsx)(`span`,{className:`block text-sm font-medium text-zinc-100`,children:`Device Dimension`})',
       '(0,$.jsx)(`div`,{ref:e=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.mountSongResumeSettingsCard&&window.__NEXUS_HUB__.mountSongResumeSettingsCard(e)}catch{}}}),Ct&&(0,$.jsxs)(`div`,{className:`nexus-ps-card nexus-ps-slate space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-950 p-3.5`,children:[(0,$.jsx)(`div`,{className:`flex items-center justify-between gap-2`,children:(0,$.jsxs)(`div`,{className:`flex items-center gap-2.5`,children:[rn?(0,$.jsx)(gt,{className:`h-4 w-4 shrink-0 text-violet-400`}):(0,$.jsx)(Ut,{className:`h-4 w-4 shrink-0 text-violet-400`}),(0,$.jsxs)(`div`,{children:[(0,$.jsx)(`span`,{className:`block text-sm font-medium text-zinc-100`,children:`Device Dimension`})',
     ],
+    [
+      'Auto-Backup host bridge registration in syncAppState',
+      'onExportBackup:()=>void ur(),onImportBackupFile:f=>void dr(f),openFolderPicker:ar,deleteEntries:async e=>{await ni(e)},showToast:U})}',
+      'onExportBackup:()=>void ur(),onImportBackupFile:f=>void dr(f),openFolderPicker:ar,deleteEntries:async e=>{await ni(e)},showToast:U}),__nh&&__nh.syncAutoBackupHost&&__nh.syncAutoBackupHost({buildBackupJson:()=>T7(),saveAndroidDownloads:x9()?(n,c)=>P9(n,c,`application/json`):void 0,onToast:U})}',
+    ],
+    [
+      'Auto-Backup record manual Android download',
+      'if(n.saved){U(`Backup saved to ${n.location||t}`);return}',
+      'if(n.saved){try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.recordBackupCompleted&&window.__NEXUS_HUB__.recordBackupCompleted(t,n.location||t)}catch{}U(`Backup saved to ${n.location||t}`);return}',
+    ],
+    [
+      'Auto-Backup record manual Electron desktop download',
+      'if(dRes&&dRes.saved){U(`Backup saved to ${dRes.filePath||t}`);return}',
+      'if(dRes&&dRes.saved){try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.recordBackupCompleted&&window.__NEXUS_HUB__.recordBackupCompleted(t,dRes.filePath||t)}catch{}U(`Backup saved to ${dRes.filePath||t}`);return}',
+    ],
+    [
+      'Auto-Backup record manual browser download',
+      'U(`Backup ready (${t})`),__nxOpenBackupExportModal({content:e,',
+      '(()=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.recordBackupCompleted&&window.__NEXUS_HUB__.recordBackupCompleted(t,t)}catch{}})(),U(`Backup ready (${t})`),__nxOpenBackupExportModal({content:e,',
+    ],
+    [
+      'Auto-Backup settings card below Restore Backup button',
+      'children:[(0,$.jsx)(Zt,{className:`h-4 w-4 shrink-0`}),(0,$.jsx)(`span`,{children:`Restore Backup`})]})]}),(0,$.jsx)(OT,{variant:`row`})',
+      'children:[(0,$.jsx)(Zt,{className:`h-4 w-4 shrink-0`}),(0,$.jsx)(`span`,{children:`Restore Backup`})]})]}),(0,$.jsx)(`div`,{ref:e=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.mountAutoBackupSettingsCard&&window.__NEXUS_HUB__.mountAutoBackupSettingsCard(e)}catch{}}}),(0,$.jsx)(OT,{variant:`row`})',
+    ],
+    [
+      'Background Playback startNativeTrack in xr',
+      'let b=v?ye:we.current.playbackSpeed;h.src=d,h.playbackRate=b,`preservesPitch`in h&&(h.preservesPitch=we.current.preservePitch),oe(e),de(_>0?_:0),V(y??0);let x=(g==null?void 0:g.title)||(p==null?void 0:p.title)||a.name.replace(/\\.[^.]+$/,``),S=(g==null?void 0:g.artist)||(p==null?void 0:p.artist)||`<unknown>`,C=(g==null?void 0:g.album)||(p==null?void 0:p.album)||a.folderPath.split(`/`).pop()||``,w=NT(g==null?void 0:g.coverBlob),T=we.current.decoder===`ffmpeg`?`SW`:`HW`;IT({preferHardwareDecoder:T===`HW`,decoderMode:T,isVideo:!1,title:x}),E9({keepScreenOn:!1,preferHighRes:!0});if(w||!(g!=null&&g.coverBlob)){FT({title:x,artist:S,album:C,isPlaying:!0,isFavorite:!!(g!=null&&g.isFavorite),durationSec:_,positionSec:y??0,playbackRate:b,artworkDataUrl:w})}else{PT(g.coverBlob).then(__u=>{if(__u&&Cn.current===e)FT({title:x,artist:S,album:C,isPlaying:!0,isFavorite:!!(g!=null&&g.isFavorite),durationSec:_,positionSec:y??0,playbackRate:b,artworkDataUrl:__u})}).catch(()=>{})}try{if(await vr({skipFadeIn:!!(n!=null&&n.gaplessAdvance)}),I.current!==o)return;qe.current!==null&&h.readyState>=1&&(h.currentTime=qe.current,V(qe.current),qe.current=null),B(!0)}catch(t){if(I.current!==o)return;if(t instanceof DOMException&&t.name===`NotAllowedError`){B(!1),U(`Click Play to start audio`);return}if(!(t instanceof DOMException&&t.name===`AbortError`)&&!u&&!R.current.has(e)){pr(e);return}B(!1)}',
+      'let b=v?ye:we.current.playbackSpeed,x=(g==null?void 0:g.title)||(p==null?void 0:p.title)||a.name.replace(/\\.[^.]+$/,``),S=(g==null?void 0:g.artist)||(p==null?void 0:p.artist)||`<unknown>`,C=(g==null?void 0:g.album)||(p==null?void 0:p.album)||a.folderPath.split(`/`).pop()||``,w=NT(g==null?void 0:g.coverBlob),__nhBg=window.__NEXUS_HUB__,__bgUsed=!1;if(x9()&&!u&&(a.nativePath||d)&&__nhBg&&__nhBg.startNativeTrack){let __qIds=t&&t.length>0?t:ie.includes(e)?ie:[...ie,e],__qItems=__qIds.map(__qid=>{let __en=Vn.find(__x=>__x.id===__qid);if(!__en)return null;let __mt=We.current[__qid];return{id:__en.id,absolutePath:__en.nativePath||``,url:__en.nativeUrl||``,title:(__mt&&__mt.title)||__en.name.replace(/\\.[^.]+$/,``)||`Track`,artist:(__mt&&__mt.artist)||`<unknown>`,album:(__mt&&__mt.album)||__en.folderPath.split(`/`).pop()||``,durationMs:Math.round(((__mt&&__mt.duration)||0)*1e3),isFavorite:!!(__mt&&__mt.isFavorite)}}).filter(Boolean),__qIdx=Math.max(0,__qItems.findIndex(__x=>__x.id===e));__bgUsed=await __nhBg.startNativeTrack({id:e,absolutePath:a.nativePath||``,url:d||``,title:x,artist:S,album:C,durationMs:Math.round((_>0?_:0)*1e3),positionMs:Math.round((y??0)*1e3),playbackRate:b,volume:hr(),isFavorite:!!(g!=null&&g.isFavorite),queue:__qItems,queueIndex:__qIdx,repeatMode:me,shuffle:fe,artworkBase64:w||null});if(I.current!==o)return;if(__bgUsed){try{h.pause(),h.removeAttribute(`src`)}catch{}qe.current=null,window.__NX_NATIVE_POS_SEC__=y??0,oe(e),de(_>0?_:0),V(y??0),B(!0),!w&&g!=null&&g.coverBlob&&PT(g.coverBlob).then(__u=>{if(__u&&Cn.current===e)FT({title:x,artist:S,album:C,isPlaying:!0,isFavorite:!!(g!=null&&g.isFavorite),durationSec:_,positionSec:y??0,playbackRate:b,artworkDataUrl:__u})}).catch(()=>{})}}if(!__bgUsed){__nhBg&&__nhBg.isNativeAudioActive&&__nhBg.isNativeAudioActive()&&__nhBg.stopNativeAudio&&__nhBg.stopNativeAudio(),h.src=d,h.playbackRate=b,`preservesPitch`in h&&(h.preservesPitch=we.current.preservePitch),oe(e),de(_>0?_:0),V(y??0);let T=we.current.decoder===`ffmpeg`?`SW`:`HW`;IT({preferHardwareDecoder:T===`HW`,decoderMode:T,isVideo:!1,title:x}),E9({keepScreenOn:!1,preferHighRes:!0});if(w||!(g!=null&&g.coverBlob)){FT({title:x,artist:S,album:C,isPlaying:!0,isFavorite:!!(g!=null&&g.isFavorite),durationSec:_,positionSec:y??0,playbackRate:b,artworkDataUrl:w})}else{PT(g.coverBlob).then(__u=>{if(__u&&Cn.current===e)FT({title:x,artist:S,album:C,isPlaying:!0,isFavorite:!!(g!=null&&g.isFavorite),durationSec:_,positionSec:y??0,playbackRate:b,artworkDataUrl:__u})}).catch(()=>{})}try{if(await vr({skipFadeIn:!!(n!=null&&n.gaplessAdvance)}),I.current!==o)return;qe.current!==null&&h.readyState>=1&&(h.currentTime=qe.current,V(qe.current),qe.current=null),B(!0)}catch(t){if(I.current!==o)return;if(t instanceof DOMException&&t.name===`NotAllowedError`){B(!1),U(`Click Play to start audio`);return}if(!(t instanceof DOMException&&t.name===`AbortError`)&&!u&&!R.current.has(e)){pr(e);return}B(!1)}}',
+    ],
+    [
+      'Background Playback resume in vr',
+      'vr=(0,L.useCallback)(async e=>{let t=P.current;if(!t)return;',
+      'vr=(0,L.useCallback)(async e=>{if(window.__NX_NATIVE_AUDIO_ACTIVE__&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.resumeNativeAudio){window.__NEXUS_HUB__.resumeNativeAudio(),B(!0);return}let t=P.current;if(!t)return;',
+    ],
+    [
+      'Background Playback pause in yr',
+      'yr=(0,L.useCallback)(e=>{let t=P.current;if(!t||t.paused)return;',
+      'yr=(0,L.useCallback)(e=>{if(window.__NX_NATIVE_AUDIO_ACTIVE__&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.pauseNativeAudio){window.__NEXUS_HUB__.pauseNativeAudio(),B(!1);return}let t=P.current;if(!t||t.paused)return;',
+    ],
+    [
+      'Background Playback play/pause toggle in Pr',
+      'else e.getAttribute(`src`)&&!e.error?e.paused||Ae.current?',
+      'else if(window.__NX_NATIVE_AUDIO_ACTIVE__){ce?yr():vr()}else e.getAttribute(`src`)&&!e.error?e.paused||Ae.current?',
+    ],
+    [
+      'Background Playback seek in Fr',
+      'Fr=e=>{if(V(e),P.current){var t;P.current.currentTime=e;',
+      'Fr=e=>{if(V(e),window.__NX_NATIVE_AUDIO_ACTIVE__&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.seekNativeAudio){window.__NX_NATIVE_POS_SEC__=e,window.__NEXUS_HUB__.seekNativeAudio(e);return}if(P.current){var t;P.current.currentTime=e;',
+    ],
+    [
+      'Background Playback volume in Ir',
+      'Ir=e=>{mr();let t=Math.min(1,Math.max(0,e));ve.current=t,_e(t);let n=Ee.current?t*.25:t;P.current&&(P.current.volume=n),',
+      'Ir=e=>{mr();let t=Math.min(1,Math.max(0,e));ve.current=t,_e(t);let n=Ee.current?t*.25:t;P.current&&(P.current.volume=n),window.__NX_NATIVE_AUDIO_ACTIVE__&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.setNativeVolume&&window.__NEXUS_HUB__.setNativeVolume(n),',
+    ],
+    [
+      'Background Playback previous in wr',
+      'wr=(0,L.useCallback)(()=>{if(P.current&&P.current.currentTime>3){P.current.currentTime=0;return}',
+      'wr=(0,L.useCallback)(()=>{if(window.__NX_NATIVE_AUDIO_ACTIVE__){if((window.__NX_NATIVE_POS_SEC__||0)>3){Fr(0);return}if(ie.length===0)return;let e=z?ie.indexOf(z):0,t=e>0?e-1:ie.length-1;xr(ie[t]);return}if(P.current&&P.current.currentTime>3){P.current.currentTime=0;return}',
+    ],
+    [
+      'Background Playback speed sync',
+      't&&(t.playbackRate=z&&(e=A[z])!=null&&e.isAudiobook?ye:Se.playbackSpeed,`preservesPitch`in t&&(t.preservesPitch=Se.preservePitch))},[z,A,ye,Se.playbackSpeed,Se.preservePitch]);',
+      't&&(t.playbackRate=z&&(e=A[z])!=null&&e.isAudiobook?ye:Se.playbackSpeed,`preservesPitch`in t&&(t.preservesPitch=Se.preservePitch)),window.__NX_NATIVE_AUDIO_ACTIVE__&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.setNativePlaybackRate&&window.__NEXUS_HUB__.setNativePlaybackRate(z&&(e=A[z])!=null&&e.isAudiobook?ye:Se.playbackSpeed)},[z,A,ye,Se.playbackSpeed,Se.preservePitch]);',
+    ],
+    [
+      'Background Playback stop in zT',
+      'async function zT(){`mediaSession`in navigator&&(navigator.mediaSession.metadata=null,navigator.mediaSession.playbackState=`none`);let e=kT();if(e)try{await e.clearMedia()}catch{}}',
+      'async function zT(){`mediaSession`in navigator&&(navigator.mediaSession.metadata=null,navigator.mediaSession.playbackState=`none`);try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.stopNativeAudio&&window.__NEXUS_HUB__.stopNativeAudio()}catch{}let e=kT();if(e)try{await e.clearMedia()}catch{}}',
+    ],
+    [
+      'Background Playback live state sync + reopen recovery effect',
+      'let n=WT({onPlay:()=>{let e=P.current;Cn.current&&(!e||!e.getAttribute(`src`))?Sr.current(Cn.current):vr()},onPause:()=>yr(),onPrev:wr,onNext:()=>Cr(),onFavorite:()=>{Cn.current&&Dr(Cn.current)},onSeekTo:e,onStop:t,onFocusPause:()=>{},onFocusRegain:()=>{},onFocusDuck:()=>{},onSystemSleep:()=>{}});return()=>{n()}},[wr,Cr,Dr,ue,ye,mr,hr,yr,vr]);',
+      'let n=WT({onPlay:()=>{let e=P.current;window.__NX_NATIVE_AUDIO_ACTIVE__?vr():Cn.current&&(!e||!e.getAttribute(`src`))?Sr.current(Cn.current):vr()},onPause:()=>yr(),onPrev:wr,onNext:()=>Cr(),onFavorite:()=>{Cn.current&&Dr(Cn.current)},onSeekTo:e,onStop:t,onFocusPause:()=>{},onFocusRegain:()=>{},onFocusDuck:()=>{},onSystemSleep:()=>{}}),__nhBg=window.__NEXUS_HUB__,__applyBg=__st=>{if(!__st)return;if(!__st.active){window.__NX_NATIVE_AUDIO_ACTIVE__&&(__nhBg.setNativeAudioActive(!1),B(!1));return}if(__st.trackId&&__st.trackId!==Cn.current&&oe(__st.trackId),typeof __st.positionMs==`number`){let __s=__st.positionMs/1e3;window.__NX_NATIVE_POS_SEC__=__s,V(__s)}typeof __st.durationMs==`number`&&__st.durationMs>0&&de(__st.durationMs/1e3),B(!!__st.playing),__st.error&&__st.trackId&&(__nhBg.setNativeAudioActive(!1),Sr.current(__st.trackId))},__unBg=__nhBg&&__nhBg.subscribeNativePlaybackState?__nhBg.subscribeNativePlaybackState(__applyBg):null;__nhBg&&__nhBg.getNativePlaybackState&&x9()&&__nhBg.getNativePlaybackState().then(__applyBg).catch(()=>{});return()=>{n(),__unBg&&__unBg()}},[wr,Cr,Dr,ue,ye,mr,hr,yr,vr]);',
+    ],
+    [
+      'Background Playback battery exemption card in Player Settings',
+      'mountAutoBackupSettingsCard&&window.__NEXUS_HUB__.mountAutoBackupSettingsCard(e)}catch{}}}),(0,$.jsx)(OT,{variant:`row`})',
+      'mountAutoBackupSettingsCard&&window.__NEXUS_HUB__.mountAutoBackupSettingsCard(e)}catch{}}}),(0,$.jsx)(`div`,{ref:e=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.mountBackgroundPlaybackSettingsCard&&window.__NEXUS_HUB__.mountBackgroundPlaybackSettingsCard(e)}catch{}}}),(0,$.jsx)(OT,{variant:`row`})',
+    ],
+    [
+      'Background Playback save native resume position on track switch',
+      'fr(e,P.current.currentTime||0,t)',
+      'fr(e,window.__NX_NATIVE_AUDIO_ACTIVE__?(window.__NX_NATIVE_POS_SEC__||0):(P.current.currentTime||0),t)',
+    ],
   ]) {
     if (!html.includes(orig)) throw new Error('Missing ' + label + ' hook point');
     html = html.replace(orig, patch);

@@ -45,6 +45,7 @@ function patchManifest() {
     'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
     'android.permission.POST_NOTIFICATIONS',
     'android.permission.WAKE_LOCK',
+    'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
   ];
 
   const missingPerms = permissions
@@ -348,32 +349,63 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Icon;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.media.MediaMetadata;
+import android.media.MediaMetadataRetriever;
+import android.media.MediaPlayer;
+import android.media.PlaybackParams;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Base64;
+import com.getcapacitor.JSObject;
+import java.io.File;
+import java.io.FileInputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class MediaNotificationService extends Service {
     public static final String CHANNEL_ID = "nexus_media_playback";
     public static final int NOTIFICATION_ID = 1091;
+    private static final String PREFS_NAME = "nexus_bg_audio_state";
 
     public static final String ACTION_UPDATE_MEDIA = "${pkgName}.ACTION_UPDATE_MEDIA";
     public static final String ACTION_UPDATE_POSITION = "${pkgName}.ACTION_UPDATE_POSITION";
     public static final String ACTION_CLEAR_MEDIA = "${pkgName}.ACTION_CLEAR_MEDIA";
+
+    public static final String ACTION_NATIVE_PLAY = "${pkgName}.ACTION_NATIVE_PLAY";
+    public static final String ACTION_NATIVE_SYNC_QUEUE = "${pkgName}.ACTION_NATIVE_SYNC_QUEUE";
+    public static final String ACTION_NATIVE_PAUSE = "${pkgName}.ACTION_NATIVE_PAUSE";
+    public static final String ACTION_NATIVE_RESUME = "${pkgName}.ACTION_NATIVE_RESUME";
+    public static final String ACTION_NATIVE_SEEK = "${pkgName}.ACTION_NATIVE_SEEK";
+    public static final String ACTION_NATIVE_VOLUME = "${pkgName}.ACTION_NATIVE_VOLUME";
+    public static final String ACTION_NATIVE_RATE = "${pkgName}.ACTION_NATIVE_RATE";
+    public static final String ACTION_NATIVE_FAV = "${pkgName}.ACTION_NATIVE_FAV";
 
     public static final String ACTION_FAVORITE = "${pkgName}.MEDIA_FAVORITE";
     public static final String ACTION_PREV = "${pkgName}.MEDIA_PREV";
@@ -382,11 +414,23 @@ public class MediaNotificationService extends Service {
     public static final String ACTION_STOP = "${pkgName}.MEDIA_STOP";
 
     public static volatile boolean isServiceForeground = false;
+    public static volatile boolean isNativeEngineActive = false;
+    private static volatile MediaNotificationService runningInstance = null;
     private static volatile String pendingArtworkBase64 = null;
     private static final AtomicLong artworkSeq = new AtomicLong(0L);
     private static final ConcurrentHashMap<Long, String> artworkQueue = new ConcurrentHashMap<>();
-
     private static volatile boolean cachedLowRam = false;
+
+    private static class QueueEntry {
+        String id;
+        String absolutePath;
+        String url;
+        String title;
+        String artist;
+        String album;
+        long durationMs;
+        boolean isFavorite;
+    }
 
     public static long enqueuePendingArtwork(String artworkBase64) {
         pendingArtworkBase64 = artworkBase64;
@@ -406,13 +450,54 @@ public class MediaNotificationService extends Service {
         pendingArtworkBase64 = artworkBase64;
     }
 
+    public static JSObject getStaticPlaybackState() {
+        MediaNotificationService svc = runningInstance;
+        if (svc == null) {
+            JSObject out = new JSObject();
+            out.put("active", false);
+            out.put("playing", false);
+            out.put("trackId", "");
+            out.put("title", "");
+            out.put("artist", "");
+            out.put("album", "");
+            out.put("positionMs", 0L);
+            out.put("durationMs", 0L);
+            out.put("playbackRate", 1.0);
+            out.put("queueIndex", 0);
+            out.put("isFavorite", false);
+            return out;
+        }
+        return svc.buildStateObject(false, false);
+    }
+
     private MediaSession mediaSession;
     private NotificationManager notificationManager;
+    private AudioManager audioManager;
+    private AudioFocusRequest focusRequest;
     private PowerManager.WakeLock playbackWakeLock;
+    private MediaPlayer nativePlayer;
+    private FileInputStream activeFis;
+    private boolean nativePrepared = false;
+    private boolean nativePlayingWanted = false;
+    private boolean pausedByFocusLoss = false;
+    private long pendingSeekMs = 0L;
+    private float currentVolume = 1.0f;
+    private boolean noisyReceiverRegistered = false;
+
+    private final List<QueueEntry> queueItems = new ArrayList<>();
+    private int queueIndex = 0;
+    private String repeatMode = "off";
+    private boolean shuffleMode = false;
+    private final Random rng = new Random();
+    private final ExecutorService artExec = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private int playGeneration = 0;
+
     private Bitmap defaultCoverBitmap;
     private Bitmap currentArtBitmap;
     private String lastArtDataUrl = null;
 
+    private String currentTrackId = "";
     private String currentTitle = "NEXUS #1";
     private String currentArtist = "<unknown>";
     private String currentAlbum = "NEXUS #1";
@@ -422,10 +507,70 @@ public class MediaNotificationService extends Service {
     private long currentPositionMs = 0L;
     private float currentRate = 1.0f;
 
+    private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
+                if (isNativeEngineActive && currentPlaying) {
+                    pauseNativePlayback();
+                } else {
+                    MediaNotificationPlugin.emitMediaAction("pause", -1L);
+                }
+            }
+        }
+    };
+
+    private final AudioManager.OnAudioFocusChangeListener focusListener = focusChange -> {
+        if (!isNativeEngineActive) return;
+        switch (focusChange) {
+            case AudioManager.AUDIOFOCUS_LOSS:
+                pausedByFocusLoss = false;
+                pauseNativePlayback();
+                break;
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
+                if (currentPlaying) {
+                    pausedByFocusLoss = true;
+                    pauseNativePlayback();
+                }
+                break;
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
+                applyPlayerVolume(currentVolume * 0.25f);
+                break;
+            case AudioManager.AUDIOFOCUS_GAIN:
+                applyPlayerVolume(currentVolume);
+                if (pausedByFocusLoss) {
+                    pausedByFocusLoss = false;
+                    resumeNativePlayback();
+                }
+                break;
+            default:
+                break;
+        }
+    };
+
+    private final Runnable progressTickRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!isNativeEngineActive || !currentPlaying) return;
+            try {
+                if (nativePlayer != null && nativePrepared && nativePlayer.isPlaying()) {
+                    currentPositionMs = Math.max(0L, nativePlayer.getCurrentPosition());
+                    long dur = nativePlayer.getDuration();
+                    if (dur > 0L) currentDurationMs = dur;
+                    updatePlaybackStateOnly();
+                    emitState(false, false);
+                }
+            } catch (Throwable ignored) {}
+            mainHandler.postDelayed(this, 1000L);
+        }
+    };
+
     @Override
     public void onCreate() {
         super.onCreate();
+        runningInstance = this;
         notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         try {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
@@ -435,34 +580,42 @@ public class MediaNotificationService extends Service {
         } catch (Throwable ignored) {}
         createChannel();
         loadDefaultCover();
+        restoreQueueFromPrefs();
 
         mediaSession = new MediaSession(this, "NEXUS1MediaSession");
         mediaSession.setCallback(new MediaSession.Callback() {
             @Override
             public void onPlay() {
-                MediaNotificationPlugin.emitMediaAction("play", -1L);
+                if (isNativeEngineActive) resumeNativePlayback();
+                else MediaNotificationPlugin.emitMediaAction("play", -1L);
             }
 
             @Override
             public void onPause() {
-                MediaNotificationPlugin.emitMediaAction("pause", -1L);
+                if (isNativeEngineActive) pauseNativePlayback();
+                else MediaNotificationPlugin.emitMediaAction("pause", -1L);
             }
 
             @Override
             public void onSkipToPrevious() {
-                MediaNotificationPlugin.emitMediaAction("previous", -1L);
+                if (isNativeEngineActive) skipPreviousNative();
+                else MediaNotificationPlugin.emitMediaAction("previous", -1L);
             }
 
             @Override
             public void onSkipToNext() {
-                MediaNotificationPlugin.emitMediaAction("next", -1L);
+                if (isNativeEngineActive) skipNextNative(false);
+                else MediaNotificationPlugin.emitMediaAction("next", -1L);
             }
 
             @Override
             public void onSeekTo(long pos) {
                 currentPositionMs = Math.max(0L, pos);
-                updatePlaybackStateOnly();
-                MediaNotificationPlugin.emitMediaAction("seekto", currentPositionMs);
+                if (isNativeEngineActive) seekNative(currentPositionMs);
+                else {
+                    updatePlaybackStateOnly();
+                    MediaNotificationPlugin.emitMediaAction("seekto", currentPositionMs);
+                }
             }
 
             @Override
@@ -473,13 +626,65 @@ public class MediaNotificationService extends Service {
             @Override
             public void onCustomAction(String action, Bundle extras) {
                 if ("favorite".equals(action)) {
-                    MediaNotificationPlugin.emitMediaAction("favorite", -1L);
+                    toggleFavoriteNativeOrEmit();
                 } else if ("stop".equals(action)) {
                     handleStopCompletely();
                 }
             }
         });
         mediaSession.setActive(true);
+    }
+
+    private void registerNoisyReceiver() {
+        if (noisyReceiverRegistered) return;
+        try {
+            IntentFilter f = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(noisyReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(noisyReceiver, f);
+            }
+            noisyReceiverRegistered = true;
+        } catch (Throwable ignored) {}
+    }
+
+    private void unregisterNoisyReceiver() {
+        if (!noisyReceiverRegistered) return;
+        try {
+            unregisterReceiver(noisyReceiver);
+        } catch (Throwable ignored) {}
+        noisyReceiverRegistered = false;
+    }
+
+    private void requestNativeAudioFocus() {
+        if (audioManager == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                AudioAttributes attrs = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build();
+                focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(attrs)
+                    .setOnAudioFocusChangeListener(focusListener)
+                    .build();
+                audioManager.requestAudioFocus(focusRequest);
+            } else {
+                audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void abandonNativeAudioFocus() {
+        if (audioManager == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && focusRequest != null) {
+                audioManager.abandonAudioFocusRequest(focusRequest);
+                focusRequest = null;
+            } else {
+                audioManager.abandonAudioFocus(focusListener);
+            }
+        } catch (Throwable ignored) {}
     }
 
     private void createChannel() {
@@ -556,21 +761,9 @@ public class MediaNotificationService extends Service {
         return scaled;
     }
 
-    private Bitmap decodeArtwork(String base64OrDataUrl) {
-        if (base64OrDataUrl == null || base64OrDataUrl.isEmpty()) {
-            lastArtDataUrl = null;
-            return defaultCoverBitmap;
-        }
-        if (Objects.equals(lastArtDataUrl, base64OrDataUrl) && currentArtBitmap != null && !currentArtBitmap.isRecycled()) {
-            return currentArtBitmap;
-        }
+    private Bitmap decodeArtworkBytes(byte[] bytes, String cacheKey) {
+        if (bytes == null || bytes.length == 0) return defaultCoverBitmap;
         try {
-            String clean = base64OrDataUrl;
-            int commaIdx = clean.indexOf(',');
-            if (clean.startsWith("data:") && commaIdx > 0) {
-                clean = clean.substring(commaIdx + 1);
-            }
-            byte[] bytes = Base64.decode(clean.trim(), Base64.DEFAULT);
             int targetSize = getMaxArtworkSize();
             BitmapFactory.Options bounds = new BitmapFactory.Options();
             bounds.inJustDecodeBounds = true;
@@ -587,7 +780,7 @@ public class MediaNotificationService extends Service {
             if (decoded != null) {
                 Bitmap sq = cropSquareBitmap(decoded, targetSize);
                 if (sq != decoded && !decoded.isRecycled()) decoded.recycle();
-                lastArtDataUrl = base64OrDataUrl;
+                lastArtDataUrl = cacheKey;
                 return sq;
             }
         } catch (OutOfMemoryError oom) {
@@ -596,27 +789,429 @@ public class MediaNotificationService extends Service {
         return defaultCoverBitmap;
     }
 
+    private Bitmap decodeArtwork(String base64OrDataUrl) {
+        if (base64OrDataUrl == null || base64OrDataUrl.isEmpty()) {
+            lastArtDataUrl = null;
+            return defaultCoverBitmap;
+        }
+        if (Objects.equals(lastArtDataUrl, base64OrDataUrl) && currentArtBitmap != null && !currentArtBitmap.isRecycled()) {
+            return currentArtBitmap;
+        }
+        try {
+            String clean = base64OrDataUrl;
+            int commaIdx = clean.indexOf(',');
+            if (clean.startsWith("data:") && commaIdx > 0) {
+                clean = clean.substring(commaIdx + 1);
+            }
+            byte[] bytes = Base64.decode(clean.trim(), Base64.DEFAULT);
+            return decodeArtworkBytes(bytes, base64OrDataUrl);
+        } catch (OutOfMemoryError oom) {
+            return defaultCoverBitmap;
+        } catch (Throwable ignored) {}
+        return defaultCoverBitmap;
+    }
+
+    private void loadArtworkFromPathAsync(final String absPath, final int gen) {
+        if (absPath == null || absPath.isEmpty()) return;
+        artExec.execute(() -> {
+            MediaMetadataRetriever mmr = null;
+            try {
+                mmr = new MediaMetadataRetriever();
+                mmr.setDataSource(absPath);
+                byte[] pic = mmr.getEmbeddedPicture();
+                final Bitmap bmp = (pic != null && pic.length > 0) ? decodeArtworkBytes(pic, absPath) : defaultCoverBitmap;
+                mainHandler.post(() -> {
+                    if (gen != playGeneration) return;
+                    currentArtBitmap = bmp != null ? bmp : defaultCoverBitmap;
+                    updateMetadataOnly();
+                    postForegroundNotification();
+                });
+            } catch (Throwable ignored) {
+            } finally {
+                if (mmr != null) {
+                    try { mmr.release(); } catch (Throwable ignored) {}
+                }
+            }
+        });
+    }
+
+    private void parseQueueJson(String queueJson) {
+        if (queueJson == null || queueJson.isEmpty()) return;
+        try {
+            JSONArray arr = new JSONArray(queueJson);
+            synchronized (queueItems) {
+                queueItems.clear();
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o == null) continue;
+                    QueueEntry q = new QueueEntry();
+                    q.id = o.optString("id", "");
+                    q.absolutePath = o.optString("absolutePath", "");
+                    q.url = o.optString("url", "");
+                    q.title = o.optString("title", "NEXUS #1");
+                    q.artist = o.optString("artist", "<unknown>");
+                    q.album = o.optString("album", "NEXUS #1");
+                    q.durationMs = Math.max(0L, o.optLong("durationMs", 0L));
+                    q.isFavorite = o.optBoolean("isFavorite", false);
+                    if (!q.id.isEmpty()) queueItems.add(q);
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void persistQueueToPrefs(String queueJson) {
+        try {
+            SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            SharedPreferences.Editor ed = sp.edit()
+                .putString("trackId", currentTrackId)
+                .putString("title", currentTitle)
+                .putString("artist", currentArtist)
+                .putString("album", currentAlbum)
+                .putLong("durationMs", currentDurationMs)
+                .putLong("positionMs", currentPositionMs)
+                .putInt("queueIndex", queueIndex)
+                .putString("repeatMode", repeatMode)
+                .putBoolean("shuffleMode", shuffleMode)
+                .putFloat("rate", currentRate);
+            if (queueJson != null && !queueJson.isEmpty()) {
+                ed.putString("queueJson", queueJson);
+            }
+            ed.apply();
+        } catch (Throwable ignored) {}
+    }
+
+    private void restoreQueueFromPrefs() {
+        try {
+            SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            String qj = sp.getString("queueJson", "");
+            if (qj != null && !qj.isEmpty()) parseQueueJson(qj);
+            queueIndex = Math.max(0, sp.getInt("queueIndex", 0));
+            repeatMode = sp.getString("repeatMode", "off");
+            shuffleMode = sp.getBoolean("shuffleMode", false);
+            currentRate = Math.max(0.25f, sp.getFloat("rate", 1.0f));
+        } catch (Throwable ignored) {}
+    }
+
+    private void releaseNativePlayerOnly() {
+        mainHandler.removeCallbacks(progressTickRunnable);
+        nativePrepared = false;
+        if (nativePlayer != null) {
+            try { nativePlayer.setOnPreparedListener(null); } catch (Throwable ignored) {}
+            try { nativePlayer.setOnCompletionListener(null); } catch (Throwable ignored) {}
+            try { nativePlayer.setOnErrorListener(null); } catch (Throwable ignored) {}
+            try { nativePlayer.stop(); } catch (Throwable ignored) {}
+            try { nativePlayer.reset(); } catch (Throwable ignored) {}
+            try { nativePlayer.release(); } catch (Throwable ignored) {}
+            nativePlayer = null;
+        }
+        if (activeFis != null) {
+            try { activeFis.close(); } catch (Throwable ignored) {}
+            activeFis = null;
+        }
+    }
+
+    private void applyPlayerVolume(float vol) {
+        float v = Math.max(0f, Math.min(1f, vol));
+        try {
+            if (nativePlayer != null) {
+                nativePlayer.setVolume(v, v);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void applyPlayerRate(float rate, boolean allowOnlyWhenPlaying) {
+        float r = Math.max(0.25f, Math.min(3.0f, rate));
+        currentRate = r;
+        if (Build.VERSION.SDK_INT < 23 || nativePlayer == null || !nativePrepared) return;
+        try {
+            if (allowOnlyWhenPlaying && !nativePlayer.isPlaying()) return;
+            PlaybackParams pp = nativePlayer.getPlaybackParams();
+            pp.setSpeed(r);
+            nativePlayer.setPlaybackParams(pp);
+        } catch (Throwable ignored) {}
+    }
+
+    private boolean startNativeEntry(String id, String absPath, String url, String title, String artist, String album, long durMs, long seekMs, float rate, float vol, boolean fav, String artB64) {
+        final int gen = ++playGeneration;
+        releaseNativePlayerOnly();
+        isNativeEngineActive = true;
+        currentTrackId = id != null ? id : "";
+        currentTitle = (title != null && !title.isEmpty()) ? title : "NEXUS #1";
+        currentArtist = (artist != null && !artist.isEmpty()) ? artist : "<unknown>";
+        currentAlbum = (album != null && !album.isEmpty()) ? album : "NEXUS #1";
+        currentDurationMs = Math.max(0L, durMs);
+        currentPositionMs = Math.max(0L, seekMs);
+        pendingSeekMs = currentPositionMs;
+        currentRate = Math.max(0.25f, Math.min(3.0f, rate));
+        currentVolume = Math.max(0f, Math.min(1f, vol));
+        currentFavorite = fav;
+        nativePlayingWanted = true;
+        currentPlaying = true;
+        pausedByFocusLoss = false;
+
+        if (artB64 != null && !artB64.isEmpty()) {
+            currentArtBitmap = decodeArtwork(artB64);
+        } else {
+            currentArtBitmap = defaultCoverBitmap;
+            if (absPath != null && !absPath.isEmpty()) {
+                loadArtworkFromPathAsync(absPath, gen);
+            }
+        }
+        if (currentArtBitmap == null) currentArtBitmap = defaultCoverBitmap;
+
+        if (mediaSession != null && !mediaSession.isActive()) {
+            mediaSession.setActive(true);
+        }
+        requestNativeAudioFocus();
+        registerNoisyReceiver();
+        updateWakeLock(true);
+        updateMetadataOnly();
+        updatePlaybackStateOnly();
+        postForegroundNotification();
+
+        try {
+            MediaPlayer mp = new MediaPlayer();
+            mp.setAudioAttributes(
+                new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            );
+            mp.setWakeMode(getApplicationContext(), PowerManager.PARTIAL_WAKE_LOCK);
+            mp.setVolume(currentVolume, currentVolume);
+
+            boolean sourceSet = false;
+            if (absPath != null && !absPath.isEmpty()) {
+                File f = new File(absPath);
+                if (f.exists() && f.isFile() && f.canRead()) {
+                    activeFis = new FileInputStream(f);
+                    mp.setDataSource(activeFis.getFD());
+                    sourceSet = true;
+                }
+            }
+            if (!sourceSet && url != null && !url.isEmpty()) {
+                mp.setDataSource(url);
+                sourceSet = true;
+            }
+            if (!sourceSet) {
+                releaseNativePlayerOnly();
+                return false;
+            }
+
+            mp.setOnPreparedListener(player -> {
+                if (gen != playGeneration) return;
+                nativePrepared = true;
+                long dur = 0L;
+                try { dur = player.getDuration(); } catch (Throwable ignored) {}
+                if (dur > 0L) currentDurationMs = dur;
+                if (pendingSeekMs >= 2000L && (currentDurationMs <= 0L || pendingSeekMs < currentDurationMs - 2500L)) {
+                    try { player.seekTo((int) Math.min(Integer.MAX_VALUE, pendingSeekMs)); } catch (Throwable ignored) {}
+                }
+                pendingSeekMs = 0L;
+                if (nativePlayingWanted) {
+                    try {
+                        player.start();
+                        currentPlaying = true;
+                        if (Math.abs(currentRate - 1.0f) > 0.01f) {
+                            applyPlayerRate(currentRate, true);
+                        }
+                    } catch (Throwable ignored) {}
+                    mainHandler.removeCallbacks(progressTickRunnable);
+                    mainHandler.postDelayed(progressTickRunnable, 1000L);
+                } else {
+                    currentPlaying = false;
+                }
+                updateMetadataOnly();
+                updatePlaybackStateOnly();
+                postForegroundNotification();
+                emitState(false, false);
+            });
+
+            mp.setOnCompletionListener(player -> {
+                if (gen != playGeneration) return;
+                emitState(true, false);
+                skipNextNative(true);
+            });
+
+            mp.setOnErrorListener((player, what, extra) -> {
+                if (gen != playGeneration) return true;
+                currentPlaying = false;
+                nativePrepared = false;
+                emitState(false, true);
+                updatePlaybackStateOnly();
+                return true;
+            });
+
+            nativePlayer = mp;
+            mp.prepareAsync();
+            persistQueueToPrefs(null);
+            emitState(false, false);
+            return true;
+        } catch (Throwable t) {
+            releaseNativePlayerOnly();
+            return false;
+        }
+    }
+
+    private void pauseNativePlayback() {
+        nativePlayingWanted = false;
+        currentPlaying = false;
+        mainHandler.removeCallbacks(progressTickRunnable);
+        try {
+            if (nativePlayer != null && nativePrepared && nativePlayer.isPlaying()) {
+                currentPositionMs = Math.max(0L, nativePlayer.getCurrentPosition());
+                nativePlayer.pause();
+            }
+        } catch (Throwable ignored) {}
+        updateWakeLock(false);
+        updatePlaybackStateOnly();
+        postForegroundNotification();
+        emitState(false, false);
+    }
+
+    private void resumeNativePlayback() {
+        nativePlayingWanted = true;
+        currentPlaying = true;
+        requestNativeAudioFocus();
+        registerNoisyReceiver();
+        updateWakeLock(true);
+        try {
+            if (nativePlayer != null && nativePrepared && !nativePlayer.isPlaying()) {
+                nativePlayer.start();
+                if (Math.abs(currentRate - 1.0f) > 0.01f) {
+                    applyPlayerRate(currentRate, true);
+                }
+                mainHandler.removeCallbacks(progressTickRunnable);
+                mainHandler.postDelayed(progressTickRunnable, 1000L);
+            }
+        } catch (Throwable ignored) {}
+        updatePlaybackStateOnly();
+        postForegroundNotification();
+        emitState(false, false);
+    }
+
+    private void seekNative(long posMs) {
+        currentPositionMs = Math.max(0L, posMs);
+        try {
+            if (nativePlayer != null && nativePrepared) {
+                nativePlayer.seekTo((int) Math.min(Integer.MAX_VALUE, currentPositionMs));
+            } else {
+                pendingSeekMs = currentPositionMs;
+            }
+        } catch (Throwable ignored) {}
+        updatePlaybackStateOnly();
+        emitState(false, false);
+    }
+
+    private void skipNextNative(boolean autoAdvance) {
+        synchronized (queueItems) {
+            if (queueItems.isEmpty()) {
+                if (autoAdvance) pauseNativePlayback();
+                return;
+            }
+            if (autoAdvance && "one".equals(repeatMode)) {
+                seekNative(0L);
+                resumeNativePlayback();
+                return;
+            }
+            int nextIdx = queueIndex + 1;
+            if (shuffleMode && queueItems.size() > 1) {
+                int cand = queueIndex;
+                for (int tries = 0; tries < 6 && cand == queueIndex; tries++) {
+                    cand = rng.nextInt(queueItems.size());
+                }
+                nextIdx = cand;
+            } else if (nextIdx >= queueItems.size()) {
+                if (autoAdvance && "off".equals(repeatMode)) {
+                    pauseNativePlayback();
+                    return;
+                }
+                nextIdx = 0;
+            }
+            queueIndex = nextIdx;
+            QueueEntry q = queueItems.get(queueIndex);
+            startNativeEntry(q.id, q.absolutePath, q.url, q.title, q.artist, q.album, q.durationMs, 0L, currentRate, currentVolume, q.isFavorite, null);
+        }
+    }
+
+    private void skipPreviousNative() {
+        if (currentPositionMs > 3000L) {
+            seekNative(0L);
+            return;
+        }
+        synchronized (queueItems) {
+            if (queueItems.isEmpty()) return;
+            queueIndex = queueIndex > 0 ? queueIndex - 1 : queueItems.size() - 1;
+            QueueEntry q = queueItems.get(queueIndex);
+            startNativeEntry(q.id, q.absolutePath, q.url, q.title, q.artist, q.album, q.durationMs, 0L, currentRate, currentVolume, q.isFavorite, null);
+        }
+    }
+
+    private void toggleFavoriteNativeOrEmit() {
+        if (isNativeEngineActive) {
+            currentFavorite = !currentFavorite;
+            synchronized (queueItems) {
+                if (queueIndex >= 0 && queueIndex < queueItems.size()) {
+                    queueItems.get(queueIndex).isFavorite = currentFavorite;
+                }
+            }
+            updatePlaybackStateOnly();
+            postForegroundNotification();
+            emitState(false, false);
+        }
+        MediaNotificationPlugin.emitMediaAction("favorite", -1L);
+    }
+
+    private JSObject buildStateObject(boolean completed, boolean error) {
+        JSObject obj = new JSObject();
+        obj.put("active", isNativeEngineActive);
+        obj.put("playing", currentPlaying);
+        obj.put("trackId", currentTrackId);
+        obj.put("title", currentTitle);
+        obj.put("artist", currentArtist);
+        obj.put("album", currentAlbum);
+        obj.put("positionMs", currentPositionMs);
+        obj.put("durationMs", currentDurationMs);
+        obj.put("playbackRate", (double) currentRate);
+        obj.put("queueIndex", queueIndex);
+        obj.put("isFavorite", currentFavorite);
+        if (completed) obj.put("completed", true);
+        if (error) obj.put("error", true);
+        return obj;
+    }
+
+    private void emitState(boolean completed, boolean error) {
+        MediaNotificationPlugin.emitNativePlaybackState(buildStateObject(completed, error));
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null) {
-            return START_NOT_STICKY;
+            return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
         }
         String act = intent.getAction();
         if (ACTION_FAVORITE.equals(act)) {
-            MediaNotificationPlugin.emitMediaAction("favorite", -1L);
-            return START_NOT_STICKY;
+            toggleFavoriteNativeOrEmit();
+            return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
         }
         if (ACTION_PREV.equals(act)) {
-            MediaNotificationPlugin.emitMediaAction("previous", -1L);
-            return START_NOT_STICKY;
+            if (isNativeEngineActive) skipPreviousNative();
+            else MediaNotificationPlugin.emitMediaAction("previous", -1L);
+            return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
         }
         if (ACTION_PLAY_PAUSE.equals(act)) {
-            MediaNotificationPlugin.emitMediaAction(currentPlaying ? "pause" : "play", -1L);
-            return START_NOT_STICKY;
+            if (isNativeEngineActive) {
+                if (currentPlaying) pauseNativePlayback();
+                else resumeNativePlayback();
+            } else {
+                MediaNotificationPlugin.emitMediaAction(currentPlaying ? "pause" : "play", -1L);
+            }
+            return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
         }
         if (ACTION_NEXT.equals(act)) {
-            MediaNotificationPlugin.emitMediaAction("next", -1L);
-            return START_NOT_STICKY;
+            if (isNativeEngineActive) skipNextNative(false);
+            else MediaNotificationPlugin.emitMediaAction("next", -1L);
+            return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
         }
         if (ACTION_STOP.equals(act)) {
             handleStopCompletely();
@@ -626,7 +1221,85 @@ public class MediaNotificationService extends Service {
             stopServiceAndNotification();
             return START_NOT_STICKY;
         }
+        if (ACTION_NATIVE_PLAY.equals(act)) {
+            String qj = intent.getStringExtra("queueJson");
+            if (qj != null && !qj.isEmpty()) {
+                parseQueueJson(qj);
+            }
+            queueIndex = Math.max(0, intent.getIntExtra("queueIndex", 0));
+            String rm = intent.getStringExtra("repeatMode");
+            if (rm != null && !rm.isEmpty()) repeatMode = rm;
+            shuffleMode = intent.getBooleanExtra("shuffle", shuffleMode);
+            long artToken = intent.getLongExtra("artToken", -1L);
+            String art = artToken > 0L ? artworkQueue.remove(artToken) : null;
+            if (art == null && intent.getBooleanExtra("hasPendingArt", false)) {
+                art = pendingArtworkBase64;
+            }
+            boolean ok = startNativeEntry(
+                intent.getStringExtra("id"),
+                intent.getStringExtra("absolutePath"),
+                intent.getStringExtra("url"),
+                intent.getStringExtra("title"),
+                intent.getStringExtra("artist"),
+                intent.getStringExtra("album"),
+                intent.getLongExtra("durationMs", 0L),
+                intent.getLongExtra("positionMs", 0L),
+                intent.getFloatExtra("playbackRate", 1.0f),
+                intent.getFloatExtra("volume", 1.0f),
+                intent.getBooleanExtra("isFavorite", false),
+                art
+            );
+            if (ok && qj != null) persistQueueToPrefs(qj);
+            return START_STICKY;
+        }
+        if (ACTION_NATIVE_SYNC_QUEUE.equals(act)) {
+            String qj = intent.getStringExtra("queueJson");
+            if (qj != null && !qj.isEmpty()) {
+                parseQueueJson(qj);
+                persistQueueToPrefs(qj);
+            }
+            queueIndex = Math.max(0, intent.getIntExtra("queueIndex", queueIndex));
+            String rm = intent.getStringExtra("repeatMode");
+            if (rm != null && !rm.isEmpty()) repeatMode = rm;
+            shuffleMode = intent.getBooleanExtra("shuffle", shuffleMode);
+            return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
+        }
+        if (ACTION_NATIVE_PAUSE.equals(act)) {
+            pauseNativePlayback();
+            return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
+        }
+        if (ACTION_NATIVE_RESUME.equals(act)) {
+            resumeNativePlayback();
+            return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
+        }
+        if (ACTION_NATIVE_SEEK.equals(act)) {
+            seekNative(intent.getLongExtra("positionMs", 0L));
+            return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
+        }
+        if (ACTION_NATIVE_VOLUME.equals(act)) {
+            currentVolume = Math.max(0f, Math.min(1f, intent.getFloatExtra("volume", currentVolume)));
+            applyPlayerVolume(currentVolume);
+            return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
+        }
+        if (ACTION_NATIVE_RATE.equals(act)) {
+            float r = intent.getFloatExtra("rate", currentRate);
+            applyPlayerRate(r, true);
+            updatePlaybackStateOnly();
+            return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
+        }
+        if (ACTION_NATIVE_FAV.equals(act)) {
+            currentFavorite = intent.getBooleanExtra("isFavorite", currentFavorite);
+            synchronized (queueItems) {
+                if (queueIndex >= 0 && queueIndex < queueItems.size()) {
+                    queueItems.get(queueIndex).isFavorite = currentFavorite;
+                }
+            }
+            updatePlaybackStateOnly();
+            postForegroundNotification();
+            return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
+        }
         if (ACTION_UPDATE_POSITION.equals(act)) {
+            if (isNativeEngineActive) return START_STICKY;
             boolean nextPlaying = intent.getBooleanExtra("isPlaying", currentPlaying);
             currentDurationMs = Math.max(0L, intent.getLongExtra("durationMs", currentDurationMs));
             currentPositionMs = Math.max(0L, intent.getLongExtra("positionMs", currentPositionMs));
@@ -642,6 +1315,13 @@ public class MediaNotificationService extends Service {
             return START_NOT_STICKY;
         }
         if (ACTION_UPDATE_MEDIA.equals(act)) {
+            if (isNativeEngineActive) {
+                boolean fav = intent.getBooleanExtra("isFavorite", currentFavorite);
+                currentFavorite = fav;
+                updatePlaybackStateOnly();
+                postForegroundNotification();
+                return START_STICKY;
+            }
             currentTitle = intent.getStringExtra("title");
             if (currentTitle == null || currentTitle.isEmpty()) currentTitle = "NEXUS #1";
             currentArtist = intent.getStringExtra("artist");
@@ -674,7 +1354,18 @@ public class MediaNotificationService extends Service {
             postForegroundNotification();
             return START_NOT_STICKY;
         }
-        return START_NOT_STICKY;
+        return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        if (isNativeEngineActive && (currentPlaying || nativePrepared)) {
+            try {
+                postForegroundNotification();
+            } catch (Throwable ignored) {}
+            return;
+        }
+        super.onTaskRemoved(rootIntent);
     }
 
     private void updateWakeLock(boolean active) {
@@ -699,8 +1390,14 @@ public class MediaNotificationService extends Service {
 
     private void stopServiceAndNotification() {
         currentPlaying = false;
+        nativePlayingWanted = false;
+        isNativeEngineActive = false;
         isServiceForeground = false;
+        releaseNativePlayerOnly();
+        abandonNativeAudioFocus();
+        unregisterNoisyReceiver();
         updateWakeLock(false);
+        emitState(false, false);
         try {
             if (mediaSession != null) {
                 PlaybackState stopped = new PlaybackState.Builder()
@@ -874,8 +1571,13 @@ public class MediaNotificationService extends Service {
 
     @Override
     public void onDestroy() {
+        runningInstance = null;
         isServiceForeground = false;
+        releaseNativePlayerOnly();
+        abandonNativeAudioFocus();
+        unregisterNoisyReceiver();
         updateWakeLock(false);
+        try { artExec.shutdownNow(); } catch (Throwable ignored) {}
         try {
             if (mediaSession != null) {
                 mediaSession.setActive(false);
@@ -895,20 +1597,24 @@ public class MediaNotificationService extends Service {
   const pluginJava = `package ${pkgName};
 
 import android.Manifest;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
-import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.media.audiofx.AudioEffect;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
@@ -928,13 +1634,10 @@ public class MediaNotificationPlugin extends Plugin {
     private static WeakReference<MediaNotificationPlugin> activeInstance = new WeakReference<>(null);
 
     private AudioManager audioManager;
-    private AudioFocusRequest focusRequest;
     private boolean askedNotifPerm = false;
-    private int currentFocusLevel = 1;
     private ContentObserver volumeObserver;
 
     public static void noteUserInteraction() {
-        // Keep method signature for MainActivity compatibility; do not interrupt background playback.
     }
 
     public static void emitMediaAction(String action, long positionMs) {
@@ -947,6 +1650,14 @@ public class MediaNotificationPlugin extends Plugin {
         }
         try {
             instance.notifyListeners("mediaAction", obj);
+        } catch (Throwable ignored) {}
+    }
+
+    public static void emitNativePlaybackState(JSObject state) {
+        MediaNotificationPlugin instance = activeInstance.get();
+        if (instance == null || state == null) return;
+        try {
+            instance.notifyListeners("nativePlaybackState", state);
         } catch (Throwable ignored) {}
     }
 
@@ -1004,7 +1715,6 @@ public class MediaNotificationPlugin extends Plugin {
                 getContext().getContentResolver().unregisterContentObserver(volumeObserver);
             } catch (Throwable ignored) {}
         }
-        abandonAudioFocus();
         super.handleOnDestroy();
     }
 
@@ -1029,6 +1739,21 @@ public class MediaNotificationPlugin extends Plugin {
         }
     }
 
+    private void startSvc(Intent i, boolean foreground) {
+        Context ctx = getContext();
+        try {
+            if (foreground && !MediaNotificationService.isServiceForeground) {
+                ContextCompat.startForegroundService(ctx, i);
+            } else {
+                ctx.startService(i);
+            }
+        } catch (Throwable t) {
+            try {
+                ctx.startService(i);
+            } catch (Throwable ignored) {}
+        }
+    }
+
     @PluginMethod
     public void requestNotificationPermission(PluginCall call) {
         ensureNotificationPermissionIfNeeded();
@@ -1038,6 +1763,176 @@ public class MediaNotificationPlugin extends Plugin {
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED;
         res.put("granted", granted);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void nativePlayTrack(PluginCall call) {
+        Context ctx = getContext();
+        ensureNotificationPermissionIfNeeded();
+        enforceNaturalScreenTimeoutOnViews();
+        String absPath = call.getString("absolutePath", "");
+        String url = call.getString("url", "");
+        if ((absPath == null || absPath.isEmpty()) && (url == null || url.isEmpty())) {
+            JSObject r = new JSObject();
+            r.put("started", false);
+            call.resolve(r);
+            return;
+        }
+        Intent i = new Intent(ctx, MediaNotificationService.class);
+        i.setAction(MediaNotificationService.ACTION_NATIVE_PLAY);
+        i.putExtra("id", call.getString("id", ""));
+        i.putExtra("absolutePath", absPath);
+        i.putExtra("url", url);
+        i.putExtra("title", call.getString("title", "NEXUS #1"));
+        i.putExtra("artist", call.getString("artist", "<unknown>"));
+        i.putExtra("album", call.getString("album", "NEXUS #1"));
+        i.putExtra("isFavorite", Boolean.TRUE.equals(call.getBoolean("isFavorite", false)));
+        Number dur = call.getDouble("durationMs", 0.0);
+        Number pos = call.getDouble("positionMs", 0.0);
+        Number rate = call.getDouble("playbackRate", 1.0);
+        Number vol = call.getDouble("volume", 1.0);
+        i.putExtra("durationMs", dur != null ? dur.longValue() : 0L);
+        i.putExtra("positionMs", pos != null ? pos.longValue() : 0L);
+        i.putExtra("playbackRate", rate != null ? rate.floatValue() : 1.0f);
+        i.putExtra("volume", vol != null ? vol.floatValue() : 1.0f);
+        i.putExtra("queueJson", call.getString("queueJson", ""));
+        i.putExtra("queueIndex", call.getInt("queueIndex", 0));
+        i.putExtra("repeatMode", call.getString("repeatMode", "off"));
+        i.putExtra("shuffle", Boolean.TRUE.equals(call.getBoolean("shuffle", false)));
+        String art = call.getString("artworkBase64", null);
+        long artToken = MediaNotificationService.enqueuePendingArtwork(art);
+        i.putExtra("artToken", artToken);
+        i.putExtra("hasPendingArt", art != null && !art.isEmpty());
+        startSvc(i, true);
+        JSObject r = new JSObject();
+        r.put("started", true);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void nativeSyncQueue(PluginCall call) {
+        Intent i = new Intent(getContext(), MediaNotificationService.class);
+        i.setAction(MediaNotificationService.ACTION_NATIVE_SYNC_QUEUE);
+        i.putExtra("queueJson", call.getString("queueJson", ""));
+        i.putExtra("queueIndex", call.getInt("queueIndex", 0));
+        i.putExtra("repeatMode", call.getString("repeatMode", "off"));
+        i.putExtra("shuffle", Boolean.TRUE.equals(call.getBoolean("shuffle", false)));
+        startSvc(i, false);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void nativePause(PluginCall call) {
+        Intent i = new Intent(getContext(), MediaNotificationService.class);
+        i.setAction(MediaNotificationService.ACTION_NATIVE_PAUSE);
+        startSvc(i, false);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void nativeResume(PluginCall call) {
+        Intent i = new Intent(getContext(), MediaNotificationService.class);
+        i.setAction(MediaNotificationService.ACTION_NATIVE_RESUME);
+        startSvc(i, true);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void nativeSeek(PluginCall call) {
+        Intent i = new Intent(getContext(), MediaNotificationService.class);
+        i.setAction(MediaNotificationService.ACTION_NATIVE_SEEK);
+        Number pos = call.getDouble("positionMs", 0.0);
+        i.putExtra("positionMs", pos != null ? pos.longValue() : 0L);
+        startSvc(i, false);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void nativeSetVolume(PluginCall call) {
+        Intent i = new Intent(getContext(), MediaNotificationService.class);
+        i.setAction(MediaNotificationService.ACTION_NATIVE_VOLUME);
+        Number vol = call.getDouble("volume", 1.0);
+        i.putExtra("volume", vol != null ? vol.floatValue() : 1.0f);
+        startSvc(i, false);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void nativeSetPlaybackRate(PluginCall call) {
+        Intent i = new Intent(getContext(), MediaNotificationService.class);
+        i.setAction(MediaNotificationService.ACTION_NATIVE_RATE);
+        Number rate = call.getDouble("rate", 1.0);
+        i.putExtra("rate", rate != null ? rate.floatValue() : 1.0f);
+        startSvc(i, false);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void nativeSetFavorite(PluginCall call) {
+        Intent i = new Intent(getContext(), MediaNotificationService.class);
+        i.setAction(MediaNotificationService.ACTION_NATIVE_FAV);
+        i.putExtra("isFavorite", Boolean.TRUE.equals(call.getBoolean("isFavorite", false)));
+        startSvc(i, false);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void nativeStop(PluginCall call) {
+        Intent i = new Intent(getContext(), MediaNotificationService.class);
+        i.setAction(MediaNotificationService.ACTION_CLEAR_MEDIA);
+        startSvc(i, false);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getNativePlaybackState(PluginCall call) {
+        call.resolve(MediaNotificationService.getStaticPlaybackState());
+    }
+
+    @PluginMethod
+    public void isBatteryOptimizationIgnored(PluginCall call) {
+        boolean ignored = true;
+        try {
+            if (Build.VERSION.SDK_INT >= 23) {
+                PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+                ignored = pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+            }
+        } catch (Throwable ignoredErr) {
+            ignored = false;
+        }
+        JSObject res = new JSObject();
+        res.put("ignored", ignored);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void requestIgnoreBatteryOptimizations(PluginCall call) {
+        boolean requested = false;
+        boolean ignored = false;
+        try {
+            if (Build.VERSION.SDK_INT >= 23 && getActivity() != null) {
+                PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+                ignored = pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+                if (!ignored) {
+                    Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                    i.setData(Uri.parse("package:" + getContext().getPackageName()));
+                    if (i.resolveActivity(getContext().getPackageManager()) != null) {
+                        getActivity().startActivity(i);
+                        requested = true;
+                    } else {
+                        Intent fb = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                        if (fb.resolveActivity(getContext().getPackageManager()) != null) {
+                            getActivity().startActivity(fb);
+                            requested = true;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignoredErr) {}
+        JSObject res = new JSObject();
+        res.put("requested", requested);
+        res.put("ignored", ignored);
         call.resolve(res);
     }
 
@@ -1066,25 +1961,14 @@ public class MediaNotificationPlugin extends Plugin {
         long artToken = MediaNotificationService.enqueuePendingArtwork(art);
         i.putExtra("artToken", artToken);
         i.putExtra("hasPendingArt", art != null && !art.isEmpty());
-        try {
-            if (MediaNotificationService.isServiceForeground) {
-                ctx.startService(i);
-            } else {
-                ContextCompat.startForegroundService(ctx, i);
-            }
-        } catch (Throwable t) {
-            try {
-                ctx.startService(i);
-            } catch (Throwable ignored) {}
-        }
+        startSvc(i, true);
         call.resolve();
     }
 
     @PluginMethod
     public void updatePosition(PluginCall call) {
-        Context ctx = getContext();
         boolean playing = Boolean.TRUE.equals(call.getBoolean("isPlaying", false));
-        Intent i = new Intent(ctx, MediaNotificationService.class);
+        Intent i = new Intent(getContext(), MediaNotificationService.class);
         i.setAction(MediaNotificationService.ACTION_UPDATE_POSITION);
         i.putExtra("isPlaying", playing);
         Number dur = call.getDouble("durationMs", 0.0);
@@ -1093,21 +1977,15 @@ public class MediaNotificationPlugin extends Plugin {
         i.putExtra("durationMs", dur != null ? dur.longValue() : 0L);
         i.putExtra("positionMs", pos != null ? pos.longValue() : 0L);
         i.putExtra("playbackRate", rate != null ? rate.floatValue() : 1.0f);
-        try {
-            ctx.startService(i);
-        } catch (Throwable ignored) {}
+        startSvc(i, false);
         call.resolve();
     }
 
     @PluginMethod
     public void clearMedia(PluginCall call) {
-        Context ctx = getContext();
-        Intent i = new Intent(ctx, MediaNotificationService.class);
+        Intent i = new Intent(getContext(), MediaNotificationService.class);
         i.setAction(MediaNotificationService.ACTION_CLEAR_MEDIA);
-        try {
-            ctx.startService(i);
-        } catch (Throwable ignored) {}
-        abandonAudioFocus();
+        startSvc(i, false);
         call.resolve();
     }
 
@@ -1138,24 +2016,7 @@ public class MediaNotificationPlugin extends Plugin {
 
     @PluginMethod
     public void setAudioFocusConfig(PluginCall call) {
-        currentFocusLevel = call.getInt("level", 1);
-        abandonAudioFocus();
         call.resolve();
-    }
-
-    private void requestAudioFocus() {
-        // Intentionally disabled: Chromium WebView audio manages media focus directly
-        // without competing MediaNotificationPlugin AudioFocus loss pauses.
-        abandonAudioFocus();
-    }
-
-    private void abandonAudioFocus() {
-        if (audioManager != null && focusRequest != null) {
-            try {
-                audioManager.abandonAudioFocusRequest(focusRequest);
-            } catch (Throwable ignored) {}
-            focusRequest = null;
-        }
     }
 
     private void notifySystemVolume() {
@@ -1212,6 +2073,60 @@ public class MediaNotificationPlugin extends Plugin {
     public void setFloatingOverlay(PluginCall call) {
         JSObject res = new JSObject();
         res.put("enabled", Boolean.TRUE.equals(call.getBoolean("enabled", false)));
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void showBackupNotification(PluginCall call) {
+        Context ctx = getContext();
+        String title = call.getString("title", "Auto-backup saved");
+        String body = call.getString("body", "A new NEXUS #1 backup has been downloaded.");
+        JSObject res = new JSObject();
+        try {
+            ensureNotificationPermissionIfNeeded();
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                res.put("shown", false);
+                call.resolve(res);
+                return;
+            }
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) {
+                res.put("shown", false);
+                call.resolve(res);
+                return;
+            }
+            String channelId = "nexus_auto_backup";
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = new NotificationChannel(
+                    channelId,
+                    "Scheduled Backups",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                );
+                ch.setDescription("Alerts when your automatic 10-day NEXUS #1 backup finishes so you can delete the old file.");
+                nm.createNotificationChannel(ch);
+            }
+            Intent launch = new Intent(ctx, MainActivity.class);
+            launch.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent pi = PendingIntent.getActivity(
+                ctx,
+                2091,
+                launch,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(ctx, channelId)
+                : new Notification.Builder(ctx);
+            b.setSmallIcon(R.drawable.ic_nexus_notif)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setContentIntent(pi);
+            nm.notify(2091, b.build());
+            res.put("shown", true);
+        } catch (Throwable ignored) {
+            res.put("shown", false);
+        }
         call.resolve(res);
     }
 }
@@ -3590,8 +4505,8 @@ function patchGradle() {
 
   let gradle = fs.readFileSync(buildGradlePath, 'utf8');
   gradle = gradle
-    .replace(/versionCode\s+\d+/, 'versionCode 4')
-    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.4"');
+    .replace(/versionCode\s+\d+/, 'versionCode 5')
+    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.5"');
 
   if (fs.existsSync(destKeystore) && !gradle.includes('nexus-debug.p12')) {
     const signingBlock = `
