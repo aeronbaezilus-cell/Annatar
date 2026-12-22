@@ -2452,6 +2452,60 @@ public class MediaNotificationPlugin extends Plugin {
         }
         call.resolve(res);
     }
+
+    @PluginMethod
+    public void showMonthlyRecapNotification(PluginCall call) {
+        Context ctx = getContext();
+        String title = call.getString("title", "Monthly Player Recap");
+        String body = call.getString("body", "Tap to view your listening hours, top folder, and added songs this month.");
+        JSObject res = new JSObject();
+        try {
+            ensureNotificationPermissionIfNeeded();
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                res.put("shown", false);
+                call.resolve(res);
+                return;
+            }
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) {
+                res.put("shown", false);
+                call.resolve(res);
+                return;
+            }
+            String channelId = "nexus_monthly_recap";
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = new NotificationChannel(
+                    channelId,
+                    "Monthly Listening Recap",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                );
+                ch.setDescription("End-of-month reminder showing your hours in the player, top folder, and added songs.");
+                nm.createNotificationChannel(ch);
+            }
+            Intent launch = new Intent(ctx, MainActivity.class);
+            launch.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent pi = PendingIntent.getActivity(
+                ctx,
+                2092,
+                launch,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            );
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(ctx, channelId)
+                : new Notification.Builder(ctx);
+            b.setSmallIcon(R.drawable.ic_nexus_notif)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setContentIntent(pi);
+            nm.notify(2092, b.build());
+            res.put("shown", true);
+        } catch (Throwable ignored) {
+            res.put("shown", false);
+        }
+        call.resolve(res);
+    }
 }
 `;
 
@@ -5500,8 +5554,8 @@ function patchGradle() {
 
   let gradle = fs.readFileSync(buildGradlePath, 'utf8');
   gradle = gradle
-    .replace(/versionCode\s+\d+/, 'versionCode 7')
-    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.7"');
+    .replace(/versionCode\s+\d+/, 'versionCode 8')
+    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.8"');
 
   if (fs.existsSync(destKeystore) && !gradle.includes('nexus-debug.p12')) {
     const signingBlock = `
@@ -5523,7 +5577,7 @@ function patchGradle() {
   }
 
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
-  console.log('Configured versionCode 7 (v1.0.7), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
+  console.log('Configured versionCode 8 (v1.0.8), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
 }
 
 function patchFilePaths() {

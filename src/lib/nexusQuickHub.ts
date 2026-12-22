@@ -106,6 +106,14 @@ import {
   setLockScreenPrefs,
   syncLockScreenHost,
 } from './nexusLockScreen';
+import {
+  getMonthlyRecapData,
+  mountMonthlyRecapSettingsCard,
+  openMonthlyRecapModal,
+  reloadMonthlyRecapCache,
+  sendMonthlyRecapNotification,
+  syncMonthlyRecapHost,
+} from './nexusMonthlyRecap';
 
 export type HubSectionId =
   | 'video'
@@ -3751,12 +3759,18 @@ export function initNexusQuickHub(): void {
     closeLockScreenOverlay,
     getLockScreenPrefs,
     setLockScreenPrefs,
+    syncMonthlyRecapHost,
+    mountMonthlyRecapSettingsCard,
+    openMonthlyRecapModal,
+    getMonthlyRecapData,
+    sendMonthlyRecapNotification,
     hydrateVideoFavoritesFromManifest,
     refreshAfterBackupRestore: () => {
       reloadMediaProgressCache();
       reloadSotyCache();
       reloadAutoBackupCache();
       reloadLockScreenCache();
+      reloadMonthlyRecapCache();
       videoFavorites = loadJsonSet(VIDEO_FAVS_KEY);
       videoFavoritesMeta = loadVideoFavsMeta();
       videoHistory = loadVideoHistory();
