@@ -114,6 +114,12 @@ import {
   sendMonthlyRecapNotification,
   syncMonthlyRecapHost,
 } from './nexusMonthlyRecap';
+import {
+  closeLibraryStatsPage,
+  mountLibraryStatsSettingsCard,
+  openLibraryStatsPage,
+  setLibraryStatsProvider,
+} from './nexusLibraryStats';
 
 export type HubSectionId =
   | 'video'
@@ -3149,6 +3155,18 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     onChanged: () => refreshAllUI(),
   });
   syncAudioPlayCounts(snapshot.audioEntries, snapshot.trackMetaMap);
+  setLibraryStatsProvider(() =>
+    appState
+      ? {
+          audioEntries: appState.audioEntries,
+          videoEntries: appState.videoEntries,
+          trackMetaMap: appState.trackMetaMap,
+          videoMetaMap: appState.videoMetaMap,
+          isVideoFavorite: (id: string) => videoFavorites.has(id),
+          onToast: appState.showToast,
+        }
+      : null,
+  );
 
   initNexusFileOpener({
     openPdf: (entry: HubFileEntry) => {
@@ -3764,6 +3782,9 @@ export function initNexusQuickHub(): void {
     openMonthlyRecapModal,
     getMonthlyRecapData,
     sendMonthlyRecapNotification,
+    openLibraryStatsPage,
+    closeLibraryStatsPage,
+    mountLibraryStatsSettingsCard,
     hydrateVideoFavoritesFromManifest,
     refreshAfterBackupRestore: () => {
       reloadMediaProgressCache();
