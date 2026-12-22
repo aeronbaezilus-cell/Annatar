@@ -120,6 +120,17 @@ import {
   openLibraryStatsPage,
   setLibraryStatsProvider,
 } from './nexusLibraryStats';
+import {
+  closeVideoBatchModal,
+  enqueueVideoBatch,
+  getVideoBatchStatus,
+  hasOpenVideoBatchModal,
+  minimizeOrCloseVideoBatchModal,
+  openVideoBatchModal,
+  setVideoBatchHost,
+  shouldAutoBatchVideoFiles,
+  type SingleFileImportResult,
+} from './nexusVideoBatchImport';
 
 export type HubSectionId =
   | 'video'
@@ -220,7 +231,8 @@ export interface HubAppSnapshot {
   toggleFolderSensitive: (folderPath: string) => void;
   lockNow: () => void;
   openPermissions: () => void;
-  uploadToFolder: (folderPath: string, files: FileList, opts?: { allowVideos?: boolean }) => void;
+  uploadToFolder: (folderPath: string, files: FileList, opts?: { allowVideos?: boolean; __nxSkipBatch?: boolean }) => void;
+  importVideoBatchChunk?: (files: File[], folderPath: string) => Promise<SingleFileImportResult>;
   createFolder: (parentPath: string, name: string) => void;
   getVideoFile?: (entry: HubFileEntry) => Promise<File | Blob | null>;
   injectAndOpenEntry?: (entry: HubFileEntry) => void;
@@ -1928,7 +1940,11 @@ function triggerHiddenUpload(folderPath: string, accept: string, allowVideos: bo
   input.style.display = 'none';
   input.addEventListener('change', () => {
     if (input.files && input.files.length > 0 && appState) {
-      appState.uploadToFolder(folderPath, input.files, { allowVideos });
+      if (allowVideos && shouldAutoBatchVideoFiles(input.files)) {
+        enqueueVideoBatch(input.files, folderPath, { openModal: true });
+      } else {
+        appState.uploadToFolder(folderPath, input.files, { allowVideos });
+      }
     }
     input.remove();
   });
@@ -2155,6 +2171,17 @@ function renderModal(): void {
     mp3HdrBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Video to MP3</span>`;
     mp3HdrBtn.addEventListener('click', () => openVideoToMp3());
     headActions.appendChild(mp3HdrBtn);
+
+    const batchHdrBtn = document.createElement('button');
+    batchHdrBtn.type = 'button';
+    batchHdrBtn.className = 'nh-collapse-btn';
+    batchHdrBtn.setAttribute('aria-label', 'Batch Import Videos per GB');
+    batchHdrBtn.title = 'Batch Import 100+ Videos (1 GB each)';
+    batchHdrBtn.style.minHeight = '36px';
+    batchHdrBtn.style.padding = '0 10px';
+    batchHdrBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Batch</span>`;
+    batchHdrBtn.addEventListener('click', () => openVideoBatchModal());
+    headActions.appendChild(batchHdrBtn);
 
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
@@ -2390,12 +2417,21 @@ function renderModalBodyInto(body: HTMLElement): void {
         isFavFilter ? 'No favorite videos yet' : 'No videos found',
         isFavFilter
           ? 'Tap the heart on any video to keep it in your Favorites.'
-          : 'Add individual video files so large libraries never slow down the player.',
+          : 'Add individual videos, or use Batch Import (1 GB each) for 100+ videos.',
         'Add Video',
         () => {
           triggerHiddenUpload('', 'video/*,.mkv,.avi,.mov,.wmv,.flv,.webm,.srt,.vtt,.ass,.ssa', true);
         }
       );
+      if (!isFavFilter) {
+        const batchBtn = document.createElement('button');
+        batchBtn.type = 'button';
+        batchBtn.className = 'nh-empty-btn';
+        batchBtn.style.marginTop = '8px';
+        batchBtn.textContent = 'Batch Import (1 GB each)';
+        batchBtn.addEventListener('click', () => openVideoBatchModal());
+        emptyEl.appendChild(batchBtn);
+      }
       body.appendChild(emptyEl);
       return;
     }
@@ -3167,6 +3203,31 @@ function syncAppState(snapshot: HubAppSnapshot): void {
         }
       : null,
   );
+  setVideoBatchHost({
+    getVideoEntries: () => appState?.videoEntries || [],
+    importFilesChunk: async (files: File[], folderPath: string) => {
+      if (appState?.importVideoBatchChunk) {
+        return appState.importVideoBatchChunk(files, folderPath);
+      }
+      if (!appState) return { added: 0, failed: files.length, failedNames: files.map((f) => f.name) };
+      try {
+        const dt = new DataTransfer();
+        for (const f of files) dt.items.add(f);
+        await appState.uploadToFolder(folderPath, dt.files, { allowVideos: true, __nxSkipBatch: true });
+        return { added: files.length, failed: 0 };
+      } catch (err) {
+        const msg = String((err as Error)?.message || err || '');
+        return {
+          added: 0,
+          failed: files.length,
+          failedNames: files.map((f) => f.name),
+          quotaExceeded: /quota|space|enospc/i.test(msg),
+        };
+      }
+    },
+    onToast: (msg: string) => appState?.showToast(msg),
+    onBatchCommitted: () => refreshAllUI(),
+  });
 
   initNexusFileOpener({
     openPdf: (entry: HubFileEntry) => {
@@ -3511,13 +3572,20 @@ export function initNexusQuickHub(): void {
   initLetterTheme();
   initDiyTheme();
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && activeModalSection) {
-      closeModal();
+    if (e.key === 'Escape') {
+      if (hasOpenVideoBatchModal()) {
+        minimizeOrCloseVideoBatchModal();
+        return;
+      }
+      if (activeModalSection) {
+        closeModal();
+      }
     }
   });
 
   function hasOpenModal(): boolean {
     if (activeModalSection) return true;
+    if (hasOpenVideoBatchModal()) return true;
     if (typeof document !== 'undefined') {
       return !!document.querySelector('.nh-overlay, [data-nexus-modal="true"]');
     }
@@ -3785,6 +3853,11 @@ export function initNexusQuickHub(): void {
     openLibraryStatsPage,
     closeLibraryStatsPage,
     mountLibraryStatsSettingsCard,
+    openVideoBatchModal,
+    closeVideoBatchModal,
+    enqueueVideoBatch,
+    getVideoBatchStatus,
+    shouldAutoBatchVideoFiles,
     hydrateVideoFavoritesFromManifest,
     refreshAfterBackupRestore: () => {
       reloadMediaProgressCache();
