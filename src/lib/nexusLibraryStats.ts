@@ -93,12 +93,32 @@ export interface ComputedLibraryStats {
 const PAGE_ID = 'nexus-library-stats-page';
 const STYLE_ID = 'nexus-library-stats-styles';
 
-const SONG_COLORS = ['#4ade80', '#38bdf8', '#fb923c', '#2dd4bf', '#e879f9', '#fbbf24', '#94a3b8'];
-const VIDEO_COLORS = ['#42a5f5', '#60a5fa', '#84cc16', '#f97316', '#c084fc', '#2dd4bf', '#94a3b8'];
-const FOLDER_COLORS = ['#22c55e', '#c084fc', '#fb7185', '#38bdf8', '#fbbf24', '#2dd4bf', '#f97316', '#818cf8'];
+const SONG_COLORS_DEFAULT = ['#4ade80', '#38bdf8', '#fb923c', '#2dd4bf', '#e879f9', '#fbbf24', '#94a3b8'];
+const VIDEO_COLORS_DEFAULT = ['#42a5f5', '#60a5fa', '#84cc16', '#f97316', '#c084fc', '#2dd4bf', '#94a3b8'];
+const FOLDER_COLORS_DEFAULT = ['#22c55e', '#c084fc', '#fb7185', '#38bdf8', '#fbbf24', '#2dd4bf', '#f97316', '#818cf8'];
+
+const SONG_COLORS = ['#00f0ff', '#ffe600', '#ff2a85', '#00ff9f', '#a855f7', '#ff6b35', '#64748b'];
+const VIDEO_COLORS = ['#00f0ff', '#ff2a85', '#ffe600', '#39ff14', '#c084fc', '#00d4aa', '#64748b'];
+const FOLDER_COLORS = ['#00f0ff', '#ffe600', '#ff2a85', '#00ff9f', '#a855f7', '#ff6b35', '#38bdf8', '#f43f5e'];
+
+function isCyberHudActive(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.documentElement.getAttribute('data-nx-hud') === 'on';
+}
+
+function activeSongColors(): string[] {
+  return isCyberHudActive() ? SONG_COLORS : SONG_COLORS_DEFAULT;
+}
+function activeVideoColors(): string[] {
+  return isCyberHudActive() ? VIDEO_COLORS : VIDEO_COLORS_DEFAULT;
+}
+function activeFolderColors(): string[] {
+  return isCyberHudActive() ? FOLDER_COLORS : FOLDER_COLORS_DEFAULT;
+}
 
 let hostSnapshotGetter: (() => LibraryStatsSnapshot | null) | null = null;
 let stylesInjected = false;
+let themeObserver: MutationObserver | null = null;
 const mountedHosts = new Set<HTMLElement>();
 
 export function setLibraryStatsProvider(getter: () => LibraryStatsSnapshot | null): void {
@@ -328,37 +348,51 @@ function escapeHtml(s: string): string {
 }
 
 function buildDonutSvg(slices: FormatSlice[], total: number, centerKind: 'song' | 'video'): string {
-  const size = 156;
+  const size = 164;
   const cx = size / 2;
   const cy = size / 2;
-  const r = 61;
-  const stroke = 20;
+  const r = 58;
+  const stroke = 18;
   const circ = 2 * Math.PI * r;
+  const accent = centerKind === 'song' ? 'var(--nx-c1, #ffe600)' : 'var(--nx-c2, #22d3ee)';
+  const accentAlt = centerKind === 'song' ? 'var(--nx-c2, #22d3ee)' : 'var(--nx-c3, #ff2a85)';
+
+  // Outer dashed HUD targeting reticle + inner ring (shown ONLY when data-nx-hud="on")
+  const hudRings = `
+    <g class="nxst-hud-reticle">
+      <circle cx="${cx}" cy="${cy}" r="76" fill="none" stroke="${accentAlt}" stroke-width="1.1" stroke-dasharray="14 6 4 6" opacity="0.55" />
+      <circle cx="${cx}" cy="${cy}" r="71" fill="none" stroke="${accent}" stroke-width="1" stroke-dasharray="2 8" opacity="0.45" />
+      <path d="M ${cx} 2 V 10 M ${cx} ${size - 10} V ${size - 2} M 2 ${cy} H 10 M ${size - 10} ${cy} H ${size - 2}" stroke="${accent}" stroke-width="1.8" stroke-linecap="square" opacity="0.85" />
+      <circle cx="${cx}" cy="${cy}" r="43" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
+    </g>
+  `;
 
   let arcs = '';
   if (total <= 0 || slices.length === 0) {
-    arcs = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="${stroke}" />`;
+    arcs = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="${stroke}" />`;
   } else {
     const gap = slices.length > 1 ? 2.5 : 0;
     let offset = 0;
     for (const sl of slices) {
-      const len = Math.max(2, (sl.count / total) * circ - gap);
+      const len = Math.max(2.5, (sl.count / total) * circ - gap);
       arcs += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${sl.color}" stroke-width="${stroke}" stroke-dasharray="${len.toFixed(2)} ${(circ - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" />`;
       offset += (sl.count / total) * circ;
     }
   }
 
+  const iconCls = centerKind === 'song' ? 'nxst-donut-ic nxst-donut-ic-song' : 'nxst-donut-ic nxst-donut-ic-video';
   const icon =
     centerKind === 'song'
-      ? `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f4f4f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`
-      : `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f4f4f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="m7 6 2 4"/><path d="m13 6 2 4"/></svg>`;
+      ? `<svg class="${iconCls}" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`
+      : `<svg class="${iconCls}" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M2 10h20"/><path d="m7 6 2 4"/><path d="m13 6 2 4"/></svg>`;
 
   return `
     <div class="nxst-donut-wrap">
-      <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${arcs}</svg>
+      <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${hudRings}${arcs}</svg>
       <div class="nxst-donut-center">
         ${icon}
         <span class="nxst-donut-total">${fmtNum(total)}</span>
+        <span class="nxst-donut-kicker">${centerKind === 'song' ? 'AUDIO' : 'VIDEO'}</span>
       </div>
     </div>
   `;
@@ -368,13 +402,14 @@ function buildTimelineSvg(
   series: Array<{ year: number; songs: number; videos: number; total: number }>,
   filter: 'all' | 'songs' | 'videos',
   selectedYear: number | null,
+  spacing: 'calendar' | 'even' = 'calendar',
 ): { html: string; points: Array<{ year: number; val: number; songs: number; videos: number }> } {
   const w = 360;
-  const h = 190;
+  const h = 196;
   const padL = 42;
-  const padR = 14;
-  const padT = 16;
-  const padB = 28;
+  const padR = 24;
+  const padT = 18;
+  const padB = 30;
   const iw = w - padL - padR;
   const ih = h - padT - padB;
 
@@ -395,14 +430,20 @@ function buildTimelineSvg(
   }
 
   const maxVal = Math.max(2, ...pts.map((p) => p.val));
-  const yMax = Math.ceil(maxVal / (maxVal > 100 ? 100 : maxVal > 20 ? 10 : 2)) * (maxVal > 100 ? 100 : maxVal > 20 ? 10 : 2);
+  const stepUnit = maxVal > 100 ? 100 : maxVal > 20 ? 10 : 2;
+  const yMax = Math.ceil(maxVal / stepUnit) * stepUnit;
   const minYear = pts[0].year;
   const maxYear = pts[pts.length - 1].year;
   const yearSpan = Math.max(1, maxYear - minYear);
 
-  const xy = pts.map((p) => ({
+  const xy = pts.map((p, idx) => ({
     ...p,
-    x: pts.length === 1 ? padL + iw / 2 : padL + ((p.year - minYear) / yearSpan) * iw,
+    x:
+      pts.length === 1
+        ? padL + iw / 2
+        : spacing === 'even'
+          ? padL + (idx / (pts.length - 1)) * iw
+          : padL + ((p.year - minYear) / yearSpan) * iw,
     y: padT + ih - (p.val / yMax) * ih,
   }));
 
@@ -417,39 +458,101 @@ function buildTimelineSvg(
   const baseY = padT + ih;
   const areaD = `${lineD} L ${xy[xy.length - 1].x.toFixed(1)} ${baseY.toFixed(1)} L ${xy[0].x.toFixed(1)} ${baseY.toFixed(1)} Z`;
 
+  const cyber = isCyberHudActive();
   const yTicks = [0, Math.round(yMax / 2), yMax];
   const gridLines = yTicks
     .map((t) => {
       const yy = padT + ih - (t / yMax) * ih;
       return `
-        <line x1="${padL}" y1="${yy.toFixed(1)}" x2="${w - padR}" y2="${yy.toFixed(1)}" stroke="rgba(255,255,255,0.1)" stroke-width="1"/>
-        <text x="${padL - 8}" y="${(yy + 4).toFixed(1)}" text-anchor="end" fill="#a1a1aa" font-size="11">${t > 0 ? fmtNum(t) : ''}</text>
+        <line x1="${padL}" y1="${yy.toFixed(1)}" x2="${w - padR}" y2="${yy.toFixed(1)}" stroke="${cyber ? 'rgba(34,211,238,0.18)' : 'rgba(255,255,255,0.1)'}" stroke-width="1"${cyber && t !== 0 ? ' stroke-dasharray="3 4"' : ''}/>
+        <text class="nxst-tl-axis" x="${padL - 8}" y="${(yy + 4).toFixed(1)}" text-anchor="end" fill="${cyber ? '#7dd3fc' : '#a1a1aa'}" font-size="${cyber ? '10.5' : '11'}">${t > 0 ? fmtNum(t) : ''}</text>
       `;
     })
     .join('');
 
-  // Pick up to 5 evenly spaced X labels
-  const xLabelYears: number[] = [];
-  if (xy.length <= 5) {
-    for (const p of xy) xLabelYears.push(p.year);
+  // Collision-free X-axis year labels using real pixel spacing
+  const minLabelGap = 48;
+  const tickCandidates: Array<{ year: number; x: number; anchor: 'start' | 'middle' | 'end' }> = [];
+  if (xy.length === 1) {
+    tickCandidates.push({ year: xy[0].year, x: xy[0].x, anchor: 'middle' });
+  } else if (spacing === 'even') {
+    const lastIdx = xy.length - 1;
+    let lastX = -Infinity;
+    const maxX = xy[lastIdx].x;
+    for (let i = 0; i <= lastIdx; i++) {
+      const p = xy[i];
+      if (i === 0) {
+        tickCandidates.push({ year: p.year, x: p.x, anchor: 'start' });
+        lastX = p.x;
+      } else if (i === lastIdx) {
+        if (p.x - lastX < minLabelGap && tickCandidates.length > 1) {
+          tickCandidates.pop();
+        }
+        tickCandidates.push({ year: p.year, x: p.x, anchor: 'end' });
+      } else if (p.x - lastX >= minLabelGap && maxX - p.x >= minLabelGap) {
+        tickCandidates.push({ year: p.year, x: p.x, anchor: 'middle' });
+        lastX = p.x;
+      }
+    }
   } else {
-    const step = Math.max(1, Math.floor((xy.length - 1) / 4));
-    for (let i = 0; i < xy.length; i += step) xLabelYears.push(xy[i].year);
-    if (!xLabelYears.includes(maxYear)) xLabelYears.push(maxYear);
+    // Calendar axis: pick up to 5 evenly spaced calendar years between minYear and maxYear
+    const numTicks = Math.min(5, Math.max(2, yearSpan + 1));
+    const maxX = padL + iw;
+    let lastX = -Infinity;
+    const seen = new Set<number>();
+    for (let i = 0; i < numTicks; i++) {
+      const yr =
+        i === 0
+          ? minYear
+          : i === numTicks - 1
+            ? maxYear
+            : Math.round(minYear + (i / (numTicks - 1)) * yearSpan);
+      if (seen.has(yr)) continue;
+      seen.add(yr);
+      const xx = padL + ((yr - minYear) / yearSpan) * iw;
+      if (i === 0) {
+        tickCandidates.push({ year: yr, x: xx, anchor: 'start' });
+        lastX = xx;
+      } else if (i === numTicks - 1) {
+        if (xx - lastX < minLabelGap && tickCandidates.length > 1) {
+          tickCandidates.pop();
+        }
+        tickCandidates.push({ year: yr, x: xx, anchor: 'end' });
+      } else if (xx - lastX >= minLabelGap && maxX - xx >= minLabelGap) {
+        tickCandidates.push({ year: yr, x: xx, anchor: 'middle' });
+        lastX = xx;
+      }
+    }
   }
-  const xLabels = xLabelYears
-    .map((yr) => {
-      const xx = pts.length === 1 ? padL + iw / 2 : padL + ((yr - minYear) / yearSpan) * iw;
-      return `<text x="${xx.toFixed(1)}" y="${h - 8}" text-anchor="middle" fill="#e4e4e7" font-size="11">${yr}</text>`;
-    })
+
+  const xLabels = tickCandidates
+    .map(
+      (tk) =>
+        `<line x1="${tk.x.toFixed(1)}" y1="${baseY.toFixed(1)}" x2="${tk.x.toFixed(1)}" y2="${(baseY + (cyber ? 5 : 4)).toFixed(1)}" stroke="${cyber ? 'var(--nx-c1, #ffe600)' : 'rgba(255,255,255,0.28)'}" stroke-width="${cyber ? '1.4' : '1'}" opacity="0.8"/>` +
+        `<text class="nxst-tl-axis" x="${tk.x.toFixed(1)}" y="${h - 8}" text-anchor="${tk.anchor}" fill="${cyber ? '#e0f2fe' : '#e4e4e7'}" font-size="11" font-variant-numeric="tabular-nums">${tk.year}</text>`,
+    )
     .join('');
 
-  const lineColor = filter === 'songs' ? '#34d399' : '#6380ff';
-  const fillId = `nxst-grad-${filter}`;
+  const lineStart = cyber
+    ? filter === 'songs'
+      ? '#00ff9f'
+      : filter === 'videos'
+        ? '#ff2a85'
+        : '#22d3ee'
+    : filter === 'songs'
+      ? '#34d399'
+      : '#6380ff';
+  const lineEnd = cyber
+    ? filter === 'songs'
+      ? '#22d3ee'
+      : '#ffe600'
+    : lineStart;
+  const fillId = `nxst-grad-${filter}-${cyber ? 'c' : 'd'}`;
+  const lineGradId = `nxst-line-${filter}-${cyber ? 'c' : 'd'}`;
   const dots = xy
     .map((p) => {
       const isSel = selectedYear === p.year;
-      return `<circle class="nxst-dot" data-year="${p.year}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isSel ? 6.5 : 4.5}" fill="#17191f" stroke="${isSel ? '#ffffff' : '#e4e4e7'}" stroke-width="${isSel ? 3 : 2.2}" style="cursor:pointer"/>`;
+      return `<circle class="nxst-dot" data-year="${p.year}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isSel ? 6.5 : cyber ? 4.2 : 4.5}" fill="${cyber ? '#05070d' : '#17191f'}" stroke="${isSel ? (cyber ? 'var(--nx-c1, #ffe600)' : '#ffffff') : cyber ? lineStart : '#e4e4e7'}" stroke-width="${isSel ? 3 : 2.1}" style="cursor:pointer"/>`;
     })
     .join('');
 
@@ -458,13 +561,18 @@ function buildTimelineSvg(
       <svg viewBox="0 0 ${w} ${h}" class="nxst-line-svg" role="img" aria-label="Library items by year">
         <defs>
           <linearGradient id="${fillId}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="${lineColor}" stop-opacity="0.45"/>
-            <stop offset="100%" stop-color="${lineColor}" stop-opacity="0.03"/>
+            <stop offset="0%" stop-color="${lineStart}" stop-opacity="${cyber ? '0.38' : '0.45'}"/>
+            <stop offset="70%" stop-color="${lineStart}" stop-opacity="${cyber ? '0.08' : '0.06'}"/>
+            <stop offset="100%" stop-color="${lineStart}" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="${lineGradId}" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="${lineStart}"/>
+            <stop offset="100%" stop-color="${lineEnd}"/>
           </linearGradient>
         </defs>
         ${gridLines}
         <path d="${areaD}" fill="url(#${fillId})"/>
-        <path d="${lineD}" fill="none" stroke="${lineColor}" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="${lineD}" fill="none" stroke="url(#${lineGradId})" stroke-width="${cyber ? '2.6' : '2.5'}" stroke-linejoin="round"/>
         ${dots}
         ${xLabels}
       </svg>
@@ -479,11 +587,14 @@ function injectStyles(): void {
   const st = document.createElement('style');
   st.id = STYLE_ID;
   st.textContent = `
+    /* ============================================================
+       BASE / DEFAULT THEME (clean dark Aves-inspired Stats UI)
+       ============================================================ */
     .nxst-page {
       position: fixed;
       inset: 0;
       z-index: 99985;
-      background: #1a1c1f;
+      background-color: #1a1c1f;
       color: #f4f4f5;
       display: flex;
       flex-direction: column;
@@ -491,6 +602,7 @@ function injectStyles(): void {
       font-family: system-ui, -apple-system, sans-serif;
     }
     .nxst-topbar {
+      position: relative;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -503,7 +615,7 @@ function injectStyles(): void {
     .nxst-top-left {
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 12px;
     }
     .nxst-icon-btn {
       width: 40px;
@@ -519,6 +631,12 @@ function injectStyles(): void {
       padding: 0;
     }
     .nxst-icon-btn:active { background: rgba(255, 255, 255, 0.12); }
+    .nxst-title-wrap {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+    }
+    .nxst-title-kicker { display: none; }
     .nxst-page-title {
       font-size: 19px;
       font-weight: 500;
@@ -529,25 +647,49 @@ function injectStyles(): void {
     .nxst-scroll {
       flex: 1;
       overflow-y: auto;
-      padding: 20px 18px calc(env(safe-area-inset-bottom, 0px) + 40px);
+      padding: 18px 16px calc(env(safe-area-inset-bottom, 0px) + 42px);
       max-width: 680px;
       width: 100%;
       margin: 0 auto;
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
-      gap: 28px;
+      gap: 20px;
     }
+    .nxst-panel {
+      position: relative;
+      background: transparent;
+      border: none;
+      padding: 4px 2px 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .nxst-panel:last-child { border-bottom: none; }
+    .nxst-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .nxst-panel-tag {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #d4d4d8;
+    }
+    .nxst-slash { display: none; }
+    .nxst-panel-hash { display: none; }
+    .nxst-hud-reticle { display: none; }
     .nxst-donut-section {
       display: flex;
       align-items: center;
-      gap: 24px;
+      gap: 22px;
       flex-wrap: wrap;
     }
     .nxst-donut-wrap {
       position: relative;
-      width: 156px;
-      height: 156px;
+      width: 164px;
+      height: 164px;
       flex-shrink: 0;
     }
     .nxst-donut-center {
@@ -557,38 +699,40 @@ function injectStyles(): void {
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 4px;
+      gap: 3px;
     }
+    .nxst-donut-ic { color: #f4f4f5; }
     .nxst-donut-total {
-      font-size: 15px;
+      font-size: 16px;
       font-weight: 600;
       color: #f4f4f5;
       font-variant-numeric: tabular-nums;
     }
+    .nxst-donut-kicker { display: none; }
     .nxst-legend {
       flex: 1;
-      min-width: 140px;
+      min-width: 138px;
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 8px;
     }
     .nxst-legend-row {
       display: flex;
       align-items: center;
       gap: 10px;
       font-size: 14px;
-      letter-spacing: 0.03em;
+      letter-spacing: 0.02em;
     }
     .nxst-legend-dot {
-      width: 14px;
-      height: 14px;
+      width: 13px;
+      height: 13px;
       border-radius: 50%;
       flex-shrink: 0;
     }
     .nxst-legend-name {
       color: #f4f4f5;
       font-weight: 500;
-      min-width: 82px;
+      flex: 1;
     }
     .nxst-legend-cnt {
       color: #a1a1aa;
@@ -628,7 +772,7 @@ function injectStyles(): void {
       display: block;
     }
     .nxst-empty-chart {
-      padding: 28px 14px;
+      padding: 24px 14px;
       text-align: center;
       color: #71717a;
       font-size: 13px;
@@ -642,35 +786,88 @@ function injectStyles(): void {
       text-align: center;
       min-height: 18px;
     }
-    .nxst-summary-list {
+    .nxst-year-strip {
       display: flex;
-      flex-direction: column;
-      gap: 14px;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 8px 2px 2px;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .nxst-year-strip::-webkit-scrollbar { display: none; }
+    .nxst-year-pill {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: #e4e4e7;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+    }
+    .nxst-year-pill span {
+      color: #a1a1aa;
+      font-size: 11px;
+    }
+    .nxst-year-pill[data-active="true"] {
+      background: rgba(99, 128, 255, 0.28);
+      border-color: rgba(129, 140, 248, 0.85);
+      color: #ffffff;
+    }
+    .nxst-year-pill[data-active="true"] span { color: #e0e7ff; }
+    .nxst-summary-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .nxst-stat-tile {
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.04);
+      padding: 12px;
+    }
+    .nxst-tile-label {
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      color: #a1a1aa;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .nxst-summary-main {
+      font-size: 17px;
+      font-weight: 600;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+    }
+    .nxst-summary-sub {
+      font-size: 11.5px;
+      color: #a1a1aa;
+      margin-top: 3px;
+      line-height: 1.35;
+    }
+    .nxst-cov-caption {
+      text-align: center;
+      margin-top: 6px;
+      color: #a1a1aa;
     }
     .nxst-summary-row {
       display: flex;
       align-items: center;
-      gap: 14px;
+      gap: 10px;
     }
     .nxst-summary-ic {
-      width: 28px;
-      height: 28px;
+      width: 26px;
+      height: 26px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       color: #f4f4f5;
       flex-shrink: 0;
-    }
-    .nxst-summary-main {
-      font-size: 16px;
-      font-weight: 500;
-      color: #ffffff;
-      font-variant-numeric: tabular-nums;
-    }
-    .nxst-summary-sub {
-      font-size: 12px;
-      color: #a1a1aa;
-      margin-top: 2px;
     }
     .nxst-cov-bar-wrap {
       flex: 1;
@@ -702,20 +899,24 @@ function injectStyles(): void {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       cursor: pointer;
     }
     .nxst-sec-title {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 500;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: #f4f4f5;
     }
+    .nxst-sec-toggle {
+      color: #d4d4d8;
+      font-size: 13px;
+    }
     .nxst-folder-list {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 11px;
     }
     .nxst-folder-item {
       border: none;
@@ -730,13 +931,13 @@ function injectStyles(): void {
       display: grid;
       grid-template-columns: minmax(112px, 1.05fr) 1fr auto;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
     }
     .nxst-folder-pill {
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      padding: 7px 12px;
+      padding: 6px 12px;
       border-radius: 999px;
       border: 2px solid #22c55e;
       color: #f4f4f5;
@@ -786,7 +987,7 @@ function injectStyles(): void {
       text-align: right;
     }
     .nxst-folder-detail {
-      margin: 8px 4px 2px;
+      margin: 7px 4px 2px;
       padding: 10px 12px;
       border-radius: 12px;
       background: rgba(255, 255, 255, 0.05);
@@ -795,14 +996,15 @@ function injectStyles(): void {
       color: #d4d4d8;
       display: flex;
       flex-wrap: wrap;
-      gap: 10px 16px;
+      gap: 8px 16px;
     }
 
-    /* Compact Settings Card */
+    /* Compact Settings Card (Default Theme) */
     .nxst-card {
+      position: relative;
       border-radius: 14px;
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      background: rgba(16, 22, 32, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(20, 22, 28, 0.92);
       padding: 12px 14px;
       margin-top: 0;
       display: flex;
@@ -850,6 +1052,342 @@ function injectStyles(): void {
       cursor: pointer;
       white-space: nowrap;
       flex-shrink: 0;
+    }
+
+    /* ============================================================
+       OLED / HIGH CONTRAST / CUSTOM ACCENT / PARCHMENT / FILIGREE
+       ============================================================ */
+    html[data-nx-bg="oled"] .nxst-page,
+    html[data-nx-bg="oled-hc"] .nxst-page {
+      background-color: #000000;
+    }
+    html[data-nx-bg="oled"] .nxst-topbar,
+    html[data-nx-bg="oled-hc"] .nxst-topbar {
+      background: #000000;
+    }
+    html[data-nx-contrast="high"] .nxst-stat-tile,
+    html[data-nx-contrast="high"] .nxst-card {
+      border-color: rgba(255, 255, 255, 0.55);
+      background: #000000;
+    }
+    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-chip[data-active="true"],
+    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-year-pill[data-active="true"],
+    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-card-btn {
+      border-color: var(--nx-c1);
+      color: var(--nx-c1-hi);
+      background: rgba(var(--nx-c1-rgb, 245, 158, 11), 0.16);
+    }
+    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-cov-fill {
+      background: linear-gradient(90deg, var(--nx-c2), var(--nx-c1));
+    }
+    html[data-nx-bg="parchment"] .nxst-page,
+    html[data-nx-skin="parchment"] .nxst-page {
+      background-color: #16110c;
+      color: #f5ebd6;
+    }
+    html[data-nx-bg="parchment"] .nxst-topbar,
+    html[data-nx-skin="parchment"] .nxst-topbar {
+      background: #1c150e;
+      border-bottom-color: rgba(217, 179, 108, 0.35);
+    }
+    html[data-nx-bg="filigree"] .nxst-stat-tile,
+    html[data-nx-skin="filigree"] .nxst-stat-tile,
+    html[data-nx-bg="filigree"] .nxst-card,
+    html[data-nx-skin="filigree"] .nxst-card {
+      border-color: rgba(212, 175, 55, 0.45);
+    }
+
+    /* ============================================================
+       CYBERPUNK DIY THEME (ONLY active when data-nx-hud="on" / ps="on")
+       ============================================================ */
+    html[data-nx-hud="on"] .nxst-page {
+      background-color: #05070d;
+      background-image:
+        linear-gradient(rgba(var(--nx-c2-rgb, 34, 211, 238), 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(var(--nx-c2-rgb, 34, 211, 238), 0.045) 1px, transparent 1px);
+      background-size: 28px 28px;
+      color: #f0f9ff;
+    }
+    html[data-nx-hud="on"][data-nx-bg="oled"] .nxst-page,
+    html[data-nx-hud="on"][data-nx-bg="oled-hc"] .nxst-page {
+      background-color: #000000;
+    }
+    html[data-nx-hud="on"] .nxst-topbar {
+      background: linear-gradient(180deg, #0b101d 0%, #060912 100%);
+      border-bottom: 1.5px solid var(--nx-c2, #22d3ee);
+      padding-bottom: 13px;
+    }
+    html[data-nx-hud="on"] .nxst-topbar::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -2px;
+      height: 2px;
+      background: linear-gradient(90deg, var(--nx-c1, #ffe600) 0%, var(--nx-c2, #22d3ee) 55%, var(--nx-c3, #ff2a85) 100%);
+      pointer-events: none;
+    }
+    html[data-nx-hud="on"] .nxst-icon-btn {
+      border: 1.4px solid rgba(var(--nx-c2-rgb, 34, 211, 238), 0.55);
+      background: rgba(11, 18, 30, 0.85);
+      color: var(--nx-c2-hi, #7cfaff);
+    }
+    html[data-nx-hud="on"] .nxst-icon-btn:active {
+      background: rgba(var(--nx-c2-rgb, 34, 211, 238), 0.22);
+      border-color: var(--nx-c1, #ffe600);
+      color: var(--nx-c1, #ffe600);
+    }
+    html[data-nx-hud="on"] .nxst-title-kicker {
+      display: block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 9.5px;
+      letter-spacing: 0.2em;
+      color: var(--nx-c2, #22d3ee);
+      text-transform: uppercase;
+    }
+    html[data-nx-hud="on"] .nxst-page-title {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      color: var(--nx-c1, #ffe600);
+      text-shadow: -1.5px 1px 0 rgba(var(--nx-c2-rgb, 34, 211, 238), 0.72);
+    }
+    html[data-nx-hud="on"] .nxst-scroll {
+      padding: 18px 14px calc(env(safe-area-inset-bottom, 0px) + 42px);
+      gap: 16px;
+    }
+    html[data-nx-hud="on"] .nxst-panel {
+      background: linear-gradient(155deg, rgba(11, 17, 30, 0.94) 0%, rgba(6, 9, 17, 0.96) 100%);
+      border: 1px solid rgba(var(--nx-c2-rgb, 34, 211, 238), 0.36);
+      border-left: 3px solid var(--nx-c1, #ffe600);
+      padding: 14px 14px 16px;
+      clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+    }
+    html[data-nx-hud="on"] .nxst-panel-cyan { border-left-color: var(--nx-c2, #22d3ee); }
+    html[data-nx-hud="on"] .nxst-panel-mag { border-left-color: var(--nx-c3, #ff2a85); }
+    html[data-nx-hud="on"] .nxst-panel-head,
+    html[data-nx-hud="on"] .nxst-sec-head {
+      padding-bottom: 6px;
+      border-bottom: 1px dashed rgba(var(--nx-c2-rgb, 34, 211, 238), 0.24);
+    }
+    html[data-nx-hud="on"] .nxst-panel-tag,
+    html[data-nx-hud="on"] .nxst-sec-title {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      color: var(--nx-c2-hi, #7cfaff);
+    }
+    html[data-nx-hud="on"] .nxst-slash { display: inline; }
+    html[data-nx-hud="on"] .nxst-panel-hash {
+      display: inline;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      color: var(--nx-c1, #ffe600);
+      opacity: 0.85;
+    }
+    html[data-nx-hud="on"] .nxst-hud-reticle { display: block; }
+    html[data-nx-hud="on"] .nxst-donut-ic-song { color: var(--nx-c1, #ffe600); }
+    html[data-nx-hud="on"] .nxst-donut-ic-video { color: var(--nx-c2, #22d3ee); }
+    html[data-nx-hud="on"] .nxst-donut-total {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 18px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+    html[data-nx-hud="on"] .nxst-donut-kicker {
+      display: block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 8.5px;
+      letter-spacing: 0.22em;
+      color: var(--nx-c2, #22d3ee);
+      opacity: 0.88;
+    }
+    html[data-nx-hud="on"] .nxst-legend-row {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      letter-spacing: 0.06em;
+      padding: 3px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    html[data-nx-hud="on"] .nxst-legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 0;
+      transform: rotate(45deg);
+    }
+    html[data-nx-hud="on"] .nxst-legend-name { font-weight: 700; color: #f0f9ff; }
+    html[data-nx-hud="on"] .nxst-legend-cnt { color: var(--nx-c1, #ffe600); font-weight: 700; }
+    html[data-nx-hud="on"] .nxst-chip {
+      border-radius: 0;
+      border: 1px solid rgba(var(--nx-c2-rgb, 34, 211, 238), 0.35);
+      background: rgba(8, 15, 28, 0.9);
+      color: #bae6fd;
+      padding: 5px 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+    }
+    html[data-nx-hud="on"] .nxst-chip[data-active="true"] {
+      background: rgba(var(--nx-c1-rgb, 255, 230, 0), 0.16);
+      border-color: var(--nx-c1, #ffe600);
+      color: var(--nx-c1-hi, #fff59d);
+    }
+    html[data-nx-hud="on"] .nxst-tl-axis {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    html[data-nx-hud="on"] .nxst-year-readout {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      color: var(--nx-c1, #ffe600);
+      letter-spacing: 0.04em;
+    }
+    html[data-nx-hud="on"] .nxst-year-pill {
+      border-radius: 0;
+      border: 1px solid rgba(var(--nx-c2-rgb, 34, 211, 238), 0.32);
+      background: rgba(8, 15, 28, 0.92);
+      color: #e0f2fe;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      font-weight: 600;
+      clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+    }
+    html[data-nx-hud="on"] .nxst-year-pill span { color: var(--nx-c2, #22d3ee); }
+    html[data-nx-hud="on"] .nxst-year-pill[data-active="true"] {
+      background: rgba(var(--nx-c1-rgb, 255, 230, 0), 0.18);
+      border-color: var(--nx-c1, #ffe600);
+      color: var(--nx-c1-hi, #fff59d);
+    }
+    html[data-nx-hud="on"] .nxst-year-pill[data-active="true"] span { color: var(--nx-c1, #ffe600); }
+    html[data-nx-hud="on"] .nxst-stat-tile {
+      border-radius: 0;
+      border: 1px solid rgba(var(--nx-c2-rgb, 34, 211, 238), 0.28);
+      background: rgba(4, 9, 18, 0.85);
+      clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    }
+    html[data-nx-hud="on"] .nxst-tile-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 9.5px;
+      letter-spacing: 0.16em;
+      color: var(--nx-c2, #22d3ee);
+    }
+    html[data-nx-hud="on"] .nxst-summary-main {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--nx-c1, #ffe600);
+    }
+    html[data-nx-hud="on"] .nxst-summary-sub {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+    }
+    html[data-nx-hud="on"] .nxst-cov-caption { color: #7dd3fc; }
+    html[data-nx-hud="on"] .nxst-summary-ic { color: var(--nx-c1, #ffe600); }
+    html[data-nx-hud="on"] .nxst-cov-bar-wrap {
+      border-radius: 0;
+      background: #0c1424;
+      border: 1px solid rgba(var(--nx-c2-rgb, 34, 211, 238), 0.35);
+      clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+    }
+    html[data-nx-hud="on"] .nxst-cov-fill {
+      border-radius: 0;
+      background: linear-gradient(90deg, var(--nx-c2, #22d3ee), var(--nx-c1, #ffe600));
+    }
+    html[data-nx-hud="on"] .nxst-cov-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 800;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+    }
+    html[data-nx-hud="on"] .nxst-sec-toggle {
+      color: var(--nx-c1, #ffe600);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+    }
+    html[data-nx-hud="on"] .nxst-folder-pill {
+      border-radius: 0;
+      border-width: 1.5px;
+      background: rgba(5, 11, 22, 0.9);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 700;
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+    }
+    html[data-nx-hud="on"] .nxst-folder-track {
+      border-radius: 0;
+      height: 20px;
+      background: #0c1424;
+      border: 1px solid rgba(var(--nx-c2-rgb, 34, 211, 238), 0.25);
+      clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%);
+    }
+    html[data-nx-hud="on"] .nxst-folder-fill { border-radius: 0; }
+    html[data-nx-hud="on"] .nxst-folder-pct {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    html[data-nx-hud="on"] .nxst-folder-cnt {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      color: var(--nx-c1, #ffe600);
+    }
+    html[data-nx-hud="on"] .nxst-folder-detail {
+      border-radius: 0;
+      background: rgba(var(--nx-c2-rgb, 34, 211, 238), 0.06);
+      border: 1px dashed rgba(var(--nx-c2-rgb, 34, 211, 238), 0.35);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      color: #e0f2fe;
+    }
+    html[data-nx-hud="on"] .nxst-folder-detail strong { color: var(--nx-c1, #ffe600); }
+
+    /* Compact Settings Card — Cyber HUD only when Chamfer Settings (ps="on") or Cyber HUD is on */
+    html[data-nx-ps="on"] .nxst-card,
+    html[data-nx-hud="on"] .nxst-card {
+      border-radius: 0;
+      border: 1px solid rgba(var(--nx-c2-rgb, 34, 211, 238), 0.45);
+      border-left: 3px solid var(--nx-c1, #ffe600);
+      background: linear-gradient(135deg, rgba(11, 18, 32, 0.95) 0%, rgba(6, 10, 20, 0.96) 100%);
+      clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+    }
+    html[data-nx-ps="on"] .nxst-card-ic,
+    html[data-nx-hud="on"] .nxst-card-ic {
+      border-radius: 0;
+      background: rgba(var(--nx-c2-rgb, 34, 211, 238), 0.12);
+      border-color: var(--nx-c2, #22d3ee);
+      color: var(--nx-c1, #ffe600);
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+    }
+    html[data-nx-ps="on"] .nxst-card-title,
+    html[data-nx-hud="on"] .nxst-card-title {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--nx-c1, #ffe600);
+    }
+    html[data-nx-ps="on"] .nxst-card-sub,
+    html[data-nx-hud="on"] .nxst-card-sub {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      color: #bae6fd;
+    }
+    html[data-nx-ps="on"] .nxst-card-btn,
+    html[data-nx-hud="on"] .nxst-card-btn {
+      border-radius: 0;
+      border-color: var(--nx-c2, #22d3ee);
+      background: rgba(var(--nx-c2-rgb, 34, 211, 238), 0.16);
+      color: var(--nx-c2-hi, #7cfaff);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
     }
   `;
   document.head.appendChild(st);
@@ -920,6 +1458,10 @@ async function exportStatsReport(snap: LibraryStatsSnapshot, stats: ComputedLibr
 }
 
 export function closeLibraryStatsPage(): void {
+  if (themeObserver) {
+    themeObserver.disconnect();
+    themeObserver = null;
+  }
   const el = document.getElementById(PAGE_ID);
   if (el) el.remove();
 }
@@ -934,6 +1476,7 @@ export function openLibraryStatsPage(): void {
 
   let timelineFilter: 'all' | 'songs' | 'videos' = 'all';
   let timelineSource: 'year' | 'added' = 'year';
+  let timelineSpacing: 'calendar' | 'even' = 'calendar';
   let selectedYear: number | null = null;
   let showAllFolders = false;
   let expandedFolder: string | null = null;
@@ -957,10 +1500,16 @@ export function openLibraryStatsPage(): void {
   backBtn.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`;
   backBtn.onclick = () => closeLibraryStatsPage();
 
+  const titleWrap = document.createElement('div');
+  titleWrap.className = 'nxst-title-wrap';
+  const kickerEl = document.createElement('div');
+  kickerEl.className = 'nxst-title-kicker';
+  kickerEl.textContent = 'NEXUS // TELEMETRY';
   const titleEl = document.createElement('div');
   titleEl.className = 'nxst-page-title';
-  titleEl.textContent = 'Stats';
-  topLeft.append(backBtn, titleEl);
+  titleEl.textContent = 'STATS';
+  titleWrap.append(kickerEl, titleEl);
+  topLeft.append(backBtn, titleWrap);
 
   const exportBtn = document.createElement('button');
   exportBtn.type = 'button';
@@ -977,37 +1526,54 @@ export function openLibraryStatsPage(): void {
     scroll.innerHTML = '';
 
     // 1. Songs by format donut
+    const songPanel = document.createElement('div');
+    songPanel.className = 'nxst-panel';
+    songPanel.innerHTML = `<div class="nxst-panel-head"><span class="nxst-panel-tag"><span class="nxst-slash">// </span>Audio Formats</span><span class="nxst-panel-hash">/// ${fmtNum(stats.totalSongs)}</span></div>`;
     const songSec = document.createElement('div');
     songSec.className = 'nxst-donut-section';
+    const sPalette = activeSongColors();
+    const songFormats = stats.songFormats.map((s, i) => ({ ...s, color: sPalette[i % sPalette.length] }));
     const songLegend =
-      stats.songFormats.length > 0
-        ? stats.songFormats
+      songFormats.length > 0
+        ? songFormats
             .map(
               (s) =>
                 `<div class="nxst-legend-row"><span class="nxst-legend-dot" style="background:${s.color}"></span><span class="nxst-legend-name">${escapeHtml(s.label)}</span><span class="nxst-legend-cnt">${fmtNum(s.count)}</span></div>`,
             )
             .join('')
-        : `<div class="nxst-legend-row"><span class="nxst-legend-cnt">No songs loaded yet</span></div>`;
-    songSec.innerHTML = `${buildDonutSvg(stats.songFormats, stats.totalSongs, 'song')}<div class="nxst-legend">${songLegend}</div>`;
-    scroll.appendChild(songSec);
+        : `<div class="nxst-legend-row"><span class="nxst-legend-cnt">No songs loaded</span></div>`;
+    songSec.innerHTML = `${buildDonutSvg(songFormats, stats.totalSongs, 'song')}<div class="nxst-legend">${songLegend}</div>`;
+    songPanel.appendChild(songSec);
+    scroll.appendChild(songPanel);
 
     // 2. Videos by format donut
+    const videoPanel = document.createElement('div');
+    videoPanel.className = 'nxst-panel nxst-panel-cyan';
+    videoPanel.innerHTML = `<div class="nxst-panel-head"><span class="nxst-panel-tag"><span class="nxst-slash">// </span>Video Formats</span><span class="nxst-panel-hash">/// ${fmtNum(stats.totalVideos)}</span></div>`;
     const videoSec = document.createElement('div');
     videoSec.className = 'nxst-donut-section';
+    const vPalette = activeVideoColors();
+    const videoFormats = stats.videoFormats.map((s, i) => ({ ...s, color: vPalette[i % vPalette.length] }));
     const videoLegend =
-      stats.videoFormats.length > 0
-        ? stats.videoFormats
+      videoFormats.length > 0
+        ? videoFormats
             .map(
               (s) =>
                 `<div class="nxst-legend-row"><span class="nxst-legend-dot" style="background:${s.color}"></span><span class="nxst-legend-name">${escapeHtml(s.label)}</span><span class="nxst-legend-cnt">${fmtNum(s.count)}</span></div>`,
             )
             .join('')
-        : `<div class="nxst-legend-row"><span class="nxst-legend-cnt">No videos loaded yet</span></div>`;
-    videoSec.innerHTML = `${buildDonutSvg(stats.videoFormats, stats.totalVideos, 'video')}<div class="nxst-legend">${videoLegend}</div>`;
-    scroll.appendChild(videoSec);
+        : `<div class="nxst-legend-row"><span class="nxst-legend-cnt">No videos loaded</span></div>`;
+    videoSec.innerHTML = `${buildDonutSvg(videoFormats, stats.totalVideos, 'video')}<div class="nxst-legend">${videoLegend}</div>`;
+    videoPanel.appendChild(videoSec);
+    scroll.appendChild(videoPanel);
 
     // 3. Year timeline area chart
     const timeSec = document.createElement('div');
+    timeSec.className = 'nxst-panel nxst-panel-mag';
+    const timeHead = document.createElement('div');
+    timeHead.className = 'nxst-panel-head';
+    timeHead.innerHTML = `<span class="nxst-panel-tag"><span class="nxst-slash">// </span>Year Timeline</span><span class="nxst-panel-hash">/// ${timelineSource === 'year' ? 'RELEASE' : 'ADDED'}</span>`;
+    timeSec.appendChild(timeHead);
     const chipRow = document.createElement('div');
     chipRow.className = 'nxst-chip-row';
     const filterChips = document.createElement('div');
@@ -1029,6 +1595,18 @@ export function openLibraryStatsPage(): void {
       };
       filterChips.appendChild(b);
     }
+    const rightChips = document.createElement('div');
+    rightChips.className = 'nxst-chips';
+    const spacingBtn = document.createElement('button');
+    spacingBtn.type = 'button';
+    spacingBtn.className = 'nxst-chip';
+    spacingBtn.dataset.active = String(timelineSpacing === 'even');
+    spacingBtn.textContent = timelineSpacing === 'even' ? 'Spaced' : 'Calendar';
+    spacingBtn.title = 'Switch between calendar spacing and evenly spaced years';
+    spacingBtn.onclick = () => {
+      timelineSpacing = timelineSpacing === 'calendar' ? 'even' : 'calendar';
+      renderBody();
+    };
     const srcBtn = document.createElement('button');
     srcBtn.type = 'button';
     srcBtn.className = 'nxst-chip';
@@ -1039,12 +1617,13 @@ export function openLibraryStatsPage(): void {
       selectedYear = null;
       renderBody();
     };
-    chipRow.append(filterChips, srcBtn);
+    rightChips.append(spacingBtn, srcBtn);
+    chipRow.append(filterChips, rightChips);
     timeSec.appendChild(chipRow);
 
     const activeSeries = timelineSource === 'year' ? stats.yearSeries : stats.addedYearSeries;
     const chartWrap = document.createElement('div');
-    const built = buildTimelineSvg(activeSeries, timelineFilter, selectedYear);
+    const built = buildTimelineSvg(activeSeries, timelineFilter, selectedYear, timelineSpacing);
     chartWrap.innerHTML = built.html;
     chartWrap.querySelectorAll('.nxst-dot').forEach((dot) => {
       dot.addEventListener('click', () => {
@@ -1055,22 +1634,44 @@ export function openLibraryStatsPage(): void {
     });
     timeSec.appendChild(chartWrap);
 
+    if (built.points.length > 0) {
+      const strip = document.createElement('div');
+      strip.className = 'nxst-year-strip';
+      for (const pt of built.points) {
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'nxst-year-pill';
+        pill.dataset.active = String(selectedYear === pt.year);
+        pill.innerHTML = `${pt.year} <span>${fmtNum(pt.val)}</span>`;
+        pill.onclick = () => {
+          selectedYear = selectedYear === pt.year ? null : pt.year;
+          renderBody();
+        };
+        strip.appendChild(pill);
+      }
+      timeSec.appendChild(strip);
+    }
+
     const readout = document.createElement('div');
     readout.className = 'nxst-year-readout';
     if (selectedYear !== null) {
       const pt = built.points.find((p) => p.year === selectedYear);
       if (pt) {
-        readout.textContent = `${pt.year}: ${fmtNum(pt.songs)} song${pt.songs === 1 ? '' : 's'} · ${fmtNum(pt.videos)} video${pt.videos === 1 ? '' : 's'} (${fmtNum(pt.songs + pt.videos)} total)`;
+        readout.textContent = `[${pt.year}] ${fmtNum(pt.songs)} SONG${pt.songs === 1 ? '' : 'S'} · ${fmtNum(pt.videos)} VIDEO${pt.videos === 1 ? '' : 'S'} (${fmtNum(pt.songs + pt.videos)} TOTAL)`;
       }
     } else if (built.points.length > 0) {
-      readout.textContent = 'Tap any dot on the chart to inspect that year.';
+      readout.textContent = 'TAP DOT OR YEAR PILL TO INSPECT';
     }
     timeSec.appendChild(readout);
     scroll.appendChild(timeSec);
 
     // 4. Totals summary (Size, Duration, Coverage %)
     const sumSec = document.createElement('div');
-    sumSec.className = 'nxst-summary-list';
+    sumSec.className = 'nxst-panel';
+    const sumHead = document.createElement('div');
+    sumHead.className = 'nxst-panel-head';
+    sumHead.innerHTML = `<span class="nxst-panel-tag"><span class="nxst-slash">// </span>System Totals</span><span class="nxst-panel-hash">/// ${fmtNum(stats.totalItems)}</span>`;
+    sumSec.appendChild(sumHead);
 
     const covTotal = coverageMode === 'favorites' ? stats.totalItems : stats.totalSongs;
     const covCount =
@@ -1082,27 +1683,26 @@ export function openLibraryStatsPage(): void {
     const covPct = covTotal > 0 ? Math.round((covCount / covTotal) * 100) : 0;
     const covCaption =
       coverageMode === 'cover'
-        ? `${fmtNum(stats.songsWithCover)} of ${fmtNum(stats.totalSongs)} songs with cover art (tap to switch)`
+        ? `${fmtNum(stats.songsWithCover)} OF ${fmtNum(stats.totalSongs)} SONGS WITH COVER ART (TAP)`
         : coverageMode === 'lyrics'
-          ? `${fmtNum(stats.songsWithLyrics)} of ${fmtNum(stats.totalSongs)} songs with lyrics (tap to switch)`
-          : `${fmtNum(stats.favoriteSongs)} favorite songs · ${fmtNum(stats.favoriteVideos)} favorite videos (tap to switch)`;
+          ? `${fmtNum(stats.songsWithLyrics)} OF ${fmtNum(stats.totalSongs)} SONGS WITH LYRICS (TAP)`
+          : `${fmtNum(stats.favoriteSongs)} FAV SONGS · ${fmtNum(stats.favoriteVideos)} FAV VIDEOS (TAP)`;
 
-    sumSec.innerHTML = `
-      <div class="nxst-summary-row">
-        <div class="nxst-summary-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 9 9" stroke="#38bdf8"/></svg></div>
-        <div>
-          <div class="nxst-summary-main">${formatBytes(stats.totalSizeBytes)}</div>
-          <div class="nxst-summary-sub">Songs: ${formatBytes(stats.songSizeBytes)} · Videos: ${formatBytes(stats.videoSizeBytes)}</div>
-        </div>
+    const grid = document.createElement('div');
+    grid.className = 'nxst-summary-grid';
+    grid.innerHTML = `
+      <div class="nxst-stat-tile">
+        <div class="nxst-tile-label">Total Storage</div>
+        <div class="nxst-summary-main">${formatBytes(stats.totalSizeBytes)}</div>
+        <div class="nxst-summary-sub">AUD: ${formatBytes(stats.songSizeBytes)}<br/>VID: ${formatBytes(stats.videoSizeBytes)}</div>
       </div>
-      <div class="nxst-summary-row">
-        <div class="nxst-summary-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/></svg></div>
-        <div>
-          <div class="nxst-summary-main">${formatHms(stats.totalDurationSec)}</div>
-          <div class="nxst-summary-sub">Songs: ${formatHms(stats.songDurationSec)} · Videos: ${formatHms(stats.videoDurationSec)}</div>
-        </div>
+      <div class="nxst-stat-tile">
+        <div class="nxst-tile-label">Total Runtime</div>
+        <div class="nxst-summary-main">${formatHms(stats.totalDurationSec)}</div>
+        <div class="nxst-summary-sub">AUD: ${formatHms(stats.songDurationSec)}<br/>VID: ${formatHms(stats.videoDurationSec)}</div>
       </div>
     `;
+    sumSec.appendChild(grid);
 
     const covRow = document.createElement('div');
     covRow.style.cursor = 'pointer';
@@ -1112,31 +1712,36 @@ export function openLibraryStatsPage(): void {
     };
     covRow.innerHTML = `
       <div class="nxst-summary-row">
-        <div class="nxst-summary-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 15 9l7 .5-5.3 4.8L18.4 22 12 18.2 5.6 22l1.7-7.7L2 9.5 9 9z"/></svg></div>
+        <div class="nxst-summary-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 15 9l7 .5-5.3 4.8L18.4 22 12 18.2 5.6 22l1.7-7.7L2 9.5 9 9z"/></svg></div>
         <div class="nxst-cov-bar-wrap">
           <div class="nxst-cov-fill" style="width:${covPct}%"></div>
           <span class="nxst-cov-label">${covPct}%</span>
         </div>
       </div>
-      <div class="nxst-summary-sub" style="text-align:center;margin-top:6px">${covCaption}</div>
+      <div class="nxst-summary-sub nxst-cov-caption">${covCaption}</div>
     `;
     sumSec.appendChild(covRow);
     scroll.appendChild(sumSec);
 
     // 5. Top Folders (colored outlined pills + progress bars + counts)
     const folSec = document.createElement('div');
+    folSec.className = 'nxst-panel nxst-panel-cyan';
     const secHead = document.createElement('div');
     secHead.className = 'nxst-sec-head';
-    secHead.innerHTML = `<span class="nxst-sec-title">Top Folders</span><span style="color:#d4d4d8;font-size:18px">${showAllFolders ? '⌄' : '›'}</span>`;
+    secHead.innerHTML = `<span class="nxst-sec-title"><span class="nxst-slash">// </span>Top Folders</span><span class="nxst-sec-toggle">${showAllFolders ? 'ALL ⌄' : 'TOP 6 ›'}</span>`;
     secHead.onclick = () => {
       showAllFolders = !showAllFolders;
       renderBody();
     };
     folSec.appendChild(secHead);
 
+    const fPalette = activeFolderColors();
     const list = document.createElement('div');
     list.className = 'nxst-folder-list';
-    const visible = showAllFolders ? stats.folders : stats.folders.slice(0, 6);
+    const visible = (showAllFolders ? stats.folders : stats.folders.slice(0, 6)).map((f, idx) => ({
+      ...f,
+      color: fPalette[idx % fPalette.length],
+    }));
     if (visible.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'nxst-empty-chart';
@@ -1195,6 +1800,22 @@ export function openLibraryStatsPage(): void {
   page.append(topbar, scroll);
   document.body.appendChild(page);
   renderBody();
+
+  // Live-sync SVG palettes whenever user toggles DIY Cyberpunk or switches presets
+  if (typeof MutationObserver !== 'undefined') {
+    themeObserver = new MutationObserver(() => {
+      if (!document.getElementById(PAGE_ID)) {
+        themeObserver?.disconnect();
+        themeObserver = null;
+        return;
+      }
+      renderBody();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-nx-hud', 'data-nx-ps', 'data-nx-theme', 'data-nx-preset', 'data-nx-accent', 'data-nx-bg', 'data-nx-skin', 'data-nx-contrast'],
+    });
+  }
 }
 
 function renderCardInto(host: HTMLElement): void {
