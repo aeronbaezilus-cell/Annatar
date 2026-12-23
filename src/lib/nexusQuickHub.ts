@@ -125,12 +125,18 @@ import {
   enqueueVideoBatch,
   getVideoBatchStatus,
   hasOpenVideoBatchModal,
+  loadBatchPrefs,
   minimizeOrCloseVideoBatchModal,
   openVideoBatchModal,
   setVideoBatchHost,
   shouldAutoBatchVideoFiles,
   type SingleFileImportResult,
 } from './nexusVideoBatchImport';
+import {
+  mountSettingsTab,
+  setSettingsTabActions,
+  triggerAppReload,
+} from './nexusSettingsTab';
 
 export type HubSectionId =
   | 'video'
@@ -3228,6 +3234,77 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     onToast: (msg: string) => appState?.showToast(msg),
     onBatchCommitted: () => refreshAllUI(),
   });
+  setSettingsTabActions({
+    getAudioCount: () => appState?.audioEntries?.length || 0,
+    getVideoCount: () => appState?.videoEntries?.length || 0,
+    getPdfCount: () => appState?.pdfEntries?.length || 0,
+    getGestureLockEnabled: () => !!appState?.gestureLockEnabled,
+    getBatchStatusLabel: () => {
+      const st = getVideoBatchStatus();
+      if (st.phase === 'running' || st.phase === 'cooldown' || st.phase === 'waiting-manual') {
+        return `B${st.batchIndex}/${st.totalBatches}`;
+      }
+      const p = loadBatchPrefs();
+      return p.batchSizeGb > 0 ? `${p.batchSizeGb} GB` : 'All';
+    },
+    getThemeLabel: () => getDiyTheme().label,
+    getLockScreenEnabled: () => !!getLockScreenPrefs().enabled,
+    openPlayerSettingsWheel: () => {
+      const openFn = (window as any).__NEXUS_OPEN_PLAYER_SETTINGS__;
+      if (appState?.activeWorkspace !== 'audio') {
+        appState?.setWorkspace('audio');
+        window.setTimeout(() => {
+          const fn = (window as any).__NEXUS_OPEN_PLAYER_SETTINGS__;
+          if (typeof fn === 'function') fn();
+          else {
+            const btn = document.querySelector('[aria-label="Player settings"]') as HTMLButtonElement | null;
+            btn?.click();
+          }
+        }, 70);
+        return;
+      }
+      if (typeof openFn === 'function') openFn();
+      else {
+        const btn = document.querySelector('[aria-label="Player settings"]') as HTMLButtonElement | null;
+        btn?.click();
+      }
+    },
+    openLibraryStats: () => openLibraryStatsPage(),
+    openMonthlyRecap: () => openMonthlyRecapModal(),
+    openVideoBatch: () => openVideoBatchModal(),
+    openVideoToMp3: () => openVideoToMp3(),
+    openDiyThemes: () => openDiyThemeModal({ onToast: (msg) => appState?.showToast(msg) }),
+    openLockScreenSettings: () => openLockScreenSettingsModal(),
+    openLetterColor: () => openLetterColorModal(),
+    openLineColor: () => openLineColorModal(),
+    openDataSaver: () => openDataSaverModal((msg) => appState?.showToast(msg)),
+    openPcWorkflow: () =>
+      openPcWorkflowModal({
+        onDownloadOfflineHtml: appState?.onExportStandaloneHtml,
+        onOpenFolderPicker: appState?.openFolderPicker,
+        onSetMainOpener: () => void requestSetAsMainOpener((m) => appState?.showToast(m)),
+        onOpenSmartPick: isPcSmartPickEnv() ? () => openSmartPick() : undefined,
+        onToast: (m: string) => appState?.showToast(m),
+      }),
+    openPermissions: () => appState?.openPermissions(),
+    openGestureSecurity: () => appState?.openGestureSecurity(),
+    exportBackup: () => appState?.onExportBackup?.(),
+    importBackupFile: (file: File) => appState?.onImportBackupFile?.(file),
+    downloadOfflineHtml: () => appState?.onExportStandaloneHtml?.(),
+    mountBackgroundCard: (el) => mountBackgroundPlaybackSettingsCard(el),
+    mountSongResumeCard: (el) => mountSongResumeSettingsCard(el),
+    mountAutoBackupCard: (el) => mountAutoBackupSettingsCard(el),
+    softRefresh: () => {
+      try {
+        closeModal();
+        refreshAllUI();
+        appState?.showToast('Refreshed memory & storage — tap Reload App if still slow');
+      } catch {
+        // ignore
+      }
+    },
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
 
   initNexusFileOpener({
     openPdf: (entry: HubFileEntry) => {
@@ -3858,6 +3935,8 @@ export function initNexusQuickHub(): void {
     enqueueVideoBatch,
     getVideoBatchStatus,
     shouldAutoBatchVideoFiles,
+    mountSettingsTab,
+    triggerAppReload: () => triggerAppReload((m) => appState?.showToast(m)),
     hydrateVideoFavoritesFromManifest,
     refreshAfterBackupRestore: () => {
       reloadMediaProgressCache();
