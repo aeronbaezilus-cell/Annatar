@@ -783,3 +783,99 @@ export function mountSettingsTab(host: HTMLElement | null): void {
   updateDynamicValues(host);
   void fetchStorageQuota(host);
 }
+
+export function mountSettingsQuickCard(host: HTMLElement | null): void {
+  if (!host) return;
+  if (host.dataset.nxsqReady === '1') {
+    updateDynamicValues(host);
+    void fetchStorageQuota(host);
+    return;
+  }
+  injectStyles();
+  activeHost = host;
+  host.dataset.nxsqReady = '1';
+
+  host.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <div class="nxset-reload-card">
+        <div class="nxset-reload-top">
+          <div class="nxset-reload-ic">${ICONS.reload}</div>
+          <div style="min-width:0;flex:1">
+            <p class="nxset-reload-heading">Reload App (Fix Lag)</p>
+            <p class="nxset-reload-desc">Tap when the player slows down after uploading videos or songs. All saved files, folders, playlists &amp; progress stay safe.</p>
+          </div>
+        </div>
+        <div class="nxset-reload-actions">
+          <button type="button" class="nxset-btn-reload" data-act="reload">
+            ${ICONS.reload}
+            <span>Reload App Now</span>
+          </button>
+          <button type="button" class="nxset-btn-soft" data-act="soft-refresh">
+            ${ICONS.spark}
+            <span>Free Memory</span>
+          </button>
+        </div>
+        <div class="nxset-quota-row">
+          <div style="display:flex;justify-content:space-between;gap:8px">
+            <span data-nxst-quota-text>Checking storage…</span>
+            <span data-nxset-badge-lib></span>
+          </div>
+          <div class="nxset-bar"><div class="nxset-bar-fill" data-nxst-quota-fill></div></div>
+        </div>
+      </div>
+
+      <button type="button" class="nxset-row" data-act="batch-video">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic">${ICONS.upload}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Batch Video Import (1 GB each)</span>
+            <span class="nxset-row-sub">Add 100+ videos safely per GB without freezing</span>
+          </span>
+        </span>
+        <span class="nxset-badge" data-nxset-badge-batch>1 GB</span>
+      </button>
+
+      <div class="nxset-grid-2">
+        <button type="button" class="nxset-mini-btn" data-act="mp3">${ICONS.music}<span>Video to MP3</span></button>
+        <button type="button" class="nxset-mini-btn" data-act="pc-workflow">${ICONS.desktop}<span>PC Shortcuts</span></button>
+      </div>
+    </div>
+  `;
+
+  const bind = (sel: string, fn: () => void) => {
+    host.querySelectorAll(sel).forEach((el) => {
+      el.addEventListener('click', () => fn());
+    });
+  };
+
+  bind('[data-act="reload"]', () => {
+    host.querySelectorAll('[data-act="reload"]').forEach((b) => {
+      (b as HTMLButtonElement).disabled = true;
+    });
+    triggerAppReload(actions?.showToast);
+  });
+  bind('[data-act="soft-refresh"]', () => {
+    actions?.softRefresh();
+    void fetchStorageQuota(host);
+    updateDynamicValues(host);
+  });
+  bind('[data-act="batch-video"]', () => actions?.openVideoBatch());
+  bind('[data-act="mp3"]', () => actions?.openVideoToMp3());
+  bind('[data-act="pc-workflow"]', () => actions?.openPcWorkflow());
+
+  if (!themeObserver && typeof MutationObserver !== 'undefined') {
+    themeObserver = new MutationObserver(() => {
+      if (activeHost && document.body.contains(activeHost)) {
+        updateDynamicValues(activeHost);
+      }
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-nx-hud', 'data-nx-bg', 'data-nx-accent', 'data-nx-contrast'],
+    });
+  }
+
+  updateDynamicValues(host);
+  void fetchStorageQuota(host);
+}
+

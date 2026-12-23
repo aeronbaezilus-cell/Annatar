@@ -3176,6 +3176,230 @@ async function main() {
     html = html.replace(orig, patch);
   }
 
+  // Step 61: Consolidate all Player Settings features into the single bottom Settings tab
+  // and remove all top/player-bar Settings gear buttons.
+  const nxFindMatchingClose = (src, openIdx, openCh, closeCh) => {
+    let depth = 0;
+    let i = openIdx;
+    while (i < src.length) {
+      const ch = src[i];
+      if (ch === '`' || ch === '"' || ch === "'") {
+        const q = ch;
+        i++;
+        while (i < src.length) {
+          if (src[i] === '\\') { i += 2; continue; }
+          if (src[i] === q) { i++; break; }
+          if (q === '`' && src[i] === '$' && src[i + 1] === '{') {
+            i += 2;
+            let td = 1;
+            while (i < src.length && td > 0) {
+              const c = src[i];
+              if (c === '`' || c === '"' || c === "'") {
+                const q2 = c;
+                i++;
+                while (i < src.length) {
+                  if (src[i] === '\\') { i += 2; continue; }
+                  if (src[i] === q2) { i++; break; }
+                  i++;
+                }
+                continue;
+              }
+              if (c === '{') td++;
+              else if (c === '}') td--;
+              i++;
+            }
+            continue;
+          }
+          i++;
+        }
+        continue;
+      }
+      if (ch === openCh) depth++;
+      else if (ch === closeCh) {
+        depth--;
+        if (depth === 0) return i;
+      }
+      i++;
+    }
+    throw new Error(`Unmatched ${openCh} at ${openIdx}`);
+  };
+
+  const nxSplitTopLevelItems = (src, arrStart, arrEnd) => {
+    const items = [];
+    let i = arrStart + 1;
+    let itemStart = i;
+    let p = 0;
+    let b = 0;
+    let c = 0;
+    while (i < arrEnd) {
+      const ch = src[i];
+      if (ch === '`' || ch === '"' || ch === "'") {
+        const q = ch;
+        i++;
+        while (i < arrEnd) {
+          if (src[i] === '\\') { i += 2; continue; }
+          if (src[i] === q) { i++; break; }
+          if (q === '`' && src[i] === '$' && src[i + 1] === '{') {
+            i += 2;
+            let td = 1;
+            while (i < arrEnd && td > 0) {
+              const tc = src[i];
+              if (tc === '`' || tc === '"' || tc === "'") {
+                const q2 = tc;
+                i++;
+                while (i < arrEnd) {
+                  if (src[i] === '\\') { i += 2; continue; }
+                  if (src[i] === q2) { i++; break; }
+                  i++;
+                }
+                continue;
+              }
+              if (tc === '{') td++;
+              else if (tc === '}') td--;
+              i++;
+            }
+            continue;
+          }
+          i++;
+        }
+        continue;
+      }
+      if (ch === '(') p++;
+      else if (ch === ')') p--;
+      else if (ch === '[') b++;
+      else if (ch === ']') b--;
+      else if (ch === '{') c++;
+      else if (ch === '}') c--;
+      else if (ch === ',' && p === 0 && b === 0 && c === 0) {
+        items.push([itemStart, i]);
+        itemStart = i + 1;
+      }
+      i++;
+    }
+    if (itemStart < arrEnd) items.push([itemStart, arrEnd]);
+    return items;
+  };
+
+  // A. Add nxSettingsOnly prop to DE
+  const deSigOrig = 'var DE=({audioEntries:e,';
+  if (!html.includes(deSigOrig)) throw new Error('Missing Step 61 DE signature');
+  html = html.replace(deSigOrig, 'var DE=({nxSettingsOnly:nxSO=!1,audioEntries:e,');
+
+  // B. Keep single DE instance mounted for both audio and settings tabs; remove separate mountSettingsTab branch
+  const appDeOrig = 'f===`audio`&&(0,$.jsx)(DE,{';
+  if (!html.includes(appDeOrig)) throw new Error('Missing Step 61 App DE render');
+  html = html.replace(appDeOrig, '(f===`audio`||f===`settings`)&&(0,$.jsx)(DE,{nxSettingsOnly:f===`settings`,');
+
+  const oldSettingsBranch =
+    ',f===`settings`&&(0,$.jsx)(`div`,{className:`steady-scroll h-full w-full overflow-y-auto`,ref:el=>{try{el&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.mountSettingsTab&&window.__NEXUS_HUB__.mountSettingsTab(el)}catch{}}})';
+  if (!html.includes(oldSettingsBranch)) throw new Error('Missing Step 61 old settings branch');
+  html = html.replace(oldSettingsBranch, '');
+
+  // C. Redirect __NEXUS_OPEN_PLAYER_SETTINGS__ safely to the bottom Settings tab
+  const oldOpenPs = 'window.__NEXUS_OPEN_PLAYER_SETTINGS__=()=>sr(!0);';
+  if (!html.includes(oldOpenPs)) throw new Error('Missing Step 61 __NEXUS_OPEN_PLAYER_SETTINGS__');
+  html = html.replace(oldOpenPs, 'window.__NEXUS_OPEN_PLAYER_SETTINGS__=()=>T(`settings`);');
+
+  // D. Remove all 4 top/player-bar Settings gear buttons (header, mini/desktop bar, More menu, fullscreen Now Playing)
+  for (const [label, needle, commaMode] of [
+    [
+      'headerGear',
+      '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>sr(!0),"aria-label":`Player settings`,title:`Player Settings`',
+      'before',
+    ],
+    [
+      'miniBarGear',
+      '(0,$.jsx)(`button`,{type:`button`,onClick:()=>sr(!0),"aria-label":`Player settings`,className:`flex h-9 w-9',
+      'after',
+    ],
+    [
+      'menuItemSettings',
+      '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{tr(!1),sr(!0)}',
+      'before',
+    ],
+    [
+      'fullPlayerGear',
+      '(0,$.jsx)(`button`,{type:`button`,onClick:()=>sr(!0),"aria-label":`Player settings`,className:`nexus-hud-np-c2btn',
+      'none',
+    ],
+  ]) {
+    const s = html.indexOf(needle);
+    if (s === -1) throw new Error(`Missing Step 61 ${label}`);
+    const prefixLen = needle.startsWith('(0,$.jsx)(') ? '(0,$.jsx)'.length : '(0,$.jsxs)'.length;
+    const end = nxFindMatchingClose(html, s + prefixLen, '(', ')') + 1;
+    let rmStart = s;
+    let rmEnd = end;
+    if (commaMode === 'before') {
+      if (html[rmStart - 1] !== ',') throw new Error(`Expected leading comma before ${label}`);
+      rmStart -= 1;
+    } else if (commaMode === 'after') {
+      if (html[rmEnd] !== ',') throw new Error(`Expected trailing comma after ${label}`);
+      rmEnd += 1;
+    }
+    html = html.slice(0, rmStart) + html.slice(rmEnd);
+  }
+
+  // E. Convert Player Settings dialog (child [13]) to inline full-page Settings view when nxSO is true,
+  //    and hide header/list/smart-pick bar/mini bar (children [0..3]) when nxSO is true.
+  const psHeaderTitleOrig = 'children:`Player Settings`})]}),';
+  if (!html.includes(psHeaderTitleOrig)) throw new Error('Missing Step 61 PS header title');
+  html = html.replace(psHeaderTitleOrig, 'children:`Settings`})]}),');
+
+  const psCloseBtnOrig =
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>sr(!1),"aria-label":`Close settings`,className:`nexus-ps-close flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-800 hover:text-white`,children:(0,$.jsx)(nn,{className:`h-5 w-5`})})';
+  if (!html.includes(psCloseBtnOrig)) throw new Error('Missing Step 61 PS close button');
+  html = html.replace(psCloseBtnOrig, `!nxSO&&${psCloseBtnOrig}`);
+
+  const psFirstCardMountOrig =
+    '(0,$.jsx)(`div`,{ref:e=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.mountLibraryStatsSettingsCard&&window.__NEXUS_HUB__.mountLibraryStatsSettingsCard(e)}catch{}}}),';
+  if (!html.includes(psFirstCardMountOrig)) throw new Error('Missing Step 61 Library Stats mount anchor');
+  html = html.replace(
+    psFirstCardMountOrig,
+    '(0,$.jsx)(`div`,{ref:e=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.mountSettingsQuickCard&&window.__NEXUS_HUB__.mountSettingsQuickCard(e)}catch{}}}),' +
+      psFirstCardMountOrig
+  );
+
+  const smartPickToggleOrig = 'onClick:()=>{Ca.togglePickMode(),sr(!1)},className:`nexus-ps-card nexus-ps-slate flex min-h-[46px]';
+  if (!html.includes(smartPickToggleOrig)) throw new Error('Missing Step 61 Smart Pick toggle');
+  html = html.replace(
+    smartPickToggleOrig,
+    'onClick:()=>{Ca.togglePickMode(),sr(!1),nxSO&&T(`audio`)},className:`nexus-ps-card nexus-ps-slate flex min-h-[46px]'
+  );
+
+  const psDialogOpenOrig =
+    'or&&(0,$.jsx)(`div`,{className:`fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center sm:p-4`,onClick:()=>sr(!1),children:(0,$.jsxs)(`div`,{onClick:e=>e.stopPropagation(),role:`dialog`,"aria-modal":`true`,"aria-label":`Player settings`,className:`nexus-ps-dialog relative max-h-[88dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl border border-zinc-800 bg-[#141418] p-5 text-zinc-100 sm:rounded-2xl`,children:[';
+  if (!html.includes(psDialogOpenOrig)) throw new Error('Missing Step 61 PS dialog opener');
+  html = html.replace(
+    psDialogOpenOrig,
+    '(or||nxSO)&&(0,$.jsx)(`div`,{className:nxSO?`steady-scroll h-full w-full overflow-y-auto`:`fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center sm:p-4`,onClick:nxSO?void 0:()=>sr(!1),children:(0,$.jsxs)(`div`,{onClick:e=>e.stopPropagation(),role:nxSO?`region`:`dialog`,"aria-modal":nxSO?void 0:`true`,"aria-label":`Settings`,className:nxSO?`nexus-ps-dialog nexus-ps-inline relative mx-auto w-full max-w-2xl space-y-4 px-3.5 pt-4 pb-28 text-zinc-100`:`nexus-ps-dialog relative max-h-[88dvh] w-full max-w-md space-y-4 overflow-y-auto rounded-t-3xl border border-zinc-800 bg-[#141418] p-5 text-zinc-100 sm:rounded-2xl`,children:['
+  );
+
+  // Wrap DE children [0..3] with !nxSO&&(...) from end to start so indices stay valid
+  const deRetIdx = html.indexOf('return(0,$.jsxs)(`div`,{className:`nexus-hud-de ');
+  if (deRetIdx === -1) throw new Error('Missing Step 61 DE return');
+  const deChKey = html.indexOf('children:[', deRetIdx);
+  const deArrStart = deChKey + 'children:'.length;
+  const deArrEnd = nxFindMatchingClose(html, deArrStart, '[', ']');
+  const deChildren = nxSplitTopLevelItems(html, deArrStart, deArrEnd);
+  if (deChildren.length !== 20) {
+    throw new Error(`Expected 20 DE children in Step 61, got ${deChildren.length}`);
+  }
+  for (let ci = 3; ci >= 0; ci--) {
+    const [cs, ce] = deChildren[ci];
+    html = html.slice(0, cs) + `!nxSO&&(${html.slice(cs, ce)})` + html.slice(ce);
+  }
+
+  // Flat edge-to-edge styling for inline Settings view (respects default, OLED, OLED-HC, Parchment, Filigree & Cyber HUD)
+  const inlinePsCss =
+    '.nexus-ps-dialog.nexus-ps-inline{max-height:none!important;overflow:visible!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;background-image:none!important;}' +
+    '.nexus-ps-dialog.nexus-ps-inline .nexus-ps-top-ticks{display:none!important;}' +
+    'html[data-nx-ps="on"] .nexus-ps-dialog.nexus-ps-inline{border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;background-image:none!important;}' +
+    'html[data-nx-bg="oled"] .nexus-ps-dialog.nexus-ps-inline,html[data-nx-bg="oled-hc"] .nexus-ps-dialog.nexus-ps-inline{background:#000000!important;}' +
+    'html[data-nx-skin="parchment"] .nexus-ps-dialog.nexus-ps-inline,html[data-nx-skin="filigree"] .nexus-ps-dialog.nexus-ps-inline{background:transparent!important;background-image:none!important;}';
+  const nxInlineHeadCloseIdx = html.indexOf('</head>');
+  if (nxInlineHeadCloseIdx === -1) throw new Error('Missing </head> for Step 61 inline CSS');
+  html = html.slice(0, nxInlineHeadCloseIdx) + `<style id="nexus-ps-inline-styles">${inlinePsCss}</style>` + html.slice(nxInlineHeadCloseIdx);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,

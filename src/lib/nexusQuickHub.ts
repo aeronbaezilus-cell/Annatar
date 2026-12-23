@@ -134,6 +134,7 @@ import {
 } from './nexusVideoBatchImport';
 import {
   mountSettingsTab,
+  mountSettingsQuickCard,
   setSettingsTabActions,
   triggerAppReload,
 } from './nexusSettingsTab';
@@ -3250,23 +3251,8 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     getThemeLabel: () => getDiyTheme().label,
     getLockScreenEnabled: () => !!getLockScreenPrefs().enabled,
     openPlayerSettingsWheel: () => {
-      const openFn = (window as any).__NEXUS_OPEN_PLAYER_SETTINGS__;
-      if (appState?.activeWorkspace !== 'audio') {
-        appState?.setWorkspace('audio');
-        window.setTimeout(() => {
-          const fn = (window as any).__NEXUS_OPEN_PLAYER_SETTINGS__;
-          if (typeof fn === 'function') fn();
-          else {
-            const btn = document.querySelector('[aria-label="Player settings"]') as HTMLButtonElement | null;
-            btn?.click();
-          }
-        }, 70);
-        return;
-      }
-      if (typeof openFn === 'function') openFn();
-      else {
-        const btn = document.querySelector('[aria-label="Player settings"]') as HTMLButtonElement | null;
-        btn?.click();
+      if (appState?.activeWorkspace !== 'settings') {
+        appState?.setWorkspace('settings');
       }
     },
     openLibraryStats: () => openLibraryStatsPage(),
@@ -3936,6 +3922,7 @@ export function initNexusQuickHub(): void {
     getVideoBatchStatus,
     shouldAutoBatchVideoFiles,
     mountSettingsTab,
+    mountSettingsQuickCard,
     triggerAppReload: () => triggerAppReload((m) => appState?.showToast(m)),
     hydrateVideoFavoritesFromManifest,
     refreshAfterBackupRestore: () => {
