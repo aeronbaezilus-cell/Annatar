@@ -3509,6 +3509,37 @@ async function main() {
     );
   }
 
+  // Step 64: Probe all candidate server URLs for downloaded apps and explain clearly if falling back to phone voice
+  const sTOrig =
+    'async function sT(e){if(typeof navigator<`u`&&navigator.onLine===!1)return!1;let t=rT(e);if(!t&&!eT()&&!nT()&&!tT())return!0;let n=aT(t),r=$w.get(n),i=r!=null&&r.ok?12e4:45e3;if(r&&Date.now()-r.checkedAt<i)return r.ok;let a=new AbortController,o=setTimeout(()=>a.abort(),4500);try{let e=await fetch(n,{method:`GET`,signal:a.signal});if(clearTimeout(o),!e.ok||!(e.headers.get(`content-type`)||``).includes(`application/json`))return $w.set(n,{ok:!1,checkedAt:Date.now()}),!1;let t=await e.json(),r=!!(t.ok&&t.hasGeminiKey);return $w.set(n,{ok:r,checkedAt:Date.now()}),r}catch{return clearTimeout(o),$w.set(n,{ok:!1,checkedAt:Date.now()}),!1}}';
+  if (!html.includes(sTOrig)) throw new Error('Missing Step 64 sT() health check');
+  html = html.replace(
+    sTOrig,
+    'async function sT(e){if(typeof navigator<`u`&&navigator.onLine===!1)return!1;let t=rT(e);if(!t&&!eT()&&!nT()&&!tT())return!0;let __c=[];if(t)__c.push(t);else{if(typeof window<`u`&&Array.isArray(window.__NEXUS_SERVER_CANDIDATES__))for(let u of window.__NEXUS_SERVER_CANDIDATES__){let nu=rT(u);nu&&!__c.includes(nu)&&__c.push(nu)}if(typeof window<`u`&&window.__NEXUS_SERVER_URL__){let nu=rT(window.__NEXUS_SERVER_URL__);nu&&!__c.includes(nu)&&__c.push(nu)}let dz=rT(Zw);dz&&!__c.includes(dz)&&__c.push(dz)}for(let base of __c){let n=`${base}/api/health`,r=$w.get(n),i=r!=null&&r.ok?12e4:1e4;if(r&&Date.now()-r.checkedAt<i){if(r.ok){try{window.__NEXUS_ACTIVE_TTS_BASE__=base}catch{}return!0}continue}let a=new AbortController,o=setTimeout(()=>a.abort(),4500);try{let resp=await fetch(n,{method:`GET`,signal:a.signal});if(clearTimeout(o),!resp.ok||!(resp.headers.get(`content-type`)||``).includes(`application/json`)){$w.set(n,{ok:!1,checkedAt:Date.now()});continue}let data=await resp.json(),ok=!!(data.ok&&data.hasGeminiKey);if($w.set(n,{ok,checkedAt:Date.now()}),ok){try{window.__NEXUS_ACTIVE_TTS_BASE__=base}catch{}return!0}}catch{clearTimeout(o),$w.set(n,{ok:!1,checkedAt:Date.now()})}}return!1}',
+  );
+
+  const iTOrig =
+    'function iT(e){let t=rT(e);if(t)return`${t}/api/tts`;if(eT()||nT()||tT()){let w=typeof window<`u`&&window.__NEXUS_SERVER_URL__?rT(window.__NEXUS_SERVER_URL__):``;return`${w||Zw}/api/tts`}return`/api/tts`}';
+  if (!html.includes(iTOrig)) throw new Error('Missing Step 64 iT()');
+  html = html.replace(
+    iTOrig,
+    'function iT(e){let t=rT(e);if(t)return`${t}/api/tts`;if(eT()||nT()||tT()){let ab=typeof window<`u`&&window.__NEXUS_ACTIVE_TTS_BASE__?rT(window.__NEXUS_ACTIVE_TTS_BASE__):``,w=typeof window<`u`&&window.__NEXUS_SERVER_URL__?rT(window.__NEXUS_SERVER_URL__):``;return`${ab||w||Zw}/api/tts`}return`/api/tts`}',
+  );
+
+  const silentHealthFallbackOrig = 'if(!await sT(u)){p();return}';
+  if (!html.includes(silentHealthFallbackOrig)) throw new Error('Missing Step 64 silent fallback gate');
+  html = html.replace(
+    silentHealthFallbackOrig,
+    'if(!await sT(u)){me(typeof navigator<`u`&&navigator.onLine===!1?`Offline: using phone voice. Previously played pages still replay in natural voice.`:`Natural voice server unreachable (publish the app for Arthur/Clara/Victor in the downloaded APK/HTML) — using phone voice.`);p();return}',
+  );
+
+  const silentCatchFallbackOrig = 'catch(e){if(clearTimeout(y),(e==null?void 0:e.name)===`AbortError`&&!g)return;p()}';
+  if (!html.includes(silentCatchFallbackOrig)) throw new Error('Missing Step 64 silent catch fallback');
+  html = html.replace(
+    silentCatchFallbackOrig,
+    'catch(e){if(clearTimeout(y),(e==null?void 0:e.name)===`AbortError`&&!g)return;me(`Could not reach natural AI voice right now — using phone voice.`);p()}',
+  );
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
