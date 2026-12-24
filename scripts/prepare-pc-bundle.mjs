@@ -80,6 +80,10 @@ function copyCommonAssets(targetDir) {
       fs.copyFileSync(icon512, path.join(targetDir, 'pwa-512x512.png'));
     }
   }
+  const srcVoices = path.join(rootDir, 'public/assets/voices');
+  if (fs.existsSync(srcVoices)) {
+    fs.cpSync(srcVoices, path.join(targetDir, 'assets/voices'), { recursive: true, force: true });
+  }
   copyFfmpegBundle(path.join(targetDir, 'ffmpeg'));
 }
 

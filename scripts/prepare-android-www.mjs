@@ -36,6 +36,12 @@ function main() {
     fs.copyFileSync(webManifest, path.join(wwwDir, 'manifest.webmanifest'));
   }
 
+  // 3b. Copy generated natural English voice preview MP3s
+  const srcVoices = path.join(rootDir, 'public/assets/voices');
+  if (fs.existsSync(srcVoices)) {
+    fs.cpSync(srcVoices, path.join(wwwDir, 'assets/voices'), { recursive: true, force: true });
+  }
+
   // 4. Copy offline WASM FFmpeg core into www/ffmpeg/ and assemble split .aa/.ab chunks
   const srcFfmpeg = path.join(rootDir, 'public/ffmpeg');
   const destFfmpeg = path.join(wwwDir, 'ffmpeg');

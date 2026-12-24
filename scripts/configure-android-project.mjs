@@ -177,8 +177,26 @@ function patchManifest() {
     xml = xml.replace('</activity>', `${openerFilters}\n        </activity>`);
   }
 
+  if (!xml.includes('android.intent.action.TTS_SERVICE')) {
+    const ttsQuery = [
+      '    <queries>',
+      '        <intent>',
+      '            <action android:name="android.intent.action.TTS_SERVICE" />',
+      '        </intent>',
+      '    </queries>',
+    ].join('\n');
+    if (xml.includes('</queries>')) {
+      xml = xml.replace(
+        '</queries>',
+        '        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>',
+      );
+    } else {
+      xml = xml.replace('<application', `${ttsQuery}\n\n    <application`);
+    }
+  }
+
   fs.writeFileSync(manifestPath, xml, 'utf8');
-  console.log('Patched AndroidManifest.xml with media playback service, file opener intents, and storage permissions.');
+  console.log('Patched AndroidManifest.xml with media playback service, TTS service query, file opener intents, and storage permissions.');
 }
 
 function patchDrawables() {
@@ -5330,10 +5348,523 @@ public class LockScreenActivity extends Activity {
 }
 `;
 
+  const textToSpeechJava = `package ${pkgName};
+
+import android.content.Context;
+import android.content.Intent;
+import android.media.AudioAttributes;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+
+@CapacitorPlugin(name = "TextToSpeech")
+public class TextToSpeechPlugin extends Plugin {
+    private static final long INIT_TIMEOUT_MS = 8000L;
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Object initLock = new Object();
+    private final List<InitWaiter> waiters = new ArrayList<>();
+    private final Map<String, PluginCall> pendingCalls = new ConcurrentHashMap<>();
+    private final AtomicInteger utteranceSeq = new AtomicInteger(1);
+
+    private volatile TextToSpeech tts;
+    private volatile boolean ttsReady = false;
+    private volatile boolean initInProgress = false;
+    private final List<Voice> cachedVoices = Collections.synchronizedList(new ArrayList<>());
+
+    private interface InitWaiter {
+        void onReady(TextToSpeech engine);
+        void onFailure(String message);
+    }
+
+    private void ensureTtsReady(InitWaiter waiter) {
+        synchronized (initLock) {
+            if (ttsReady && tts != null) {
+                waiter.onReady(tts);
+                return;
+            }
+            waiters.add(waiter);
+            if (initInProgress) {
+                return;
+            }
+            initInProgress = true;
+        }
+
+        mainHandler.post(() -> {
+            final Context appCtx = getContext() != null ? getContext().getApplicationContext() : null;
+            if (appCtx == null) {
+                failInit("Android context unavailable for Text-to-Speech.");
+                return;
+            }
+
+            final Runnable timeoutTask = () -> {
+                boolean timedOut;
+                synchronized (initLock) {
+                    timedOut = initInProgress && !ttsReady;
+                }
+                if (timedOut) {
+                    failInit("Android Speech engine timed out starting up. Check Google Speech Services or tap Install Android HD Voices.");
+                }
+            };
+            mainHandler.postDelayed(timeoutTask, INIT_TIMEOUT_MS);
+
+            try {
+                final TextToSpeech[] holder = new TextToSpeech[1];
+                holder[0] = new TextToSpeech(appCtx, status -> {
+                    mainHandler.removeCallbacks(timeoutTask);
+                    if (status == TextToSpeech.SUCCESS && holder[0] != null) {
+                        configureEngine(holder[0]);
+                        List<InitWaiter> toNotify;
+                        synchronized (initLock) {
+                            tts = holder[0];
+                            ttsReady = true;
+                            initInProgress = false;
+                            toNotify = new ArrayList<>(waiters);
+                            waiters.clear();
+                        }
+                        refreshVoiceCache(holder[0]);
+                        for (InitWaiter w : toNotify) {
+                            try {
+                                w.onReady(holder[0]);
+                            } catch (Throwable ignored) {}
+                        }
+                    } else {
+                        try {
+                            if (holder[0] != null) holder[0].shutdown();
+                        } catch (Throwable ignored) {}
+                        failInit("Android Speech engine could not initialize (status " + status + "). Install or enable Speech Services by Google.");
+                    }
+                });
+            } catch (Throwable err) {
+                mainHandler.removeCallbacks(timeoutTask);
+                failInit("Android Speech engine error: " + (err.getMessage() != null ? err.getMessage() : err.toString()));
+            }
+        });
+    }
+
+    private void failInit(String message) {
+        List<InitWaiter> toNotify;
+        synchronized (initLock) {
+            ttsReady = false;
+            initInProgress = false;
+            toNotify = new ArrayList<>(waiters);
+            waiters.clear();
+        }
+        for (InitWaiter w : toNotify) {
+            try {
+                w.onFailure(message);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private void configureEngine(TextToSpeech engine) {
+        try {
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build();
+            engine.setAudioAttributes(attrs);
+        } catch (Throwable ignored) {}
+
+        try {
+            engine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override
+                public void onStart(String utteranceId) {}
+
+                @Override
+                public void onDone(String utteranceId) {
+                    PluginCall call = utteranceId != null ? pendingCalls.remove(utteranceId) : null;
+                    if (call != null) {
+                        call.resolve();
+                    }
+                }
+
+                @Override
+                public void onStop(String utteranceId, boolean interrupted) {
+                    PluginCall call = utteranceId != null ? pendingCalls.remove(utteranceId) : null;
+                    if (call != null) {
+                        call.resolve();
+                    }
+                }
+
+                @Override
+                @Deprecated
+                public void onError(String utteranceId) {
+                    PluginCall call = utteranceId != null ? pendingCalls.remove(utteranceId) : null;
+                    if (call != null) {
+                        call.reject("Speech synthesis failed for this page.");
+                    }
+                }
+
+                @Override
+                public void onError(String utteranceId, int errorCode) {
+                    PluginCall call = utteranceId != null ? pendingCalls.remove(utteranceId) : null;
+                    if (call != null) {
+                        call.reject("Speech synthesis error (code " + errorCode + ").");
+                    }
+                }
+            });
+        } catch (Throwable ignored) {}
+    }
+
+    private List<Voice> refreshVoiceCache(TextToSpeech engine) {
+        List<Voice> list = new ArrayList<>();
+        try {
+            Set<Voice> raw = engine.getVoices();
+            if (raw != null) {
+                for (Voice v : raw) {
+                    if (v != null) {
+                        list.add(v);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        Collections.sort(list, new Comparator<Voice>() {
+            @Override
+            public int compare(Voice a, Voice b) {
+                boolean aLocal = !a.isNetworkConnectionRequired();
+                boolean bLocal = !b.isNetworkConnectionRequired();
+                if (aLocal != bLocal) return aLocal ? -1 : 1;
+                int aq = a.getQuality();
+                int bq = b.getQuality();
+                if (aq != bq) return Integer.compare(bq, aq);
+                String al = a.getLocale() != null ? a.getLocale().toLanguageTag() : "";
+                String bl = b.getLocale() != null ? b.getLocale().toLanguageTag() : "";
+                int lc = al.compareToIgnoreCase(bl);
+                if (lc != 0) return lc;
+                String an = a.getName() != null ? a.getName() : "";
+                String bn = b.getName() != null ? b.getName() : "";
+                return an.compareToIgnoreCase(bn);
+            }
+        });
+
+        synchronized (cachedVoices) {
+            cachedVoices.clear();
+            cachedVoices.addAll(list);
+        }
+        return list;
+    }
+
+    private void resolveAllPending() {
+        List<PluginCall> calls = new ArrayList<>(pendingCalls.values());
+        pendingCalls.clear();
+        for (PluginCall c : calls) {
+            try {
+                c.resolve();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private Locale parseLocale(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return Locale.getDefault();
+        }
+        String normalized = raw.trim().replace('_', '-');
+        try {
+            Locale loc = Locale.forLanguageTag(normalized);
+            if (loc != null && loc.getLanguage() != null && !loc.getLanguage().isEmpty()) {
+                return loc;
+            }
+        } catch (Throwable ignored) {}
+        return Locale.US;
+    }
+
+    @PluginMethod
+    public void speak(PluginCall call) {
+        final String text = call.getString("text", "");
+        if (text == null || text.trim().isEmpty()) {
+            call.resolve();
+            return;
+        }
+        final String lang = call.getString("lang", "en-US");
+        final float rate = Math.max(0.1f, Math.min(4.0f, call.getFloat("rate", 1.0f)));
+        final float pitch = Math.max(0.1f, Math.min(4.0f, call.getFloat("pitch", 1.0f)));
+        final float volume = Math.max(0.0f, Math.min(1.0f, call.getFloat("volume", 1.0f)));
+        final int queueStrategy = call.getInt("queueStrategy", TextToSpeech.QUEUE_FLUSH);
+
+        Integer parsedVoiceIndex = null;
+        String parsedVoiceName = null;
+        try {
+            if (call.getData() != null && call.getData().has("voice") && !call.getData().isNull("voice")) {
+                Object rawVoice = call.getData().opt("voice");
+                if (rawVoice instanceof Number) {
+                    parsedVoiceIndex = ((Number) rawVoice).intValue();
+                } else if (rawVoice instanceof String) {
+                    parsedVoiceName = (String) rawVoice;
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        final Integer voiceIndex = parsedVoiceIndex;
+        final String voiceName = parsedVoiceName;
+
+        ensureTtsReady(new InitWaiter() {
+            @Override
+            public void onReady(TextToSpeech engine) {
+                mainHandler.post(() -> {
+                    try {
+                        engine.setSpeechRate(rate);
+                        engine.setPitch(pitch);
+
+                        boolean voiceApplied = false;
+                        List<Voice> voices;
+                        synchronized (cachedVoices) {
+                            voices = new ArrayList<>(cachedVoices);
+                        }
+                        if (voices.isEmpty()) {
+                            voices = refreshVoiceCache(engine);
+                        }
+
+                        if (voiceIndex != null && voiceIndex >= 0 && voiceIndex < voices.size()) {
+                            try {
+                                int res = engine.setVoice(voices.get(voiceIndex));
+                                voiceApplied = (res == TextToSpeech.SUCCESS);
+                            } catch (Throwable ignored) {}
+                        } else if (voiceName != null && !voiceName.isEmpty()) {
+                            for (Voice v : voices) {
+                                if (voiceName.equals(v.getName())) {
+                                    try {
+                                        int res = engine.setVoice(v);
+                                        voiceApplied = (res == TextToSpeech.SUCCESS);
+                                    } catch (Throwable ignored) {}
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (!voiceApplied) {
+                            Locale targetLocale = parseLocale(lang);
+                            int langRes = engine.setLanguage(targetLocale);
+                            if (langRes == TextToSpeech.LANG_MISSING_DATA || langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                                engine.setLanguage(Locale.getDefault());
+                            }
+                        }
+
+                        if (queueStrategy == TextToSpeech.QUEUE_FLUSH) {
+                            resolveAllPending();
+                        }
+
+                        String utteranceId = "nexus-tts-" + utteranceSeq.getAndIncrement();
+                        pendingCalls.put(utteranceId, call);
+
+                        Bundle params = new Bundle();
+                        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume);
+                        params.putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, utteranceId);
+
+                        int maxLen = TextToSpeech.getMaxSpeechInputLength();
+                        String speakText = text.length() > maxLen && maxLen > 100
+                            ? text.substring(0, maxLen)
+                            : text;
+
+                        int result = engine.speak(speakText, queueStrategy, params, utteranceId);
+                        if (result == TextToSpeech.ERROR) {
+                            pendingCalls.remove(utteranceId);
+                            call.reject("Android Speech engine could not speak this text.");
+                        }
+                    } catch (Throwable err) {
+                        call.reject("Speech playback failed: " + (err.getMessage() != null ? err.getMessage() : err.toString()));
+                    }
+                });
+            }
+
+            @Override
+            public void onFailure(String message) {
+                call.reject(message);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void stop(PluginCall call) {
+        resolveAllPending();
+        final TextToSpeech engine = tts;
+        if (engine != null) {
+            mainHandler.post(() -> {
+                try {
+                    engine.stop();
+                } catch (Throwable ignored) {}
+                call.resolve();
+            });
+            return;
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getSupportedLanguages(PluginCall call) {
+        ensureTtsReady(new InitWaiter() {
+            @Override
+            public void onReady(TextToSpeech engine) {
+                JSArray arr = new JSArray();
+                Set<String> seen = new LinkedHashSet<>();
+                try {
+                    Set<Locale> locales = engine.getAvailableLanguages();
+                    if (locales != null) {
+                        List<String> tags = new ArrayList<>();
+                        for (Locale loc : locales) {
+                            if (loc != null) {
+                                String tag = loc.toLanguageTag();
+                                if (tag != null && !tag.isEmpty() && !"und".equals(tag)) {
+                                    tags.add(tag);
+                                }
+                            }
+                        }
+                        Collections.sort(tags, String::compareToIgnoreCase);
+                        seen.addAll(tags);
+                    }
+                } catch (Throwable ignored) {}
+                if (seen.isEmpty()) {
+                    seen.add(Locale.getDefault().toLanguageTag());
+                }
+                for (String tag : seen) {
+                    arr.put(tag);
+                }
+                JSObject ret = new JSObject();
+                ret.put("languages", arr);
+                call.resolve(ret);
+            }
+
+            @Override
+            public void onFailure(String message) {
+                call.reject(message);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void getSupportedVoices(PluginCall call) {
+        ensureTtsReady(new InitWaiter() {
+            @Override
+            public void onReady(TextToSpeech engine) {
+                List<Voice> voices = refreshVoiceCache(engine);
+                Voice defaultVoice = null;
+                try {
+                    defaultVoice = engine.getDefaultVoice();
+                } catch (Throwable ignored) {}
+                String defaultName = defaultVoice != null ? defaultVoice.getName() : "";
+
+                JSArray arr = new JSArray();
+                for (Voice v : voices) {
+                    JSObject item = new JSObject();
+                    String name = v.getName() != null ? v.getName() : "Android Voice";
+                    String langTag = v.getLocale() != null ? v.getLocale().toLanguageTag() : Locale.getDefault().toLanguageTag();
+                    item.put("voiceURI", name);
+                    item.put("name", name);
+                    item.put("lang", langTag);
+                    item.put("localService", !v.isNetworkConnectionRequired());
+                    item.put("default", !defaultName.isEmpty() && defaultName.equals(name));
+                    arr.put(item);
+                }
+                JSObject ret = new JSObject();
+                ret.put("voices", arr);
+                call.resolve(ret);
+            }
+
+            @Override
+            public void onFailure(String message) {
+                call.reject(message);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void isLanguageSupported(PluginCall call) {
+        final String lang = call.getString("lang", "en-US");
+        ensureTtsReady(new InitWaiter() {
+            @Override
+            public void onReady(TextToSpeech engine) {
+                boolean supported = false;
+                try {
+                    int res = engine.isLanguageAvailable(parseLocale(lang));
+                    supported = res >= TextToSpeech.LANG_AVAILABLE;
+                } catch (Throwable ignored) {}
+                JSObject ret = new JSObject();
+                ret.put("supported", supported);
+                call.resolve(ret);
+            }
+
+            @Override
+            public void onFailure(String message) {
+                JSObject ret = new JSObject();
+                ret.put("supported", false);
+                call.resolve(ret);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void openInstall(PluginCall call) {
+        Context ctx = getContext();
+        if (ctx == null) {
+            call.reject("Android context unavailable.");
+            return;
+        }
+        Intent[] candidates = new Intent[] {
+            new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA),
+            new Intent("com.android.settings.TTS_SETTINGS"),
+            new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),
+        };
+        for (Intent intent : candidates) {
+            try {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (intent.resolveActivity(ctx.getPackageManager()) != null) {
+                    ctx.startActivity(intent);
+                    call.resolve();
+                    return;
+                }
+            } catch (Throwable ignored) {}
+        }
+        call.reject("Could not open Android Text-to-Speech settings on this device.");
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        resolveAllPending();
+        final TextToSpeech engine = tts;
+        tts = null;
+        ttsReady = false;
+        if (engine != null) {
+            try {
+                engine.stop();
+            } catch (Throwable ignored) {}
+            try {
+                engine.shutdown();
+            } catch (Throwable ignored) {}
+        }
+        super.handleOnDestroy();
+    }
+}
+`;
+
   fs.writeFileSync(path.join(javaPkgDir, 'MediaNotificationService.java'), serviceJava, 'utf8');
   fs.writeFileSync(path.join(javaPkgDir, 'MediaNotificationPlugin.java'), pluginJava, 'utf8');
   fs.writeFileSync(path.join(javaPkgDir, 'InternalStoragePlugin.java'), internalStorageJava, 'utf8');
   fs.writeFileSync(path.join(javaPkgDir, 'LockScreenActivity.java'), lockScreenJava, 'utf8');
+  fs.writeFileSync(path.join(javaPkgDir, 'TextToSpeechPlugin.java'), textToSpeechJava, 'utf8');
 
   let updatedMain = mainSrc;
   if (!updatedMain.includes('import android.app.ActivityManager;')) {
@@ -5424,6 +5955,12 @@ public class LockScreenActivity extends Activity {
     updatedMain = updatedMain.replace(
       'super.onCreate(savedInstanceState);',
       'registerPlugin(MediaNotificationPlugin.class);\n        super.onCreate(savedInstanceState);',
+    );
+  }
+  if (!updatedMain.includes('registerPlugin(TextToSpeechPlugin.class)')) {
+    updatedMain = updatedMain.replace(
+      'super.onCreate(savedInstanceState);',
+      'registerPlugin(TextToSpeechPlugin.class);\n        super.onCreate(savedInstanceState);',
     );
   }
   if (!updatedMain.includes('__NEXUS_BACK_HANDLER__')) {
@@ -5540,7 +6077,7 @@ public class LockScreenActivity extends Activity {
     fs.writeFileSync(mainActivityFile, updatedMain, 'utf8');
   }
 
-  console.log(`Injected InternalStoragePlugin, MediaNotificationPlugin & MediaNotificationService in ${pkgName}.`);
+  console.log(`Injected InternalStoragePlugin, MediaNotificationPlugin, TextToSpeechPlugin & MediaNotificationService in ${pkgName}.`);
 }
 
 function patchGradle() {
@@ -5554,8 +6091,8 @@ function patchGradle() {
 
   let gradle = fs.readFileSync(buildGradlePath, 'utf8');
   gradle = gradle
-    .replace(/versionCode\s+\d+/, 'versionCode 8')
-    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.8"');
+    .replace(/versionCode\s+\d+/, 'versionCode 10')
+    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.10"');
 
   if (fs.existsSync(destKeystore) && !gradle.includes('nexus-debug.p12')) {
     const signingBlock = `
@@ -5577,7 +6114,7 @@ function patchGradle() {
   }
 
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
-  console.log('Configured versionCode 8 (v1.0.8), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
+  console.log('Configured versionCode 10 (v1.0.10), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
 }
 
 function patchFilePaths() {

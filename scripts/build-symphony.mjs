@@ -3400,6 +3400,115 @@ async function main() {
   if (nxInlineHeadCloseIdx === -1) throw new Error('Missing </head> for Step 61 inline CSS');
   html = html.slice(0, nxInlineHeadCloseIdx) + `<style id="nexus-ps-inline-styles">${inlinePsCss}</style>` + html.slice(nxInlineHeadCloseIdx);
 
+  // Step 62: Route PDF Reader AI voices to the live dramatic Gemini 3.8 TTS server
+  for (const [label, orig, patch] of [
+    [
+      'Step 62 live TTS server default URL',
+      'var Zw=`https://ais-pre-iobwwoq4lomt4vax7zs6bl-854876328213.us-east1.run.app`',
+      'var Zw=`https://ais-pre-fk3ltiu2rsvzjmxfucyyis-771219631866.us-west2.run.app`',
+    ],
+    [
+      'Step 62 prefer injected server URL for /api/tts',
+      'function iT(e){let t=rT(e);return t?`${t}/api/tts`:eT()||nT()||tT()?`${Zw}/api/tts`:`/api/tts`}',
+      'function iT(e){let t=rT(e);if(t)return`${t}/api/tts`;if(eT()||nT()||tT()){let w=typeof window<`u`&&window.__NEXUS_SERVER_URL__?rT(window.__NEXUS_SERVER_URL__):``;return`${w||Zw}/api/tts`}return`/api/tts`}',
+    ],
+    [
+      'Step 62 prefer injected server URL for /api/health',
+      'function aT(e){let t=rT(e);return t?`${t}/api/health`:eT()||nT()||tT()?`${Zw}/api/health`:`/api/health`}',
+      'function aT(e){let t=rT(e);if(t)return`${t}/api/health`;if(eT()||nT()||tT()){let w=typeof window<`u`&&window.__NEXUS_SERVER_URL__?rT(window.__NEXUS_SERVER_URL__):``;return`${w||Zw}/api/health`}return`/api/health`}',
+    ],
+    [
+      'Step 62 longer mobile health check timeout',
+      'let a=new AbortController,o=setTimeout(()=>a.abort(),2400);',
+      'let a=new AbortController,o=setTimeout(()=>a.abort(),4500);',
+    ],
+    [
+      'Step 62 longer dramatic Gemini TTS timeout',
+      'let g=!1,y=setTimeout(()=>{g=!0,h.abort()},14e3);',
+      'let g=!1,y=setTimeout(()=>{g=!0,h.abort()},32e3);',
+    ],
+  ]) {
+    if (!html.includes(orig)) throw new Error(`Missing ${label}`);
+    html = html.replace(orig, patch);
+  }
+
+  // Prefer natural/dramatic playback rate & show clearer status when cloud voice generates
+  const ttsStatusOrig = 'let e=iT(u),t=await fetch(e,{method:`POST`,headers:{"Content-Type":`application/json`},signal:h.signal,body:JSON.stringify({text:i.slice(0,2900),voiceName:o,style:s,language:n==null?void 0:n.language})});clearTimeout(y);let a=await t.json();if(!t.ok||!a.audioDataUrl)throw Error(a.error||`TTS server error (${t.status})`);Se.current[l]=a.audioDataUrl,d7(d,a.audioDataUrl),ve(`gemini`),f(a.audioDataUrl)';
+  if (!html.includes(ttsStatusOrig)) throw new Error('Missing Step 62 TTS fetch handler');
+  html = html.replace(
+    ttsStatusOrig,
+    'me(``),ve(`gemini`);let e=iT(u),t=await fetch(e,{method:`POST`,headers:{"Content-Type":`application/json`},signal:h.signal,body:JSON.stringify({text:i.slice(0,2900),voiceName:o,style:s,language:n==null?void 0:n.language})});clearTimeout(y);let a=await t.json();if(!t.ok||!a.audioDataUrl)throw Error(a.error||`TTS server error (${t.status})`);Se.current[l]=a.audioDataUrl,d7(d,a.audioDataUrl),ve(`gemini`),f(a.audioDataUrl)'
+  );
+
+  // Also ensure the offline Android fallback picks the highest-quality voice instead of the first robotic voice
+  const deviceVoicePickOrig = 'let a=r.length>0?r:t;if(a.length>0){let t=a[p%a.length];n=t,e[t].lang&&(i=e[t].lang)}';
+  if (!html.includes(deviceVoicePickOrig)) throw new Error('Missing Step 62 Android voice fallback picker');
+  html = html.replace(
+    deviceVoicePickOrig,
+    'let __hq=t.filter(idx=>!/rjs|sfg|pico|espeak|compact/i.test(e[idx].voiceURI||e[idx].name||``)),a=r.length>0?r.filter(idx=>__hq.includes(idx)).length>0?r.filter(idx=>__hq.includes(idx)):r:__hq.length>0?__hq:t;if(a.length>0){let t=a[p%a.length];n=t,e[t].lang&&(i=e[t].lang)}'
+  );
+
+  // Step 63: Delete all existing voices and replace with 3 newly generated natural English voices
+  // (Arthur · Classic Storyteller, Clara · Vivid Narrator, Victor · Dramatic Theater)
+  const d7Start = html.indexOf('var D7=[{id:`Kore`');
+  const o7Start = html.indexOf('],O7=[{id:`builtin:kore-audiobook`');
+  const k7Start = html.indexOf('],k7=[{id:`pack:offline-us-warm`');
+  const a7Start = html.indexOf('],A7={folder:`asc`');
+  if (d7Start === -1 || o7Start === -1 || k7Start === -1 || a7Start === -1) {
+    throw new Error('Missing Step 63 voice list markers (D7/O7/k7/A7)');
+  }
+
+  const threeVoicesBlock =
+    'var D7=[' +
+      '{id:`Orus`,label:`Arthur`,tone:`Warm Baritone · Classic English Storyteller`,defaultStyle:`Deep, warm, velvety English audiobook storyteller with natural breathing and dramatic pauses`},' +
+      '{id:`Sulafat`,label:`Clara`,tone:`Natural Alto · Expressive English Narrator`,defaultStyle:`Warm, intimate, emotionally alive English female audiobook narrator with gentle dramatic nuance`},' +
+      '{id:`Fenrir`,label:`Victor`,tone:`Dramatic Bass · Cinematic English Theater`,defaultStyle:`Rich, bold, gripping dramatic English theater narrator with powerful dynamic range`}' +
+    '],O7=[' +
+      '{id:`builtin:arthur-storyteller`,name:`Arthur · Classic Storyteller`,engine:`gemini-tts`,voiceName:`Orus`,stylePrompt:`Deep, warm, velvety English audiobook storyteller with calm cinematic gravitas, natural breathing, and dramatic pauses`,rate:.96,language:`English (en-US)`,notes:`Deep natural English male voice for fantasy, epics, and classic novels.`,isBuiltIn:!0,createdAt:1},' +
+      '{id:`builtin:clara-narrator`,name:`Clara · Vivid Narrator`,engine:`gemini-tts`,voiceName:`Sulafat`,stylePrompt:`Warm, intimate, emotionally alive English female audiobook narrator with soft natural breaths and expressive phrasing`,rate:1,language:`English (en-US)`,notes:`Expressive natural English female voice for fiction, drama, and literature.`,isBuiltIn:!0,createdAt:2},' +
+      '{id:`builtin:victor-theater`,name:`Victor · Dramatic Theater`,engine:`gemini-tts`,voiceName:`Fenrir`,stylePrompt:`Rich, bold, gripping dramatic English theater narrator with powerful dynamic range and authentic conviction`,rate:1,language:`English (en-US)`,notes:`Intense dramatic English voice for dark fantasy, action, and thrillers.`,isBuiltIn:!0,createdAt:3}' +
+    '],k7=[]';
+  html = html.slice(0, d7Start) + threeVoicesBlock + html.slice(a7Start + 1);
+
+  // Snap all default & removed voice IDs cleanly to Arthur · Classic Storyteller
+  html = html.replaceAll('`builtin:kore-audiobook`', '`builtin:arthur-storyteller`');
+  const oldVoiceLoad = 'async function o7(){return await _5(`activeVoiceReaderId`)??`builtin:arthur-storyteller`}';
+  if (html.includes(oldVoiceLoad)) {
+    html = html.replace(
+      oldVoiceLoad,
+      'async function o7(){let __v=await _5(`activeVoiceReaderId`);return!__v||![`builtin:arthur-storyteller`,`builtin:clara-narrator`,`builtin:victor-theater`].includes(__v)?`builtin:arthur-storyteller`:__v}',
+    );
+  }
+  // One-time cleanup: delete all old saved/offline custom voices from IndexedDB so only the 3 new English voices appear
+  const oldI7 = 'async function i7(){return await _5(`customVoiceReaders`)??[]}';
+  if (!html.includes(oldI7)) throw new Error('Missing Step 63 i7 loader');
+  html = html.replace(
+    oldI7,
+    'async function i7(){try{if(localStorage.getItem(`nexus_voices_reset_v4`)!==`1`){await v5(`customVoiceReaders`,[]),await v5(`activeVoiceReaderId`,`builtin:arthur-storyteller`),localStorage.setItem(`nexus_voices_reset_v4`,`1`);return[]}}catch{}return await _5(`customVoiceReaders`)??[]}',
+  );
+  const fallbackVoiceNameOrig = 'o=(n==null?void 0:n.voiceName)||`Kore`';
+  if (html.includes(fallbackVoiceNameOrig)) {
+    html = html.replace(fallbackVoiceNameOrig, 'o=(n==null?void 0:n.voiceName)||`Orus`');
+  }
+
+  // Play real pre-generated studio English preview MP3s instantly when previewing Arthur, Clara, or Victor
+  const previewGateOrig = 'if(!await sT(n)){await _T({text:t,rate:e.rate,languageHint:e.language,personaHint:e.voiceName,onDone:()=>F(null),onError:e=>{F(null),re(e)}});return}';
+  if (!html.includes(previewGateOrig)) throw new Error('Missing Step 63 preview gate');
+  html = html.replace(
+    previewGateOrig,
+    'let __pvMap={"builtin:arthur-storyteller":`./assets/voices/arthur-preview.mp3`,"builtin:clara-narrator":`./assets/voices/clara-preview.mp3`,"builtin:victor-theater":`./assets/voices/victor-preview.mp3`},__pvUrl=__pvMap[e.id];if(__pvUrl){try{ae.current||(ae.current=new Audio),ae.current.src=__pvUrl,ae.current.playbackRate=e.rate||1,ae.current.onended=()=>F(null),ae.current.onerror=()=>F(null),await ae.current.play();return}catch{}}' +
+      previewGateOrig,
+  );
+
+  // Tune offline fallback pitch/slots cleanly for the 3 English voices
+  const htOrig = 'case`charon`:case`orus`:return{pitch:.85,slotOffset:1};';
+  if (html.includes(htOrig)) {
+    html = html.replace(
+      htOrig,
+      'case`arthur`:case`charon`:case`orus`:return{pitch:.88,slotOffset:1};case`clara`:return{pitch:1.02,slotOffset:2};case`victor`:return{pitch:.82,slotOffset:0};',
+    );
+  }
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,

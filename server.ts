@@ -22,6 +22,7 @@ import {
 } from './server/videoEngine.ts';
 import { handleAiAnalyze, handleAiStatus } from './server/aiAnalyst.ts';
 import { handleTranscribeAudio } from './server/audioTranscribe.ts';
+import { handleTtsRequest } from './server/tts.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -243,16 +244,8 @@ async function startServer() {
   app.post('/api/video/session/:id/to-mp3', handlePrepareMp3);
   app.get('/api/video/session/:id/output.mp3', handleServeMp3);
 
-  app.post('/api/tts', (_req, res) => {
-    if (!process.env.GEMINI_API_KEY) {
-      res.status(503).json({
-        error: 'Cloud TTS is not configured on this server. Using offline device voices.',
-      });
-      return;
-    }
-    res.status(501).json({
-      error: 'Cloud TTS endpoint is disabled; offline device voices are active.',
-    });
+  app.post('/api/tts', (req, res) => {
+    void handleTtsRequest(req, res);
   });
 
   app.post('/api/universe-image', (_req, res) => {
