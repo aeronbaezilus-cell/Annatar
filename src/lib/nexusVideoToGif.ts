@@ -4,6 +4,8 @@
  * Zero external dependencies, zero WASM downloads, zero backdrop-filter (smooth on Tecno Spark Go 1).
  */
 
+import { saveBlobToDevice } from './nexusMediaSaver';
+
 export interface VideoToGifEntry {
   id: string;
   name: string;
@@ -914,13 +916,20 @@ export function openVideoToGifModal(
 
   const downloadResult = async () => {
     if (!result) return;
-    const a = document.createElement('a');
-    a.href = result.objectUrl;
-    a.download = result.file.name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    deps.onToast?.(`Saved ${result.file.name}`);
+    const res = await saveBlobToDevice(result.file, result.file.name, {
+      target: 'gallery',
+      subfolder: 'NEXUS Media',
+      mimeType: 'image/gif',
+    });
+    if (res.ok) {
+      deps.onToast?.(
+        res.nativeSaved
+          ? `Saved ${result.file.name} to ${res.locationLabel}`
+          : `Saved ${result.file.name}`,
+      );
+    } else {
+      deps.onToast?.(res.error || `Could not save ${result.file.name}`);
+    }
   };
 
   const shareResult = async () => {

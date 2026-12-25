@@ -24,6 +24,8 @@ import {
 import { openVideoToMp3Modal } from './nexusVideoToMp3';
 import { openVideoToGifModal } from './nexusVideoToGif';
 import { close4kCaptureModal, open4kCaptureModal } from './nexus4kCapture';
+import { closeToolsDrawer, openToolsDrawer as openToolsDrawerUi } from './nexusToolsDrawer';
+import { isNativeMediaSaverAvailable, saveBlobToDevice } from './nexusMediaSaver';
 import { openDataSaverModal } from './nexusDataSaver';
 import { initNexusFileOpener, requestSetAsMainOpener } from './nexusFileOpener';
 import { initPcWorkflow, openPcWorkflowModal } from './nexusPcWorkflow';
@@ -2473,10 +2475,15 @@ function renderModal(): void {
     input.className = 'nh-search-input';
     input.value = modalSearchQuery;
     input.placeholder = `Search ${secInfo.label.toLowerCase()}...`;
+    let searchDebounceTimer: number | null = null;
     input.addEventListener('input', () => {
       modalSearchQuery = input.value;
-      const bodyEl = modalRootEl?.querySelector('.nh-body') as HTMLElement | null;
-      if (bodyEl) renderModalBodyInto(bodyEl);
+      if (searchDebounceTimer !== null) window.clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = window.setTimeout(() => {
+        searchDebounceTimer = null;
+        const bodyEl = modalRootEl?.querySelector('.nh-body') as HTMLElement | null;
+        if (bodyEl) renderModalBodyInto(bodyEl);
+      }, 80);
     });
     searchBox.appendChild(input);
     if (modalSearchQuery) {
@@ -4085,6 +4092,40 @@ function open4kCapture(initialEntry?: HubFileEntry | null): void {
   );
 }
 
+function openToolsDrawer(): void {
+  openToolsDrawerUi({
+    open4kCapture: () => open4kCapture(),
+    openVideoToGif: () => openVideoToGif(),
+    openVideoToMp3: () => openVideoToMp3(),
+    openSlowedReverb: () =>
+      openSlowedReverbModal({ onToast: (m: string) => appState?.showToast(m) }),
+    getSlowedReverbLabel: () => {
+      const st = getSlowedReverbState();
+      return st.enabled ? `ON · ${st.speed.toFixed(2)}×` : 'OFF';
+    },
+    isSlowedReverbOn: () => isSlowedReverbEnabled(),
+    getHwDecodeEnabled: () => getHwVideoDecodeEnabled(),
+    toggleHwDecode: () => {
+      const next = !getHwVideoDecodeEnabled();
+      setHwVideoDecodeEnabled(next);
+      return next;
+    },
+    openBatchVideoImport: () => openVideoBatchModal(),
+    openAudioTranscript: () => openAudioTranscript(),
+    openSongsOfYear: () => openSongsOfYearModal(),
+    openLibraryStats: () => openLibraryStatsPage(),
+    openMonthlyRecap: () => openMonthlyRecapModal(),
+    freeMemory: () => {
+      try {
+        refreshAllUI();
+        appState?.showToast('Memory refreshed');
+      } catch {
+        // ignore
+      }
+    },
+  });
+}
+
 function openSmartPick(initialQuery = ''): void {
   if (!isPcSmartPickEnv()) return;
   openSmartPickModal(
@@ -4427,6 +4468,10 @@ export function initNexusQuickHub(): void {
     openVideoToGif,
     open4kCapture,
     close4kCaptureModal,
+    openToolsDrawer,
+    closeToolsDrawer,
+    saveBlobToDevice,
+    isNativeMediaSaverAvailable,
     openSmartPick,
     isPcSmartPickAvailable: isPcSmartPickEnv,
     getSmartVideoQueueNext,

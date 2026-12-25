@@ -1,5 +1,6 @@
 import { resolveApiUrl } from './apkBridge';
 import { shouldAvoidRemoteVideoUpload } from './nexusDataSaver';
+import { saveBlobToDevice } from './nexusMediaSaver';
 import {
   checkServerVideoAvailable,
   getVideoWorkerSource,
@@ -922,15 +923,22 @@ export function openVideoToMp3Modal(
     }
   };
 
-  const downloadResultMp3 = () => {
+  const downloadResultMp3 = async () => {
     if (!result) return;
-    const a = document.createElement('a');
-    a.href = result.objectUrl;
-    a.download = result.file.name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    deps.onToast?.(`Downloading "${result.file.name}"`);
+    const res = await saveBlobToDevice(result.file, result.file.name, {
+      target: 'music',
+      subfolder: 'NEXUS Media',
+      mimeType: 'audio/mpeg',
+    });
+    if (res.ok) {
+      deps.onToast?.(
+        res.nativeSaved
+          ? `Saved "${result.file.name}" to ${res.locationLabel}`
+          : `Downloading "${result.file.name}"`,
+      );
+    } else {
+      deps.onToast?.(res.error || `Could not save "${result.file.name}"`);
+    }
   };
 
   const render = () => {

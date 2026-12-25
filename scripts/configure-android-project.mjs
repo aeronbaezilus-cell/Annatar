@@ -4736,6 +4736,215 @@ public class InternalStoragePlugin extends Plugin {
         res.put("opened", opened);
         call.resolve(res);
     }
+
+    private static final class PendingPublicSave {
+        final String target;
+        final String subfolder;
+        final String fileName;
+        final String mimeType;
+        final OutputStream out;
+        final Uri mediaUri;
+        final File legacyFile;
+        final String locationLabel;
+
+        PendingPublicSave(
+            String target,
+            String subfolder,
+            String fileName,
+            String mimeType,
+            OutputStream out,
+            Uri mediaUri,
+            File legacyFile,
+            String locationLabel
+        ) {
+            this.target = target;
+            this.subfolder = subfolder;
+            this.fileName = fileName;
+            this.mimeType = mimeType;
+            this.out = out;
+            this.mediaUri = mediaUri;
+            this.legacyFile = legacyFile;
+            this.locationLabel = locationLabel;
+        }
+    }
+
+    private final java.util.concurrent.ConcurrentHashMap<String, PendingPublicSave> publicSaveSessions =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    @PluginMethod
+    public void beginPublicMediaSave(PluginCall call) {
+        final String rawName = call.getString("fileName", "nexus_media_" + System.currentTimeMillis());
+        final String fileName = rawName.replaceAll("[\\\\\\\\/:*?\\"<>|\\\\p{Cntrl}]+", "_").trim();
+        final String mimeType = call.getString("mimeType", "application/octet-stream");
+        final String target = call.getString("target", "downloads");
+        final String rawSub = call.getString("subfolder", "NEXUS Media");
+        final String subfolder = (rawSub == null || rawSub.trim().isEmpty())
+            ? "NEXUS Media"
+            : rawSub.replaceAll("[\\\\\\\\/:*?\\"<>|\\\\p{Cntrl}]+", "_").trim();
+
+        SCAN_EXEC.execute(() -> {
+            try {
+                Context ctx = getContext();
+                String safeTarget = target == null ? "downloads" : target.toLowerCase(java.util.Locale.US);
+                String rootDir;
+                Uri collection;
+                String labelPrefix;
+                if ("gallery".equals(safeTarget)) {
+                    rootDir = Environment.DIRECTORY_PICTURES;
+                    collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                    labelPrefix = "Gallery";
+                } else if ("music".equals(safeTarget)) {
+                    rootDir = Environment.DIRECTORY_MUSIC;
+                    collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
+                    labelPrefix = "Music";
+                } else {
+                    rootDir = Environment.DIRECTORY_DOWNLOADS;
+                    collection = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                        ? MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                        : MediaStore.Files.getContentUri("external");
+                    labelPrefix = "Downloads";
+                }
+                String relPath = rootDir + "/" + subfolder + "/";
+                String locationLabel = labelPrefix + " · " + rootDir + "/" + subfolder;
+                String sessionId = java.util.UUID.randomUUID().toString();
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver cr = ctx.getContentResolver();
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+                    values.put(MediaStore.MediaColumns.RELATIVE_PATH, relPath);
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                    Uri uri = cr.insert(collection, values);
+                    if (uri == null) {
+                        call.reject("Could not create destination file in " + labelPrefix);
+                        return;
+                    }
+                    OutputStream os = cr.openOutputStream(uri, "w");
+                    if (os == null) {
+                        try { cr.delete(uri, null, null); } catch (Throwable ignored) {}
+                        call.reject("Could not open output stream for " + labelPrefix);
+                        return;
+                    }
+                    publicSaveSessions.put(
+                        sessionId,
+                        new PendingPublicSave(safeTarget, subfolder, fileName, mimeType, os, uri, null, locationLabel)
+                    );
+                } else {
+                    File baseDir = Environment.getExternalStoragePublicDirectory(rootDir);
+                    File destDir = new File(baseDir, subfolder);
+                    if (!destDir.exists() && !destDir.mkdirs()) {
+                        call.reject("Could not create folder " + destDir.getAbsolutePath());
+                        return;
+                    }
+                    File outFile = new File(destDir, fileName);
+                    if (outFile.exists()) {
+                        int dot = fileName.lastIndexOf('.');
+                        String stem = dot > 0 ? fileName.substring(0, dot) : fileName;
+                        String ext = dot > 0 ? fileName.substring(dot) : "";
+                        outFile = new File(destDir, stem + "_" + System.currentTimeMillis() + ext);
+                    }
+                    OutputStream os = new FileOutputStream(outFile);
+                    publicSaveSessions.put(
+                        sessionId,
+                        new PendingPublicSave(safeTarget, subfolder, outFile.getName(), mimeType, os, null, outFile, locationLabel)
+                    );
+                }
+
+                JSObject res = new JSObject();
+                res.put("sessionId", sessionId);
+                res.put("locationLabel", locationLabel);
+                call.resolve(res);
+            } catch (Throwable err) {
+                call.reject("Save start failed: " + err.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void appendPublicMediaChunk(PluginCall call) {
+        final String sessionId = call.getString("sessionId", "");
+        final String base64Chunk = call.getString("base64Chunk", "");
+        if (sessionId == null || sessionId.isEmpty()) {
+            call.reject("Missing sessionId");
+            return;
+        }
+        final PendingPublicSave sess = publicSaveSessions.get(sessionId);
+        if (sess == null) {
+            call.reject("Save session expired");
+            return;
+        }
+        SCAN_EXEC.execute(() -> {
+            try {
+                if (base64Chunk != null && !base64Chunk.isEmpty()) {
+                    byte[] bytes = Base64.decode(base64Chunk, Base64.DEFAULT);
+                    sess.out.write(bytes);
+                }
+                call.resolve();
+            } catch (Throwable err) {
+                call.reject("Chunk write failed: " + err.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void finishPublicMediaSave(PluginCall call) {
+        final String sessionId = call.getString("sessionId", "");
+        final PendingPublicSave sess = publicSaveSessions.remove(sessionId);
+        if (sess == null) {
+            call.reject("Save session not found");
+            return;
+        }
+        SCAN_EXEC.execute(() -> {
+            try {
+                sess.out.flush();
+                sess.out.close();
+                JSObject res = new JSObject();
+                res.put("ok", true);
+                res.put("locationLabel", sess.locationLabel);
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sess.mediaUri != null) {
+                    ContentValues done = new ContentValues();
+                    done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    getContext().getContentResolver().update(sess.mediaUri, done, null, null);
+                    res.put("uri", sess.mediaUri.toString());
+                } else if (sess.legacyFile != null) {
+                    MediaScannerConnection.scanFile(
+                        getContext(),
+                        new String[] { sess.legacyFile.getAbsolutePath() },
+                        new String[] { sess.mimeType },
+                        null
+                    );
+                    res.put("path", sess.legacyFile.getAbsolutePath());
+                }
+                call.resolve(res);
+            } catch (Throwable err) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sess.mediaUri != null) {
+                    try { getContext().getContentResolver().delete(sess.mediaUri, null, null); } catch (Throwable ignored) {}
+                } else if (sess.legacyFile != null && sess.legacyFile.exists()) {
+                    try { sess.legacyFile.delete(); } catch (Throwable ignored) {}
+                }
+                call.reject("Save finish failed: " + err.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void cancelPublicMediaSave(PluginCall call) {
+        final String sessionId = call.getString("sessionId", "");
+        final PendingPublicSave sess = publicSaveSessions.remove(sessionId);
+        if (sess != null) {
+            SCAN_EXEC.execute(() -> {
+                try { sess.out.close(); } catch (Throwable ignored) {}
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sess.mediaUri != null) {
+                    try { getContext().getContentResolver().delete(sess.mediaUri, null, null); } catch (Throwable ignored) {}
+                } else if (sess.legacyFile != null && sess.legacyFile.exists()) {
+                    try { sess.legacyFile.delete(); } catch (Throwable ignored) {}
+                }
+            });
+        }
+        call.resolve();
+    }
 }
 `;
 
@@ -6145,8 +6354,8 @@ function patchGradle() {
 
   let gradle = fs.readFileSync(buildGradlePath, 'utf8');
   gradle = gradle
-    .replace(/versionCode\s+\d+/, 'versionCode 12')
-    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.12"');
+    .replace(/versionCode\s+\d+/, 'versionCode 13')
+    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.13"');
 
   if (fs.existsSync(destKeystore) && !gradle.includes('nexus-debug.p12')) {
     const signingBlock = `
@@ -6168,7 +6377,7 @@ function patchGradle() {
   }
 
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
-  console.log('Configured versionCode 12 (v1.0.12), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
+  console.log('Configured versionCode 13 (v1.0.13), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
 }
 
 function patchFilePaths() {

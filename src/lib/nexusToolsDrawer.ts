@@ -1,0 +1,469 @@
+/**
+ * Clean Tools Drawer for NEXUS #1.
+ * Consolidates creative converters (4K Photo, GIF, MP3), playback tuning
+ * (Slowed + Reverb, Hardware Video Decoding), and phone/library utilities
+ * into one lightweight, zero-backdrop-filter drawer optimized for Tecno Spark Go 1.
+ */
+
+export interface ToolsDrawerActions {
+  open4kCapture: () => void;
+  openVideoToGif: () => void;
+  openVideoToMp3: () => void;
+  openSlowedReverb: () => void;
+  getSlowedReverbLabel: () => string;
+  isSlowedReverbOn: () => boolean;
+  getHwDecodeEnabled: () => boolean;
+  toggleHwDecode: () => boolean;
+  openBatchVideoImport: () => void;
+  openAudioTranscript: () => void;
+  openSongsOfYear: () => void;
+  openLibraryStats: () => void;
+  openMonthlyRecap: () => void;
+  freeMemory: () => void;
+}
+
+const STYLE_ID = 'nexus-tools-drawer-styles';
+const MODAL_ID = 'nexus-tools-drawer';
+
+const ICONS = {
+  wrench: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
+  camera: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`,
+  gif: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><text x="12" y="15" text-anchor="middle" fill="currentColor" stroke="none" font-size="7.5" font-weight="800">GIF</text></svg>`,
+  music: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+  chip: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="2" x2="9" y2="6"/><line x1="15" y1="2" x2="15" y2="6"/><line x1="9" y1="18" x2="9" y2="22"/><line x1="15" y1="18" x2="15" y2="22"/></svg>`,
+  upload: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+  text: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>`,
+  spark: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/></svg>`,
+  stats: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>`,
+  cal: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
+  bolt: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+};
+
+function injectStyles(): void {
+  if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = `
+    .nxtd-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      background: rgba(5, 6, 10, 0.86);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #f4f4f5;
+    }
+    @media (min-width: 640px) {
+      .nxtd-backdrop {
+        align-items: center;
+        padding: 16px;
+      }
+      .nxtd-sheet {
+        border-radius: 22px !important;
+        max-height: min(88dvh, 720px) !important;
+      }
+    }
+    .nxtd-sheet {
+      width: 100%;
+      max-width: 520px;
+      max-height: 88dvh;
+      display: flex;
+      flex-direction: column;
+      background: #11131a;
+      border: 1px solid #2a2e3d;
+      border-radius: 22px 22px 0 0;
+      overflow: hidden;
+      box-sizing: border-box;
+    }
+    .nxtd-handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 9999px;
+      background: #353a4d;
+      margin: 8px auto 2px;
+      flex-shrink: 0;
+    }
+    .nxtd-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px 12px;
+      border-bottom: 1px solid #202432;
+      flex-shrink: 0;
+    }
+    .nxtd-head-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .nxtd-head-ic {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #231c38;
+      border: 1px solid #44356b;
+      color: #c4b5fd;
+    }
+    .nxtd-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: #fafafa;
+      line-height: 1.2;
+    }
+    .nxtd-sub {
+      font-size: 11.5px;
+      color: #a1a1aa;
+      margin-top: 1px;
+    }
+    .nxtd-close {
+      width: 36px;
+      height: 36px;
+      border-radius: 9999px;
+      border: 1px solid #2f3444;
+      background: #1a1d27;
+      color: #e4e4e7;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .nxtd-close:hover { background: #262a38; }
+    .nxtd-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .nxtd-sec-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #8f95a8;
+      padding: 0 4px 6px;
+    }
+    .nxtd-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .nxtd-card-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 12px;
+      border-radius: 14px;
+      border: 1px solid #252938;
+      background: #171a23;
+      color: #f4f4f5;
+      text-align: left;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: background-color 90ms, border-color 90ms;
+    }
+    .nxtd-card-btn:hover { background: #1e222e; border-color: #3a4056; }
+    .nxtd-card-btn:active { transform: scale(0.98); }
+    .nxtd-card-top {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .nxtd-ic-box {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .nxtd-ic-fuchsia { background: #2d1834; border: 1px solid #592a66; color: #f0abfc; }
+    .nxtd-ic-pink { background: #2f1829; border: 1px solid #632853; color: #f9a8d4; }
+    .nxtd-ic-violet { background: #211938; border: 1px solid #443173; color: #c4b5fd; }
+    .nxtd-ic-sky { background: #142636; border: 1px solid #224a6e; color: #7dd3fc; }
+    .nxtd-ic-emerald { background: #142a22; border: 1px solid #235743; color: #6ee7b7; }
+    .nxtd-ic-amber { background: #2e2413; border: 1px solid #5e4720; color: #fcd34d; }
+    .nxtd-badge {
+      padding: 2px 7px;
+      border-radius: 9999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      background: #232736;
+      color: #d4d4d8;
+      border: 1px solid #353b50;
+      white-space: nowrap;
+    }
+    .nxtd-badge.is-on {
+      background: #4c1d95;
+      border-color: #8b5cf6;
+      color: #f5f3ff;
+    }
+    .nxtd-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: #fafafa;
+      line-height: 1.2;
+    }
+    .nxtd-desc {
+      font-size: 11px;
+      color: #9ca3af;
+      line-height: 1.3;
+    }
+    .nxtd-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .nxtd-row-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 13px;
+      border: 1px solid #252938;
+      background: #171a23;
+      color: #f4f4f5;
+      text-align: left;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .nxtd-row-btn:hover { background: #1e222e; border-color: #3a4056; }
+    .nxtd-row-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .nxtd-row-text {
+      min-width: 0;
+    }
+    html[data-nx-hud="on"] .nxtd-sheet {
+      background: #080c14;
+      border-color: rgba(34, 211, 238, 0.42);
+    }
+    html[data-nx-hud="on"] .nxtd-head-ic,
+    html[data-nx-hud="on"] .nxtd-badge.is-on {
+      background: rgba(8, 145, 178, 0.25);
+      border-color: rgba(34, 211, 238, 0.55);
+      color: #a5f3fc;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+export function closeToolsDrawer(): void {
+  const el = document.getElementById(MODAL_ID);
+  if (el) el.remove();
+}
+
+export function openToolsDrawer(actions: ToolsDrawerActions): void {
+  if (typeof document === 'undefined') return;
+  closeToolsDrawer();
+  injectStyles();
+
+  const backdrop = document.createElement('div');
+  backdrop.id = MODAL_ID;
+  backdrop.className = 'nxtd-backdrop';
+
+  const sheet = document.createElement('div');
+  sheet.className = 'nxtd-sheet';
+  backdrop.appendChild(sheet);
+
+  backdrop.addEventListener('click', (ev) => {
+    if (ev.target === backdrop) closeToolsDrawer();
+  });
+
+  const render = () => {
+    const srOn = actions.isSlowedReverbOn();
+    const srLbl = actions.getSlowedReverbLabel();
+    const hwOn = actions.getHwDecodeEnabled();
+
+    sheet.innerHTML = `
+      <div class="nxtd-handle"></div>
+      <div class="nxtd-head">
+        <div class="nxtd-head-left">
+          <span class="nxtd-head-ic">${ICONS.wrench}</span>
+          <div>
+            <div class="nxtd-title">Tools</div>
+            <div class="nxtd-sub">All converters, audio effects &amp; phone utilities</div>
+          </div>
+        </div>
+        <button type="button" class="nxtd-close" data-nxtd-close aria-label="Close">✕</button>
+      </div>
+      <div class="nxtd-body">
+        <div>
+          <div class="nxtd-sec-label">Create &amp; Capture</div>
+          <div class="nxtd-grid">
+            <button type="button" class="nxtd-card-btn" data-nxtd="4k">
+              <div class="nxtd-card-top">
+                <span class="nxtd-ic-box nxtd-ic-fuchsia">${ICONS.camera}</span>
+                <span class="nxtd-badge">4K</span>
+              </div>
+              <div>
+                <div class="nxtd-name">4K Photo Capture</div>
+                <div class="nxtd-desc">Save 4 crisp frames or a 2×2 grid to Gallery</div>
+              </div>
+            </button>
+            <button type="button" class="nxtd-card-btn" data-nxtd="gif">
+              <div class="nxtd-card-top">
+                <span class="nxtd-ic-box nxtd-ic-pink">${ICONS.gif}</span>
+                <span class="nxtd-badge">GIF</span>
+              </div>
+              <div>
+                <div class="nxtd-name">Video to GIF</div>
+                <div class="nxtd-desc">Trim a clip &amp; save animated GIF to Gallery</div>
+              </div>
+            </button>
+            <button type="button" class="nxtd-card-btn" data-nxtd="mp3">
+              <div class="nxtd-card-top">
+                <span class="nxtd-ic-box nxtd-ic-violet">${ICONS.music}</span>
+                <span class="nxtd-badge">MP3</span>
+              </div>
+              <div>
+                <div class="nxtd-name">Video to MP3</div>
+                <div class="nxtd-desc">Extract audio to Music folder or library</div>
+              </div>
+            </button>
+            <button type="button" class="nxtd-card-btn" data-nxtd="batch">
+              <div class="nxtd-card-top">
+                <span class="nxtd-ic-box nxtd-ic-emerald">${ICONS.upload}</span>
+                <span class="nxtd-badge">1 GB</span>
+              </div>
+              <div>
+                <div class="nxtd-name">Batch Video Import</div>
+                <div class="nxtd-desc">Add large video batches without freezing</div>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="nxtd-sec-label">Playback &amp; Performance</div>
+          <div class="nxtd-list">
+            <button type="button" class="nxtd-row-btn" data-nxtd="slowed">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-violet">${ICONS.music}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Slowed + Reverb</div>
+                  <div class="nxtd-desc">Speed, hall reverb &amp; vinyl pitch drop</div>
+                </span>
+              </span>
+              <span class="nxtd-badge ${srOn ? 'is-on' : ''}">${srLbl}</span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="hw">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-sky">${ICONS.chip}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Hardware Video Decoding</div>
+                  <div class="nxtd-desc">Smooth MKV/HEVC playback on Tecno Spark Go 1</div>
+                </span>
+              </span>
+              <span class="nxtd-badge ${hwOn ? 'is-on' : ''}">${hwOn ? 'HW ON' : 'SW'}</span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="freemem">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-amber">${ICONS.bolt}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Free Memory</div>
+                  <div class="nxtd-desc">Quickly clear cached views without losing state</div>
+                </span>
+              </span>
+              <span class="nxtd-badge">Clean</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <div class="nxtd-sec-label">Library Insights</div>
+          <div class="nxtd-list">
+            <button type="button" class="nxtd-row-btn" data-nxtd="transcript">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-sky">${ICONS.text}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Audio Transcript</div>
+                  <div class="nxtd-desc">Read &amp; sync spoken transcripts</div>
+                </span>
+              </span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="soty">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-amber">${ICONS.spark}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Songs of the Year</div>
+                  <div class="nxtd-desc">Yearly favorites collection</div>
+                </span>
+              </span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="stats">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-emerald">${ICONS.stats}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Library Stats</div>
+                  <div class="nxtd-desc">Storage, formats &amp; top listening stats</div>
+                </span>
+              </span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="recap">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-pink">${ICONS.cal}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Monthly Recap</div>
+                  <div class="nxtd-desc">Your monthly audio &amp; video summary</div>
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div style="padding:10px 14px 12px;border-top:1px solid #202432;background:#11131a;flex-shrink:0;">
+        <button type="button" data-nxtd-back style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;border-radius:12px;border:1px solid #353b50;background:#1b1f2b;color:#ffffff;font-size:13.5px;font-weight:600;cursor:pointer;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg>
+          <span>Back to Player</span>
+        </button>
+      </div>
+    `;
+
+    sheet.querySelector('[data-nxtd-close]')?.addEventListener('click', closeToolsDrawer);
+    sheet.querySelector('[data-nxtd-back]')?.addEventListener('click', closeToolsDrawer);
+    const run = (sel: string, fn: () => void, stayOpen = false) => {
+      sheet.querySelector(sel)?.addEventListener('click', () => {
+        if (!stayOpen) closeToolsDrawer();
+        fn();
+      });
+    };
+
+    run('[data-nxtd="4k"]', () => actions.open4kCapture());
+    run('[data-nxtd="gif"]', () => actions.openVideoToGif());
+    run('[data-nxtd="mp3"]', () => actions.openVideoToMp3());
+    run('[data-nxtd="batch"]', () => actions.openBatchVideoImport());
+    run('[data-nxtd="slowed"]', () => actions.openSlowedReverb());
+    run('[data-nxtd="hw"]', () => {
+      actions.toggleHwDecode();
+      render();
+    }, true);
+    run('[data-nxtd="freemem"]', () => actions.freeMemory());
+    run('[data-nxtd="transcript"]', () => actions.openAudioTranscript());
+    run('[data-nxtd="soty"]', () => actions.openSongsOfYear());
+    run('[data-nxtd="stats"]', () => actions.openLibraryStats());
+    run('[data-nxtd="recap"]', () => actions.openMonthlyRecap());
+  };
+
+  render();
+  document.body.appendChild(backdrop);
+}

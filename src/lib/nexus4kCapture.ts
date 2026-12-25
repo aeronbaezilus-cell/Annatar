@@ -5,6 +5,8 @@
  * Zero external dependencies and zero CSS backdrop-filter (smooth on Tecno Spark Go 1).
  */
 
+import { saveBlobToDevice } from './nexusMediaSaver';
+
 export interface Capture4kEntry {
   id: string;
   name: string;
@@ -563,14 +565,25 @@ function canvasToBlobAsync(
   });
 }
 
-function triggerDownload(url: string, filename: string): void {
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  window.setTimeout(() => a.remove(), 250);
+async function savePhotoFile(
+  file: File,
+  onToast?: (m: string) => void,
+): Promise<boolean> {
+  const res = await saveBlobToDevice(file, file.name, {
+    target: 'gallery',
+    subfolder: 'NEXUS Media',
+    mimeType: file.type || (file.name.endsWith('.png') ? 'image/png' : 'image/jpeg'),
+  });
+  if (res.ok) {
+    onToast?.(
+      res.nativeSaved
+        ? `Saved ${file.name} to ${res.locationLabel}`
+        : `Saved ${file.name}`,
+    );
+    return true;
+  }
+  onToast?.(res.error || `Could not save ${file.name}`);
+  return false;
 }
 
 async function shareFileIfPossible(file: File, onToast?: (m: string) => void): Promise<boolean> {
@@ -682,8 +695,7 @@ export function open4kCaptureModal(
     });
     lb.querySelector('[data-lb-close]')?.addEventListener('click', () => lb.remove());
     lb.querySelector('[data-lb-save]')?.addEventListener('click', () => {
-      triggerDownload(slot.objectUrl, slot.file.name);
-      deps.onToast?.(`Saved ${slot.file.name}`);
+      void savePhotoFile(slot.file, deps.onToast);
     });
     lb.querySelector('[data-lb-share]')?.addEventListener('click', () => {
       void shareFileIfPossible(slot.file, deps.onToast);
@@ -900,13 +912,31 @@ export function open4kCaptureModal(
   const saveAll4 = async () => {
     const ready = slots.filter((s): s is CapturedSlot => !!s);
     if (ready.length === 0) return;
+    let saved = 0;
+    let lastLoc = '';
     for (let i = 0; i < ready.length; i++) {
-      triggerDownload(ready[i].objectUrl, ready[i].file.name);
-      if (i < ready.length - 1) {
+      const res = await saveBlobToDevice(ready[i].file, ready[i].file.name, {
+        target: 'gallery',
+        subfolder: 'NEXUS Media',
+        mimeType: ready[i].file.type,
+      });
+      if (res.ok) {
+        saved++;
+        lastLoc = res.locationLabel;
+      }
+      if (!res.nativeSaved && i < ready.length - 1) {
         await new Promise((r) => window.setTimeout(r, 320));
       }
     }
-    deps.onToast?.(`Saved ${ready.length} photo${ready.length === 1 ? '' : 's'}!`);
+    if (saved > 0) {
+      deps.onToast?.(
+        lastLoc && lastLoc !== 'Downloads'
+          ? `Saved ${saved} photos to ${lastLoc}`
+          : `Saved ${saved} photo${saved === 1 ? '' : 's'}!`,
+      );
+    } else {
+      deps.onToast?.('Could not save photos to device.');
+    }
   };
 
   const saveCollage4k = async () => {
@@ -946,15 +976,27 @@ export function open4kCaptureModal(
         ctx.drawImage(img, dx, dy, cellW, cellH);
       }
 
+      const fmtMime = format === 'png' ? 'image/png' : 'image/jpeg';
       const blob = await canvasToBlobAsync(canvas, format === 'png' ? 'png' : 'jpeg');
       canvas.width = 0;
       canvas.height = 0;
-      const url = URL.createObjectURL(blob);
       const ext = format === 'png' ? 'png' : 'jpg';
       const base = sanitizeFilename(selected?.name || 'video');
-      triggerDownload(url, `${base}_${preset}_4frame_grid.${ext}`);
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-      deps.onToast?.(`Saved 4-frame grid (${outW}×${outH})`);
+      const gridName = `${base}_${preset}_4frame_grid.${ext}`;
+      const res = await saveBlobToDevice(blob, gridName, {
+        target: 'gallery',
+        subfolder: 'NEXUS Media',
+        mimeType: fmtMime,
+      });
+      if (res.ok) {
+        deps.onToast?.(
+          res.nativeSaved
+            ? `Saved 4-frame grid (${outW}×${outH}) to ${res.locationLabel}`
+            : `Saved 4-frame grid (${outW}×${outH})`,
+        );
+      } else {
+        deps.onToast?.(res.error || 'Could not save grid.');
+      }
     } catch (e) {
       deps.onToast?.(e instanceof Error ? e.message : 'Could not build collage.');
     }
@@ -1253,8 +1295,7 @@ export function open4kCaptureModal(
         const idx = Number((el as HTMLElement).dataset.n4kSave);
         const s = slots[idx];
         if (s) {
-          triggerDownload(s.objectUrl, s.file.name);
-          deps.onToast?.(`Saved ${s.file.name}`);
+          void savePhotoFile(s.file, deps.onToast);
         }
       });
     });

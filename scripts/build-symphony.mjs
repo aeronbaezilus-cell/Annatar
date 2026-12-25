@@ -3812,6 +3812,150 @@ async function main() {
       ',(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{at(null),window.__NEXUS_HUB__&&window.__NEXUS_HUB__.open4kCapture&&window.__NEXUS_HUB__.open4kCapture(e)},className:`flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 text-sm hover:bg-zinc-800`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4 text-fuchsia-400`,children:[(0,$.jsx)(`rect`,{x:2,y:4,width:20,height:16,rx:2}),(0,$.jsx)(`text`,{x:12,y:15,textAnchor:`middle`,fill:`currentColor`,stroke:`none`,fontSize:`8.5`,fontWeight:`800`,children:`4K`})]}),(0,$.jsx)(`span`,{children:`4K Photo Capture (4 Frames)`})]})',
   );
 
+  // Step 71: Declutter Videos header — consolidate MP3, GIF, and 4K Photo buttons into one clean Tools button
+  const crowdedHdrOrig =
+    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openVideoToMp3&&window.__NEXUS_HUB__.openVideoToMp3()},className:`flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/10`,children:[(0,$.jsxs)(`svg`,{width:13,height:13,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-3.5 w-3.5 shrink-0`,children:[(0,$.jsx)(`path`,{d:`M9 18V5l12-2v13`}),(0,$.jsx)(`circle`,{cx:`6`,cy:`18`,r:`3`}),(0,$.jsx)(`circle`,{cx:`18`,cy:`16`,r:`3`})]}),(0,$.jsx)(`span`,{children:`Video to MP3`})]}),' +
+    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openVideoToGif&&window.__NEXUS_HUB__.openVideoToGif()},className:`flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/10`,children:[(0,$.jsxs)(`svg`,{width:13,height:13,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-3.5 w-3.5 shrink-0`,children:[(0,$.jsx)(`rect`,{x:`2`,y:`4`,width:`20`,height:`16`,rx:`2`}),(0,$.jsx)(`text`,{x:`12`,y:`15`,textAnchor:`middle`,fill:`currentColor`,stroke:`none`,fontSize:`7.5`,fontWeight:`800`,children:`GIF`})]}),(0,$.jsx)(`span`,{children:`Video to GIF`})]}),' +
+    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.open4kCapture&&window.__NEXUS_HUB__.open4kCapture()},className:`flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/10`,children:[(0,$.jsxs)(`svg`,{width:13,height:13,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-3.5 w-3.5 shrink-0`,children:[(0,$.jsx)(`rect`,{x:`2`,y:`4`,width:`20`,height:`16`,rx:`2`}),(0,$.jsx)(`text`,{x:`12`,y:`15`,textAnchor:`middle`,fill:`currentColor`,stroke:`none`,fontSize:`8.5`,fontWeight:`800`,children:`4K`})]}),(0,$.jsx)(`span`,{children:`4K Photo`})]})';
+  if (html.includes(crowdedHdrOrig)) {
+    html = html.replace(
+      crowdedHdrOrig,
+      '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openToolsDrawer&&window.__NEXUS_HUB__.openToolsDrawer()},className:`flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/10`,children:[(0,$.jsx)(`svg`,{width:13,height:13,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-3.5 w-3.5 shrink-0`,children:(0,$.jsx)(`path`,{d:`M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z`})}),(0,$.jsx)(`span`,{children:`Tools`})]})',
+    );
+  } else {
+    // Fallback: locate the three consecutive header buttons cleanly
+    const mp3HdrIdx = html.indexOf('children:`Video to MP3`})]})');
+    if (mp3HdrIdx === -1) throw new Error('Missing Step 71 Video to MP3 header anchor');
+    const startBtn = html.lastIndexOf('(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openVideoToMp3', mp3HdrIdx);
+    const endMarker = '(0,$.jsx)(`span`,{children:`4K Photo`})]})';
+    const endBtnIdx = html.indexOf(endMarker, mp3HdrIdx);
+    if (startBtn === -1 || endBtnIdx === -1) throw new Error('Missing Step 71 Videos header tool group bounds');
+    html =
+      html.slice(0, startBtn) +
+      '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openToolsDrawer&&window.__NEXUS_HUB__.openToolsDrawer()},className:`flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/10`,children:[(0,$.jsx)(`svg`,{width:13,height:13,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-3.5 w-3.5 shrink-0`,children:(0,$.jsx)(`path`,{d:`M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z`})}),(0,$.jsx)(`span`,{children:`Tools`})]})' +
+      html.slice(endBtnIdx + endMarker.length);
+  }
+
+  // Add Tools Drawer shortcut right after 4K Photo Capture in Video Player three-dots menu
+  const vidMenu4kOrig = '(0,$.jsx)(`span`,{children:`4K Photo Capture (4 Frames)`})]})';
+  if (!html.includes(vidMenu4kOrig)) throw new Error('Missing Step 71 4K Photo menu row');
+  html = html.replace(
+    vidMenu4kOrig,
+    vidMenu4kOrig +
+      ',(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{at(null),window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openToolsDrawer&&window.__NEXUS_HUB__.openToolsDrawer()},className:`flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 text-sm hover:bg-zinc-800`,children:[(0,$.jsx)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4 text-cyan-400`,children:(0,$.jsx)(`path`,{d:`M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z`})}),(0,$.jsx)(`span`,{children:`All Tools Drawer`})]})',
+  );
+
+  // Add Tools Drawer shortcut inside Song / Audio Player three-dots menu (right after Slowed + Reverb)
+  const songMenuSrEnd = 'children:(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.isSlowedReverbEnabled&&window.__NEXUS_HUB__.isSlowedReverbEnabled())?`ON · ${(window.__NEXUS_HUB__.getSlowedReverbState().speed).toFixed(2)}×`:`OFF`})]}),';
+  if (html.includes(songMenuSrEnd)) {
+    html = html.replace(
+      songMenuSrEnd,
+      songMenuSrEnd +
+        '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{Rn(null),window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openToolsDrawer&&window.__NEXUS_HUB__.openToolsDrawer()},className:`flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-sm text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsx)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4 text-cyan-400`,children:(0,$.jsx)(`path`,{d:`M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z`})}),(0,$.jsx)(`span`,{children:`All Tools Drawer`})]}),',
+    );
+  }
+
+  // Step 72: Instant, zero-lag Search button & typing on Tecno Spark Go 1
+  // 1) Add search cap, input ref, and deferred query right after [Pn,G]=(0,L.useState)(``),
+  const pnStateOrig = '[Pn,G]=(0,L.useState)(``),';
+  if (!html.includes(pnStateOrig)) throw new Error('Missing Step 72 [Pn,G] state');
+  html = html.replace(
+    pnStateOrig,
+    '[Pn,G]=(0,L.useState)(``),[nxSearchCap,nxSetSearchCap]=(0,L.useState)(30),nxSearchInputRef=(0,L.useRef)(null),nxDeferredQ=(0,L.useDeferredValue)(Pn),',
+  );
+
+  // 2) Skip redundant full-library filter+sort inside `ra` when in Search view
+  const raStartOrig = 'ra=(0,L.useMemo)(()=>{var e;let t=[...Ri];';
+  if (!html.includes(raStartOrig)) throw new Error('Missing Step 72 ra useMemo start');
+  html = html.replace(
+    raStartOrig,
+    'ra=(0,L.useMemo)(()=>{if(an===`search`)return[];var e;let t=[...Ri];',
+  );
+
+  // 3) Pre-index lowercase search strings once per Search open + multi-word deferred filter + rAF input focus
+  const iaDefOrig = 'ia=(0,L.useMemo)(()=>ra.map(e=>e.id),[ra]),';
+  if (!html.includes(iaDefOrig)) throw new Error('Missing Step 72 ia useMemo');
+  html = html.replace(
+    iaDefOrig,
+    iaDefOrig +
+      'nxSearchIdx=(0,L.useMemo)(()=>{if(an!==`search`)return null;let m=new Map;for(let t of Ri){let r=s[t.id];m.set(t.id,((r&&r.title||``)+` `+(r&&r.artist||``)+` `+(r&&r.album||``)+` `+(r&&r.genre||``)+` `+(t.folderPath||``)+` `+(t.name||``)).toLowerCase())}return m},[an,Ri,s]),' +
+      'nxSearchMatches=(0,L.useMemo)(()=>{if(an!==`search`||!nxSearchIdx)return[];let q=nxDeferredQ.trim().toLowerCase();if(!q)return Ri;let terms=q.split(/\\s+/).filter(Boolean);if(terms.length===1){let w=terms[0];return Ri.filter(t=>(nxSearchIdx.get(t.id)||``).includes(w))}return Ri.filter(t=>{let h=nxSearchIdx.get(t.id)||``;for(let w of terms)if(!h.includes(w))return!1;return!0})},[an,Ri,nxSearchIdx,nxDeferredQ]),' +
+      'nxSearchQueue=(0,L.useMemo)(()=>nxSearchMatches.map(e=>e.id),[nxSearchMatches]),',
+  );
+
+  // Focus input smoothly after first paint (prevents Android soft keyboard stall during mount) & reset cap on query change
+  const jaAnchorOrig = 'ja=()=>{cn(null),Tn(null),Sn(null),un(null),fn(``),mn(``),gn(!1),vn(null),bn(null),G(``)},';
+  if (!html.includes(jaAnchorOrig)) throw new Error('Missing Step 72 ja anchor');
+  html = html.replace(
+    jaAnchorOrig,
+    'nxFocusEff=(0,L.useEffect)(()=>{if(an!==`search`)return;let id=requestAnimationFrame(()=>{let el=nxSearchInputRef.current;el&&el.focus&&el.focus({preventScroll:!0})});return()=>cancelAnimationFrame(id)},[an]),' +
+      'nxCapEff=(0,L.useEffect)(()=>{nxSetSearchCap(30)},[nxDeferredQ,an]),' +
+      jaAnchorOrig,
+  );
+
+  // 4) Reset search cap on button toggle
+  const searchBtnClickOrig = 'onClick:()=>{ja(),on(e=>e===`search`?`songs`:`search`)},"aria-label":`Search tracks`';
+  if (!html.includes(searchBtnClickOrig)) throw new Error('Missing Step 72 Search button onClick');
+  html = html.replace(
+    searchBtnClickOrig,
+    'onClick:()=>{ja(),nxSetSearchCap(30),on(e=>e===`search`?`songs`:`search`)},"aria-label":`Search tracks`',
+  );
+
+  // 5) Replace unbounded synchronous ra.map(...) Search view with capped instant rendering + Show More + status line
+  const searchInputOrig =
+    '[(0,$.jsx)(Ft,{className:`h-4 w-4 text-zinc-500`}),(0,$.jsx)(`input`,{type:`text`,value:Pn,onChange:e=>G(e.target.value),placeholder:`Search songs, artists, albums, genres, folders...`,autoFocus:!0,className:`min-h-[44px] w-full bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none`}),Pn&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>G(``),"aria-label":`Clear search`,className:`text-zinc-400 hover:text-white`,children:(0,$.jsx)(nn,{className:`h-4 w-4`})})]})}),(0,$.jsx)(`div`,{className:`divide-y divide-zinc-900`,children:ra.map(e=>mo(e,ia))})';
+  if (!html.includes(searchInputOrig)) throw new Error('Missing Step 72 Search view UI');
+  html = html.replace(
+    searchInputOrig,
+    '[(0,$.jsx)(Ft,{className:`h-4 w-4 text-zinc-500`}),(0,$.jsx)(`input`,{ref:nxSearchInputRef,type:`text`,value:Pn,onChange:e=>G(e.target.value),placeholder:`Search songs, artists, albums, genres, folders...`,className:`min-h-[44px] w-full bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none`}),Pn&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>{G(``),nxSetSearchCap(30),nxSearchInputRef.current&&nxSearchInputRef.current.focus()},"aria-label":`Clear search`,className:`text-zinc-400 hover:text-white`,children:(0,$.jsx)(nn,{className:`h-4 w-4`})})]})}),' +
+      '(0,$.jsxs)(`div`,{className:`flex items-center justify-between px-4 py-2 text-[11.5px] text-zinc-400`,children:[(0,$.jsx)(`span`,{children:Pn.trim()?`${nxSearchMatches.length} ${nxSearchMatches.length===1?`match`:`matches`}`:`Showing ${Math.min(nxSearchCap,nxSearchMatches.length)} of ${nxSearchMatches.length} songs · Type to search instantly`}),Pn!==nxDeferredQ&&(0,$.jsx)(`span`,{className:`text-violet-300`,children:`Searching…`})]}),' +
+      'nxSearchMatches.length===0?(0,$.jsx)(`div`,{className:`px-4 py-10 text-center text-sm text-zinc-400`,children:Pn.trim()?`No songs match "${Pn.trim()}".`:`No songs in library yet.`}):(0,$.jsxs)($.Fragment,{children:[(0,$.jsx)(`div`,{className:`divide-y divide-zinc-900`,children:nxSearchMatches.slice(0,nxSearchCap).map(e=>mo(e,nxSearchQueue))}),nxSearchMatches.length>nxSearchCap&&(0,$.jsx)(`div`,{className:`px-4 py-4 flex justify-center`,children:(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxSetSearchCap(c=>c+40),className:`min-h-[42px] rounded-full border border-white/15 bg-white/5 px-5 text-xs font-semibold text-zinc-100 hover:bg-white/10`,children:[`Show more (`,nxSearchMatches.length-nxSearchCap,` left)`]})})]})',
+  );
+
+  // Step 73: Make both three-dots menus scrollable with sticky close X & pinned "Back to Player" button
+  // 1) Song three-dots menu (Ln): previously had NO max-h/scroll and NO close/Back button — overflowed phone screen!
+  const lnWrapOrig =
+    'Ln&&(0,$.jsx)(`div`,{className:`fixed inset-0 z-50 flex items-end justify-center bg-black/75 sm:items-center sm:p-4`,onClick:()=>Rn(null),children:(0,$.jsxs)(`div`,{className:`w-full max-w-md rounded-t-3xl border border-zinc-800 bg-[#141418] p-4 sm:rounded-2xl`,onClick:e=>e.stopPropagation(),children:[(0,$.jsxs)(`div`,{className:`mb-3 flex items-center gap-3 border-b border-zinc-800 pb-3`,children:';
+  if (!html.includes(lnWrapOrig)) throw new Error('Missing Step 73 Ln menu wrapper');
+  html = html.replace(
+    lnWrapOrig,
+    'Ln&&(0,$.jsx)(`div`,{className:`fixed inset-0 z-50 flex items-end justify-center bg-black/75 sm:items-center sm:p-4`,onClick:()=>Rn(null),children:(0,$.jsxs)(`div`,{className:`flex max-h-[86dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-zinc-800 bg-[#141418] p-4 sm:rounded-2xl`,onClick:e=>e.stopPropagation(),children:[(0,$.jsxs)(`div`,{className:`mb-2 flex shrink-0 items-center gap-3 border-b border-zinc-800 pb-3`,children:',
+  );
+
+  // Add X close button inside Ln header right after track subtitle container
+  const lnHdrEndOrig =
+    'children:[Ln.extension.toUpperCase(),` · `,t9(Ln.size)]})]})]}),(0,$.jsxs)(`div`,{className:`space-y-1`,children:';
+  if (!html.includes(lnHdrEndOrig)) throw new Error('Missing Step 73 Ln header end');
+  html = html.replace(
+    lnHdrEndOrig,
+    'children:[Ln.extension.toUpperCase(),` · `,t9(Ln.size)]})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>Rn(null),"aria-label":`Back to Player`,title:`Back to Player`,className:`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800`,children:(0,$.jsx)(nn,{className:`h-4 w-4`})})]}),(0,$.jsxs)(`div`,{className:`steady-scroll flex-1 space-y-1 overflow-y-auto pr-0.5`,children:',
+  );
+
+  // Add pinned "Back to Player" footer button at bottom of Ln menu
+  const lnFootOrig =
+    'children:[(0,$.jsx)(Xt,{className:`h-4 w-4`}),(0,$.jsx)(`span`,{children:`Delete file`})]})]})]})}),';
+  if (!html.includes(lnFootOrig)) throw new Error('Missing Step 73 Ln menu footer');
+  html = html.replace(
+    lnFootOrig,
+    'children:[(0,$.jsx)(Xt,{className:`h-4 w-4`}),(0,$.jsx)(`span`,{children:`Delete file`})]})]}),(0,$.jsx)(`div`,{className:`mt-2 shrink-0 border-t border-zinc-800 pt-2.5`,children:(0,$.jsxs)(`button`,{type:`button`,onClick:()=>Rn(null),className:`flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-zinc-900 px-4 text-sm font-semibold text-white hover:bg-zinc-800`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2.2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4`,children:[(0,$.jsx)(`path`,{d:`M19 12H5`}),(0,$.jsx)(`polyline`,{points:`12 19 5 12 12 5`})]}),(0,$.jsx)(`span`,{children:`Back to Player`})]})})]})}),',
+  );
+
+  // 2) Video Player three-dots menu (it === 'menu'): make header sticky + body scrollable + pinned "Back to Player" button
+  const vmWrapOrig =
+    'it===`menu`&&(0,$.jsx)(`div`,{"data-hud-interactive":`true`,className:`absolute inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:p-4`,onClick:()=>at(null),children:(0,$.jsxs)(`div`,{onClick:e=>e.stopPropagation(),className:`nexus-vid-modal steady-scroll max-h-[85dvh] w-full max-w-sm space-y-1.5 overflow-y-auto rounded-t-3xl border border-zinc-800 bg-[#141418] p-4 text-zinc-100 sm:rounded-2xl`,children:[(0,$.jsxs)(`div`,{className:`mb-2 flex items-center justify-between border-b border-zinc-800 pb-2.5 px-1`,children:[(0,$.jsx)(`p`,{className:`truncate text-sm font-semibold text-white`,children:En}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>at(null),className:`flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-800`,children:(0,$.jsx)(nn,{className:`h-4 w-4`})})]}),';
+  if (!html.includes(vmWrapOrig)) throw new Error('Missing Step 73 Video menu wrapper');
+  html = html.replace(
+    vmWrapOrig,
+    'it===`menu`&&(0,$.jsx)(`div`,{"data-hud-interactive":`true`,className:`absolute inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center sm:p-4`,onClick:()=>at(null),children:(0,$.jsxs)(`div`,{onClick:e=>e.stopPropagation(),className:`nexus-vid-modal flex max-h-[85dvh] w-full max-w-sm flex-col overflow-hidden rounded-t-3xl border border-zinc-800 bg-[#141418] p-4 text-zinc-100 sm:rounded-2xl`,children:[(0,$.jsxs)(`div`,{className:`mb-2 flex shrink-0 items-center justify-between gap-2 border-b border-zinc-800 pb-2.5 px-1`,children:[(0,$.jsx)(`p`,{className:`truncate text-sm font-semibold text-white`,children:En}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>at(null),"aria-label":`Back to Player`,title:`Back to Player`,className:`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800`,children:(0,$.jsx)(nn,{className:`h-4 w-4`})})]}),(0,$.jsxs)(`div`,{className:`steady-scroll flex-1 space-y-1.5 overflow-y-auto pr-0.5`,children:[',
+  );
+
+  const vmFootOrig = 'children:`Video File Details`})]})]})}),it===`info`';
+  if (!html.includes(vmFootOrig)) throw new Error('Missing Step 73 Video menu footer');
+  html = html.replace(
+    vmFootOrig,
+    'children:`Video File Details`})]})]}),(0,$.jsx)(`div`,{className:`mt-2 shrink-0 border-t border-zinc-800 pt-2.5`,children:(0,$.jsxs)(`button`,{type:`button`,onClick:()=>at(null),className:`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-zinc-900 px-4 text-sm font-semibold text-white hover:bg-zinc-800`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2.2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4`,children:[(0,$.jsx)(`path`,{d:`M19 12H5`}),(0,$.jsx)(`polyline`,{points:`12 19 5 12 12 5`})]}),(0,$.jsx)(`span`,{children:`Back to Player`})]})})]})}),it===`info`',
+  );
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
