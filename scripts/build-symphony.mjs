@@ -4037,6 +4037,138 @@ async function main() {
   if (!html.includes(filesRowOrig)) throw new Error('Missing Step 74 Files manager folder row hook');
   html = html.replace(filesRowOrig, filesRowPatch);
 
+  // Step 75: Add strict Numeric Order sort ("1, 2, 10") across Folders, Audio, Audiobooks, Videos, PDFs & Files Manager
+  // 75a. Add numeric default direction, helper __nxCmpNum (strips file extension so .mp3/.mp4 never count as numbers), U7 entry, and V7 case
+  const a7Orig = 'A7={folder:`asc`,alpha:`asc`,dateAdded:`desc`,year:`desc`,size:`desc`,plays:`desc`}';
+  const a7Patch = 'A7={folder:`asc`,alpha:`asc`,numeric:`asc`,dateAdded:`desc`,year:`desc`,size:`desc`,plays:`desc`}';
+  if (!html.includes(a7Orig)) throw new Error('Missing Step 75 A7 hook');
+  html = html.replace(a7Orig, a7Patch);
+
+  const m7HelperOrig = 'function M7(e,t){let n=(e||``).trim(),r=(t||``).trim(),i=j7.compare(n,r);return i===0?n<r?-1:+(n>r):i}';
+  const m7HelperPatch =
+    'function __nxParseNums(s){let b=String(s||``).replace(/\\.[a-zA-Z0-9]{1,8}$/,``).trim();let m=b.match(/\\d+/g);return m?m.map(x=>Number(x)):null}function __nxCmpNum(a,b,dir){let sa=String(a||``).replace(/\\.[a-zA-Z0-9]{1,8}$/,``).trim(),sb=String(b||``).replace(/\\.[a-zA-Z0-9]{1,8}$/,``).trim(),na=__nxParseNums(sa),nb=__nxParseNums(sb);if(na&&!nb)return-1;if(!na&&nb)return 1;if(na&&nb){let len=Math.min(na.length,nb.length);for(let k=0;k<len;k++){let d=na[k]-nb[k];if(d!==0)return d*dir}if(na.length!==nb.length)return(na.length-nb.length)*dir}return M7(sa,sb)*dir}function M7(e,t){let n=(e||``).trim(),r=(t||``).trim(),i=j7.compare(n,r);return i===0?n<r?-1:+(n>r):i}';
+  if (!html.includes(m7HelperOrig)) throw new Error('Missing Step 75 M7 helper hook');
+  html = html.replace(m7HelperOrig, m7HelperPatch);
+
+  const v7AlphaOrig = 'if(t.field===`alpha`)return M7(n.getLabel(e),n.getLabel(i))*r;';
+  const v7AlphaPatch =
+    'if(t.field===`alpha`)return M7(n.getLabel(e),n.getLabel(i))*r;if(t.field===`numeric`){let __fa=n.getFileName?n.getFileName(e):``,__fb=n.getFileName?n.getFileName(i):``,__la=__fa&&__nxParseNums(__fa)?__fa:n.getLabel(e),__lb=__fb&&__nxParseNums(__fb)?__fb:n.getLabel(i);return __nxCmpNum(__la,__lb,r)}';
+  if (!html.includes(v7AlphaOrig)) throw new Error('Missing Step 75 V7 comparator hook');
+  html = html.replace(v7AlphaOrig, v7AlphaPatch);
+
+  const u7Orig = 'var U7=[`folder`,`alpha`,`dateAdded`,`year`,`size`,`plays`];';
+  const u7Patch = 'var U7=[`folder`,`alpha`,`numeric`,`dateAdded`,`year`,`size`,`plays`];';
+  if (!html.includes(u7Orig)) throw new Error('Missing Step 75 U7 hook');
+  html = html.replace(u7Orig, u7Patch);
+
+  // 75b. Add Numeric metadata/icon/short label to shared Sort dropdown (yT, xT, ST)
+  const ytOrig =
+    'alpha:{label:`Alphabetical`,shortLabel:`A–Z`,ascText:`A → Z`,descText:`Z → A`},dateAdded:';
+  const ytPatch =
+    'alpha:{label:`Alphabetical`,shortLabel:`A–Z`,ascText:`A → Z`,descText:`Z → A`},numeric:{label:`Numeric (1, 2, 10)`,shortLabel:`1–99`,ascText:`1 → 99`,descText:`99 → 1`},dateAdded:';
+  if (!html.includes(ytOrig)) throw new Error('Missing Step 75 yT hook');
+  html = html.replace(ytOrig, ytPatch);
+
+  const xtOrig = 'case`plays`:return(0,$.jsx)(We,{className:n})}}';
+  const xtPatch =
+    'case`plays`:return(0,$.jsx)(We,{className:n});case`numeric`:return(0,$.jsx)(`span`,{className:`inline-flex items-center justify-center font-mono text-[11px] font-bold leading-none ${n}`,children:`#`})}}';
+  if (!html.includes(xtOrig)) throw new Error('Missing Step 75 xT icon hook');
+  html = html.replace(xtOrig, xtPatch);
+
+  const stShortOrig = 'p=e.field===`alpha`?e.direction===`asc`?`A–Z`:`Z–A`:d.shortLabel';
+  const stShortPatch =
+    'p=e.field===`alpha`?e.direction===`asc`?`A–Z`:`Z–A`:e.field===`numeric`?e.direction===`asc`?`1–99`:`99–1`:d.shortLabel';
+  if (!html.includes(stShortOrig)) throw new Error('Missing Step 75 ST shortLabel hook');
+  html = html.replace(stShortOrig, stShortPatch);
+
+  // 75c. Include 'numeric' in all Sort dropdown option arrays
+  html = html
+    .split('options:[`folder`,`alpha`,`dateAdded`,`year`,`size`,`plays`]')
+    .join('options:[`folder`,`alpha`,`numeric`,`dateAdded`,`year`,`size`,`plays`]');
+  html = html
+    .split('options:[`alpha`,`dateAdded`,`year`,`size`]')
+    .join('options:[`alpha`,`numeric`,`dateAdded`,`year`,`size`]');
+  html = html
+    .split('options:[`folder`,`alpha`,`dateAdded`,`year`,`size`]')
+    .join('options:[`folder`,`alpha`,`numeric`,`dateAdded`,`year`,`size`]');
+
+  // 75d. Pass getFileName into Audiobooks V7 call so numbered audiobook files sort by filename number
+  const abV7Orig =
+    'getPlays:e=>Y(e).playCount})';
+  const abV7Patch =
+    'getPlays:e=>Y(e).playCount,getFileName:e=>e.name})';
+  if (!html.includes(abV7Orig)) throw new Error('Missing Step 75 Audiobooks getFileName hook');
+  html = html.replace(abV7Orig, abV7Patch);
+
+  // 75e. Sort subfolders numerically when Numeric (or Folder/Alpha) is active in Files Manager & Audio Folders tab
+  const filesSubOrig =
+    'let n=e.split(`/`).pop()||e,r=t.split(`/`).pop()||t,i=I.field===`alpha`&&I.direction===`desc`?-1:1;return M7(n,r)*i})';
+  const filesSubPatch =
+    'let n=e.split(`/`).pop()||e,r=t.split(`/`).pop()||t,i=I.direction===`desc`?-1:1;return I.field===`numeric`?__nxCmpNum(n,r,i):M7(n,r)*(I.field===`alpha`?i:1)})';
+  if (!html.includes(filesSubOrig)) throw new Error('Missing Step 75 Files subfolder sort hook');
+  html = html.replace(filesSubOrig, filesSubPatch);
+
+  const audioSubOrig =
+    'e.fullPath.toLowerCase().includes(i)).sort((e,t)=>M7(e.name,t.name)),o=V7(';
+  const audioSubPatch =
+    'e.fullPath.toLowerCase().includes(i)).sort((e,t)=>Fn.field===`numeric`?__nxCmpNum(e.name,t.name,Fn.direction===`desc`?-1:1):M7(e.name,t.name)*(Fn.field===`alpha`&&Fn.direction===`desc`?-1:1)),o=V7(';
+  if (!html.includes(audioSubOrig)) throw new Error('Missing Step 75 Audio subfolder sort hook');
+  html = html.replace(audioSubOrig, audioSubPatch);
+
+  // 75f. Add Numeric (1, 2, 10) sort to Videos tab (__vSorts & comparator)
+  const vSortsOrig = '{id:`alpha`,label:`Name`,asc:`A → Z`,desc:`Z → A`},';
+  const vSortsPatch =
+    '{id:`alpha`,label:`Name`,asc:`A → Z`,desc:`Z → A`},{id:`numeric`,label:`Numeric (1, 2, 10)`,asc:`1 → 99`,desc:`99 → 1`},';
+  if (!html.includes(vSortsOrig)) throw new Error('Missing Step 75 __vSorts hook');
+  html = html.replace(vSortsOrig, vSortsPatch);
+
+  const vCmpOrig =
+    'if(f===`alpha`)return M7(a.name.replace(/\\.[^.]+$/,``),b.name.replace(/\\.[^.]+$/,``))*dir;';
+  const vCmpPatch =
+    'if(f===`alpha`)return M7(a.name.replace(/\\.[^.]+$/,``),b.name.replace(/\\.[^.]+$/,``))*dir;if(f===`numeric`)return __nxCmpNum(a.name,b.name,dir);';
+  if (!html.includes(vCmpOrig)) throw new Error('Missing Step 75 Videos comparator hook');
+  html = html.replace(vCmpOrig, vCmpPatch);
+
+  // Step 76: Show created video folders and videos directly inside the Folders tab (qi-6) without redirecting to Internal Storage
+  const qi6MemoOrig =
+    '$i=(0,L.useMemo)(()=>{if(Math.abs(qi-6)>1)return{breadcrumbParts:[],currentTitle:`Internal Storage`,scopeSongs:[],totalDurationSec:0,subfolders:[],directSongs:[]};let e=dn?`${dn}/`:``,t=[],n=new Map,r=[];for(let i of Ri){let a=Qi(i.folderPath);if(dn===``){if(t.push(i),!a)r.push(i);else{let e=a.split(`/`)[0],t=n.get(e)||[];t.push(i),n.set(e,t)}}else if(a===dn)t.push(i),r.push(i);else if(a.startsWith(e)){t.push(i);let r=a.slice(e.length).split(`/`)[0];if(r){let e=`${dn}/${r}`,t=n.get(e)||[];t.push(i),n.set(e,t)}}}let i=pn.trim().toLowerCase(),a=Array.from(n.entries()).map(([e,t])=>({fullPath:e,name:e.split(`/`).pop()||e,songs:t,durationSec:t.reduce((e,t)=>e+(Y(t).duration||0),0)})).filter(e=>!i||e.name.toLowerCase().includes(i)||e.fullPath.toLowerCase().includes(i)).sort((e,t)=>Fn.field===`numeric`?__nxCmpNum(e.name,t.name,Fn.direction===`desc`?-1:1):M7(e.name,t.name)*(Fn.field===`alpha`&&Fn.direction===`desc`?-1:1)),o=V7(i?r.filter(e=>{let t=Y(e);return t.title.toLowerCase().includes(i)||t.artist.toLowerCase().includes(i)||t.album.toLowerCase().includes(i)||e.name.toLowerCase().includes(i)}):r,Fn,{getLabel:e=>Y(e).title,getDateAdded:e=>Y(e).addedAt||e.lastModified,getYear:e=>L7(e,Y(e)).year,getSize:e=>e.size,getPlays:e=>Y(e).playCount,getFolderPath:e=>e.folderPath,getFileName:e=>e.name}),s=t.reduce((e,t)=>e+(Y(t).duration||0),0),c=dn?dn.split(`/`).filter(Boolean):[];return{breadcrumbParts:c,currentTitle:c.length>0?c[c.length-1]:`Internal Storage`,scopeSongs:t,totalDurationSec:s,subfolders:a,directSongs:o}},[Ri,s,qi,dn,pn,Fn,Qi])';
+  const qi6MemoPatch =
+    '$i=(0,L.useMemo)(()=>{if(Math.abs(qi-6)>1)return{breadcrumbParts:[],currentTitle:`Internal Storage`,scopeSongs:[],totalDurationSec:0,subfolders:[],directSongs:[],directVideos:[],scopeVideoCount:0};let e=dn?`${dn}/`:``,__sList=[],n=new Map,r=[],__dv=[],__vc=new Map,__svc=0;let __addSub=p=>{n.has(p)||n.set(p,[])};for(let i of Ri){let a=Qi(i.folderPath);if(dn===``){if(__sList.push(i),!a)r.push(i);else{let e=a.split(`/`)[0],__arr=n.get(e)||[];__arr.push(i),n.set(e,__arr)}}else if(a===dn)__sList.push(i),r.push(i);else if(a.startsWith(e)){__sList.push(i);let r=a.slice(e.length).split(`/`)[0];if(r){let e=`${dn}/${r}`,__arr=n.get(e)||[];__arr.push(i),n.set(e,__arr)}}}for(let __v of t||[]){let a=Qi(__v.folderPath);if(dn===``){__svc++,a?(__addSub(a.split(`/`)[0]),__vc.set(a.split(`/`)[0],(__vc.get(a.split(`/`)[0])||0)+1)):__dv.push(__v)}else if(a===dn)__svc++,__dv.push(__v);else if(a.startsWith(e)){__svc++;let r=a.slice(e.length).split(`/`)[0];if(r){let sp=`${dn}/${r}`;__addSub(sp),__vc.set(sp,(__vc.get(sp)||0)+1)}}}try{let __cf=(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.loadCustomVideoFolders)?window.__NEXUS_HUB__.loadCustomVideoFolders():[];for(let __raw of __cf){let a=Qi(__raw);if(!a)continue;if(dn===``)__addSub(a.split(`/`)[0]);else if(a.startsWith(e)){let r=a.slice(e.length).split(`/`)[0];r&&__addSub(`${dn}/${r}`)}}}catch{}let i=pn.trim().toLowerCase(),a=Array.from(n.entries()).map(([e,__arr])=>({fullPath:e,name:e.split(`/`).pop()||e,songs:__arr,videoCount:__vc.get(e)||0,durationSec:__arr.reduce((e,x)=>e+(Y(x).duration||0),0)})).filter(e=>!i||e.name.toLowerCase().includes(i)||e.fullPath.toLowerCase().includes(i)).sort((e,x)=>Fn.field===`numeric`?__nxCmpNum(e.name,x.name,Fn.direction===`desc`?-1:1):M7(e.name,x.name)*(Fn.field===`alpha`&&Fn.direction===`desc`?-1:1)),o=V7(i?r.filter(e=>{let x=Y(e);return x.title.toLowerCase().includes(i)||x.artist.toLowerCase().includes(i)||x.album.toLowerCase().includes(i)||e.name.toLowerCase().includes(i)}):r,Fn,{getLabel:e=>Y(e).title,getDateAdded:e=>Y(e).addedAt||e.lastModified,getYear:e=>L7(e,Y(e)).year,getSize:e=>e.size,getPlays:e=>Y(e).playCount,getFolderPath:e=>e.folderPath,getFileName:e=>e.name}),__dvs=(i?__dv.filter(v=>v.name.toLowerCase().includes(i)):__dv).slice().sort((a,b)=>Fn.field===`numeric`?__nxCmpNum(a.name,b.name,Fn.direction===`desc`?-1:1):Fn.field===`dateAdded`?((a.lastModified||0)-(b.lastModified||0))*(Fn.direction===`desc`?-1:1):M7(a.name,b.name)*(Fn.field===`alpha`&&Fn.direction===`desc`?-1:1)),s=__sList.reduce((e,x)=>e+(Y(x).duration||0),0),c=dn?dn.split(`/`).filter(Boolean):[];return{breadcrumbParts:c,currentTitle:c.length>0?c[c.length-1]:`Internal Storage`,scopeSongs:__sList,totalDurationSec:s,subfolders:a,directSongs:o,directVideos:__dvs,scopeVideoCount:__svc}},[Ri,t,s,qi,dn,pn,Fn,Qi])';
+  if (!html.includes(qi6MemoOrig)) throw new Error('Missing Step 76 qi-6 $i memo hook');
+  html = html.replace(qi6MemoOrig, qi6MemoPatch);
+
+  // Update qi-6 count line to include video count
+  const qi6CountOrig =
+    'children:[$i.subfolders.length,` `,$i.subfolders.length===1?`subfolder`:`subfolders`,`,`,` `,$i.scopeSongs.length,` `,$i.scopeSongs.length===1?`song`:`songs`]';
+  const qi6CountPatch =
+    'children:[$i.subfolders.length,` `,$i.subfolders.length===1?`subfolder`:`subfolders`,`,`,` `,$i.scopeVideoCount||0,` `,($i.scopeVideoCount||0)===1?`video`:`videos`,`,`,` `,$i.scopeSongs.length,` `,$i.scopeSongs.length===1?`song`:`songs`]';
+  if (!html.includes(qi6CountOrig)) throw new Error('Missing Step 76 qi-6 count hook');
+  html = html.replace(qi6CountOrig, qi6CountPatch);
+
+  // Update qi-6 empty check so video-only folders aren't considered empty
+  const qi6EmptyOrig =
+    '$i.subfolders.length===0&&$i.directSongs.length===0?';
+  const qi6EmptyPatch =
+    '$i.subfolders.length===0&&$i.directSongs.length===0&&(!$i.directVideos||$i.directVideos.length===0)?';
+  if (!html.includes(qi6EmptyOrig)) throw new Error('Missing Step 76 qi-6 empty check hook');
+  html = html.replace(qi6EmptyOrig, qi6EmptyPatch);
+
+  // Show video + song counts on subfolder rows inside qi-6
+  const qi6SubCntOrig =
+    'rn&&(0,$.jsx)(`span`,{className:`shrink-0 font-mono text-xs text-zinc-500 tabular-nums`,children:e.songs.length})]},e.fullPath))}),';
+  const qi6SubCntPatch =
+    '(0,$.jsxs)(`span`,{className:`shrink-0 font-mono text-xs text-zinc-400 tabular-nums`,children:[e.videoCount>0?`${e.videoCount}v`:``,e.videoCount>0&&e.songs.length>0?` · `:``,e.songs.length>0||e.videoCount===0?`${e.songs.length}`:``]})]},e.fullPath))}),';
+  if (!html.includes(qi6SubCntOrig)) throw new Error('Missing Step 76 qi-6 subfolder count hook');
+  html = html.replace(qi6SubCntOrig, qi6SubCntPatch);
+
+  // Render directVideos right inside qi-6 folder view + Upload here button when inside a subfolder
+  const qi6DirectSongsOrig =
+    '$i.directSongs.length>0&&(0,$.jsx)(`div`,{className:`divide-y divide-zinc-900/80 border-t border-zinc-900/70`,children:$i.directSongs.map(e=>mo(e,$i.directSongs.map(e=>e.id)))})';
+  const qi6DirectSongsPatch =
+    '($i.directVideos&&$i.directVideos.length>0)&&(0,$.jsxs)(`div`,{className:`border-t border-zinc-900/70 px-3 py-2`,children:[(0,$.jsxs)(`div`,{className:`mb-1.5 flex items-center justify-between px-1`,children:[(0,$.jsxs)(`span`,{className:`font-mono text-[11px] font-semibold uppercase tracking-wider text-blue-300`,children:[`Videos (`,$i.directVideos.length,`)`]}),dn&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.triggerUploadToFolder&&window.__NEXUS_HUB__.triggerUploadToFolder(dn)},className:`rounded-lg border border-blue-400/35 bg-blue-500/15 px-2.5 py-1 text-[11px] font-semibold text-blue-200 hover:bg-blue-500/25`,children:`Upload here`})]}),(0,$.jsx)(`div`,{className:rn?`grid grid-cols-1 gap-2 md:grid-cols-2`:`space-y-1`,children:$i.directVideos.map(v=>(0,$.jsxs)(`button`,{type:`button`,onClick:()=>ri(v),className:`flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-white/10 bg-zinc-950/70 px-3 py-2 text-left transition-colors hover:bg-white/10`,children:[(0,$.jsx)(Ve,{className:`h-4 w-4 shrink-0 text-blue-300`}),(0,$.jsxs)(`div`,{className:`min-w-0 flex-1`,children:[(0,$.jsx)(`p`,{className:`truncate text-sm font-medium text-zinc-100`,children:v.name.replace(/\\.[^.]+$/,``)}),(0,$.jsx)(`p`,{className:`truncate font-mono text-[11px] text-zinc-400 tabular-nums`,children:`${(v.extension||``).toUpperCase()} · ${t9(v.size||0)}`})]})]},v.id))})]}),dn&&(!($i.directVideos&&$i.directVideos.length>0))&&(0,$.jsx)(`div`,{className:`border-t border-zinc-900/70 px-4 py-2`,children:(0,$.jsx)(`button`,{type:`button`,onClick:()=>{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.triggerUploadToFolder&&window.__NEXUS_HUB__.triggerUploadToFolder(dn)},className:`rounded-lg border border-blue-400/35 bg-blue-500/15 px-3 py-1.5 text-xs font-semibold text-blue-200 hover:bg-blue-500/25`,children:`+ Upload videos here`})}),$i.directSongs.length>0&&(0,$.jsx)(`div`,{className:`divide-y divide-zinc-900/80 border-t border-zinc-900/70`,children:$i.directSongs.map(e=>mo(e,$i.directSongs.map(e=>e.id)))})';
+  if (!html.includes(qi6DirectSongsOrig)) throw new Error('Missing Step 76 qi-6 directVideos hook');
+  html = html.replace(qi6DirectSongsOrig, qi6DirectSongsPatch);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,

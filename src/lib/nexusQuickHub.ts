@@ -351,6 +351,8 @@ let addSongsFilterQuery = '';
 let pendingExpandPlaylistName: string | null = null;
 let dragTrackState: { playlistId: string; trackId: string } | null = null;
 let showNewFolderForm = false;
+let activeHubFolderPath: string | null = null;
+let hubFolderSort: 'numeric' | 'alpha' | 'dateAdded' = 'numeric';
 
 let modalRootEl: HTMLDivElement | null = null;
 const mountedTileHosts = new Set<HTMLElement>();
@@ -694,6 +696,11 @@ function getUniqueFolderList(): Array<{
     if (!counts.has(p)) counts.set(p, { total: 0, video: 0, audio: 0 });
   };
   for (const f of appState.folders) addFolder(f);
+  try {
+    for (const cf of loadCustomVideoFolders()) addFolder(cf);
+  } catch {
+    // ignore
+  }
   for (const e of visible) {
     const p = normalizeFolderPath(e.folderPath);
     if (!p) continue;
@@ -731,7 +738,7 @@ function getUniqueFolderList(): Array<{
       locked,
     });
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+  return out.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
 }
 
 function makeSongFavKey(title?: string, artist?: string): string {
@@ -1988,6 +1995,58 @@ function jumpToFilesFolder(folderPath: string, filter?: string): void {
   proceed();
 }
 
+function parseHubNums(name: string): number[] | null {
+  const base = String(name || '').replace(/\.[a-zA-Z0-9]{1,8}$/, '').trim();
+  const m = base.match(/\d+/g);
+  return m ? m.map((x) => Number(x)) : null;
+}
+
+function compareHubNamesNumeric(a: string, b: string): number {
+  const sa = String(a || '').replace(/\.[a-zA-Z0-9]{1,8}$/, '').trim();
+  const sb = String(b || '').replace(/\.[a-zA-Z0-9]{1,8}$/, '').trim();
+  const na = parseHubNums(sa);
+  const nb = parseHubNums(sb);
+  if (na && !nb) return -1;
+  if (!na && nb) return 1;
+  if (na && nb) {
+    const len = Math.min(na.length, nb.length);
+    for (let i = 0; i < len; i++) {
+      if (na[i] !== nb[i]) return na[i] - nb[i];
+    }
+    if (na.length !== nb.length) return na.length - nb.length;
+  }
+  return sa.localeCompare(sb, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+function openHubFolder(folderPath: string): void {
+  if (!appState) return;
+  const norm = normalizeFolderPath(folderPath);
+  const proceed = () => {
+    ensureStyles();
+    activeModalSection = 'folders';
+    activeHubFolderPath = norm || null;
+    modalSearchQuery = '';
+    showPageSearch = false;
+    showNewFolderForm = false;
+    renderModal();
+  };
+  if (
+    norm &&
+    appState.gestureLockEnabled &&
+    appState.lockSensitiveFolders &&
+    !appState.isSecurityUnlocked &&
+    isFolderLocked(norm, appState.lockedFolderPaths)
+  ) {
+    appState.requestUnlockFolder(
+      'Sensitive Folder Locked',
+      `Draw your finger gesture to access "${norm}"`,
+      proceed,
+    );
+    return;
+  }
+  proceed();
+}
+
 function toggleVideoFavorite(entryOrId: string | HubFileEntry): boolean {
   const passedEntry = typeof entryOrId === 'string' ? null : entryOrId;
   const id = typeof entryOrId === 'string' ? entryOrId : entryOrId.id;
@@ -2112,6 +2171,7 @@ function openSection(section: HubSectionId): void {
   expandedPlaylistId = null;
   showNewPlaylistForm = false;
   showNewFolderForm = false;
+  activeHubFolderPath = null;
   selectedNewPlaylistTracks.clear();
   newPlaylistFilterQuery = '';
   addSongsPlaylistId = null;
@@ -2129,6 +2189,7 @@ function openPlaylistForReorder(playlistId: string): void {
   expandedPlaylistId = playlistId;
   showNewPlaylistForm = false;
   showNewFolderForm = false;
+  activeHubFolderPath = null;
   selectedNewPlaylistTracks.clear();
   newPlaylistFilterQuery = '';
   addSongsPlaylistId = null;
@@ -2139,6 +2200,7 @@ function openPlaylistForReorder(playlistId: string): void {
 
 function closeModal(): void {
   activeModalSection = null;
+  activeHubFolderPath = null;
   showPageSearch = false;
   if (modalRootEl) {
     modalRootEl.remove();
@@ -2335,17 +2397,32 @@ function renderModal(): void {
   const titleWrap = document.createElement('div');
   titleWrap.className = 'nh-page-title-wrap';
 
+  const inHubFolder = activeModalSection === 'folders' && activeHubFolderPath !== null;
+  const hubFolderTitle = inHubFolder
+    ? activeHubFolderPath!.split('/').filter(Boolean).pop() || activeHubFolderPath!
+    : secInfo.label;
+
   const backBtn = document.createElement('button');
   backBtn.type = 'button';
   backBtn.className = 'nh-back-btn';
-  backBtn.setAttribute('aria-label', `Back from ${secInfo.label}`);
+  backBtn.setAttribute('aria-label', inHubFolder ? 'Back to Folders' : `Back from ${secInfo.label}`);
   backBtn.appendChild(svgIcon('back', 18));
-  backBtn.addEventListener('click', closeModal);
+  backBtn.addEventListener('click', () => {
+    if (inHubFolder) {
+      const parts = activeHubFolderPath!.split('/').filter(Boolean);
+      activeHubFolderPath = parts.length > 1 ? parts.slice(0, -1).join('/') : null;
+      modalSearchQuery = '';
+      showNewFolderForm = false;
+      renderModal();
+      return;
+    }
+    closeModal();
+  });
   titleWrap.appendChild(backBtn);
 
   const titleEl = document.createElement('h1');
   titleEl.className = 'nh-page-title';
-  titleEl.textContent = secInfo.label;
+  titleEl.textContent = hubFolderTitle;
   titleWrap.appendChild(titleEl);
 
   head.appendChild(titleWrap);
@@ -2408,6 +2485,20 @@ function renderModal(): void {
     );
     headActions.appendChild(addBtn);
   } else if (activeModalSection === 'folders') {
+    if (activeHubFolderPath !== null) {
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'nh-collapse-btn';
+      upBtn.style.minHeight = '36px';
+      upBtn.style.padding = '0 10px';
+      upBtn.title = 'Upload videos into this folder';
+      upBtn.textContent = '+ Upload here';
+      upBtn.addEventListener('click', () => {
+        if (!appState) return;
+        triggerDirectVideoUploadToFolder(activeHubFolderPath || '', appState.uploadToFolder);
+      });
+      headActions.appendChild(upBtn);
+    }
     const newBtn = document.createElement('button');
     newBtn.type = 'button';
     newBtn.className = 'nh-icon-btn';
@@ -2696,13 +2787,15 @@ function renderModalBodyInto(body: HTMLElement): void {
   }
 
   if (activeModalSection === 'folders') {
+    const curFolder = activeHubFolderPath !== null ? normalizeFolderPath(activeHubFolderPath) : null;
+
     if (showNewFolderForm) {
       const form = document.createElement('form');
       form.className = 'nh-form-box';
       const inp = document.createElement('input');
       inp.type = 'text';
       inp.className = 'nh-input';
-      inp.placeholder = 'New folder name...';
+      inp.placeholder = curFolder ? `New subfolder inside "${curFolder}"...` : 'New folder name...';
       inp.required = true;
       const row = document.createElement('div');
       row.style.display = 'flex';
@@ -2728,12 +2821,258 @@ function renderModalBodyInto(body: HTMLElement): void {
         e.preventDefault();
         const name = inp.value.trim();
         if (name && appState) {
-          appState.createFolder('', name);
+          const full = curFolder ? `${curFolder}/${name}` : name;
+          saveCustomVideoFolder(full);
+          appState.createFolder(curFolder || '', name);
           showNewFolderForm = false;
           renderModal();
         }
       });
       body.appendChild(form);
+    }
+
+    // Inside a specific folder: show subfolders + videos + songs/files right here (NO redirect to Internal Storage!)
+    if (curFolder !== null) {
+      const bar = document.createElement('div');
+      bar.style.display = 'flex';
+      bar.style.flexWrap = 'wrap';
+      bar.style.alignItems = 'center';
+      bar.style.justifyContent = 'space-between';
+      bar.style.gap = '8px';
+      bar.style.padding = '2px 2px 10px';
+      bar.style.borderBottom = '1px solid rgba(255,255,255,0.08)';
+      bar.style.marginBottom = '8px';
+
+      const pathLabel = document.createElement('span');
+      pathLabel.style.fontSize = '12px';
+      pathLabel.style.color = 'rgba(212,212,216,0.78)';
+      pathLabel.style.overflow = 'hidden';
+      pathLabel.style.textOverflow = 'ellipsis';
+      pathLabel.style.whiteSpace = 'nowrap';
+      pathLabel.style.flex = '1';
+      pathLabel.style.minWidth = '120px';
+      pathLabel.textContent = curFolder ? `Folders / ${curFolder.split('/').join(' / ')}` : 'Folders';
+      bar.appendChild(pathLabel);
+
+      const barBtns = document.createElement('div');
+      barBtns.style.display = 'flex';
+      barBtns.style.alignItems = 'center';
+      barBtns.style.gap = '6px';
+
+      const sortBtn = document.createElement('button');
+      sortBtn.type = 'button';
+      sortBtn.className = 'nh-btn';
+      sortBtn.style.minHeight = '32px';
+      sortBtn.style.padding = '0 10px';
+      sortBtn.style.fontSize = '11.5px';
+      sortBtn.textContent =
+        hubFolderSort === 'numeric' ? 'Sort: 1–99' : hubFolderSort === 'alpha' ? 'Sort: A–Z' : 'Sort: New';
+      sortBtn.title = 'Cycle sort order (Numeric 1,2,10 / A–Z / Newest)';
+      sortBtn.addEventListener('click', () => {
+        hubFolderSort =
+          hubFolderSort === 'numeric' ? 'alpha' : hubFolderSort === 'alpha' ? 'dateAdded' : 'numeric';
+        renderModal();
+      });
+      barBtns.appendChild(sortBtn);
+
+      const filesBtn = document.createElement('button');
+      filesBtn.type = 'button';
+      filesBtn.className = 'nh-btn';
+      filesBtn.style.minHeight = '32px';
+      filesBtn.style.padding = '0 10px';
+      filesBtn.style.fontSize = '11.5px';
+      filesBtn.title = 'Open this folder in Internal Files Manager';
+      filesBtn.textContent = 'Files';
+      filesBtn.addEventListener('click', () => jumpToFilesFolder(curFolder));
+      barBtns.appendChild(filesBtn);
+
+      bar.appendChild(barBtns);
+      body.appendChild(bar);
+
+      const visible = getVisibleFiles();
+      const prefix = curFolder ? `${curFolder}/` : '';
+      const subMap = new Map<string, { path: string; name: string; total: number; videos: number; audio: number }>();
+      const ensureSub = (subPath: string) => {
+        if (!subMap.has(subPath)) {
+          const parts = subPath.split('/');
+          subMap.set(subPath, {
+            path: subPath,
+            name: parts[parts.length - 1] || subPath,
+            total: 0,
+            videos: 0,
+            audio: 0,
+          });
+        }
+        return subMap.get(subPath)!;
+      };
+
+      const folderPool = Array.from(new Set([...(appState?.folders || []), ...loadCustomVideoFolders()]));
+      for (const fRaw of folderPool) {
+        const fp = normalizeFolderPath(fRaw);
+        if (!fp || fp === curFolder) continue;
+        if (curFolder === '') {
+          ensureSub(fp.split('/')[0]);
+        } else if (fp.startsWith(prefix)) {
+          const child = fp.slice(prefix.length).split('/')[0];
+          if (child) ensureSub(`${curFolder}/${child}`);
+        }
+      }
+
+      const directVideos: HubFileEntry[] = [];
+      const directOther: HubFileEntry[] = [];
+      for (const entry of visible) {
+        const fp = normalizeFolderPath(entry.folderPath);
+        if (fp === curFolder) {
+          if (entry.category === 'video') directVideos.push(entry);
+          else directOther.push(entry);
+        } else if (curFolder === '' ? !!fp : fp.startsWith(prefix)) {
+          const child = (curFolder === '' ? fp : fp.slice(prefix.length)).split('/')[0];
+          if (child) {
+            const subPath = curFolder ? `${curFolder}/${child}` : child;
+            const st = ensureSub(subPath);
+            st.total += 1;
+            if (entry.category === 'video') st.videos += 1;
+            if (entry.category === 'audio') st.audio += 1;
+          }
+        }
+      }
+
+      const sortEntry = (a: HubFileEntry, b: HubFileEntry) => {
+        if (hubFolderSort === 'dateAdded') return (b.lastModified || 0) - (a.lastModified || 0);
+        if (hubFolderSort === 'alpha') {
+          return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+        }
+        return compareHubNamesNumeric(a.name, b.name);
+      };
+
+      const subfolders = Array.from(subMap.values())
+        .filter((s) => !q || s.name.toLowerCase().includes(q) || s.path.toLowerCase().includes(q))
+        .sort((a, b) => compareHubNamesNumeric(a.name, b.name));
+      const videosInFolder = directVideos
+        .filter((v) => !q || v.name.toLowerCase().includes(q))
+        .sort(sortEntry);
+      const otherInFolder = directOther
+        .filter((x) => !q || x.name.toLowerCase().includes(q))
+        .sort(sortEntry);
+
+      if (subfolders.length === 0 && videosInFolder.length === 0 && otherInFolder.length === 0) {
+        body.appendChild(
+          createEmptyState(
+            'video',
+            q ? 'No matching items in this folder' : 'No videos or files in this folder yet',
+            'Upload videos directly into this folder to watch them right here.',
+            'Upload videos here',
+            () => {
+              if (!appState) return;
+              triggerDirectVideoUploadToFolder(curFolder, appState.uploadToFolder);
+            },
+          ),
+        );
+        return;
+      }
+
+      if (subfolders.length > 0) {
+        for (const sf of subfolders) {
+          const metaParts = [
+            `${sf.total} ${sf.total === 1 ? 'file' : 'files'}`,
+            sf.videos > 0 ? `${sf.videos} video${sf.videos === 1 ? '' : 's'}` : '',
+            sf.audio > 0 ? `${sf.audio} audio` : '',
+          ].filter(Boolean);
+          const upSub = document.createElement('button');
+          upSub.type = 'button';
+          upSub.className = 'nh-btn';
+          upSub.style.minHeight = '32px';
+          upSub.style.padding = '0 9px';
+          upSub.style.fontSize = '11px';
+          upSub.textContent = 'Upload here';
+          upSub.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!appState) return;
+            triggerDirectVideoUploadToFolder(sf.path, appState.uploadToFolder);
+          });
+          body.appendChild(
+            createMediaRow(
+              'folders',
+              sf.name,
+              metaParts.join(' · '),
+              () => openHubFolder(sf.path),
+              [upSub],
+            ),
+          );
+        }
+      }
+
+      if (videosInFolder.length > 0) {
+        const vHead = document.createElement('div');
+        vHead.style.padding = '10px 6px 4px';
+        vHead.style.fontSize = '11.5px';
+        vHead.style.fontWeight = '700';
+        vHead.style.textTransform = 'uppercase';
+        vHead.style.letterSpacing = '0.06em';
+        vHead.style.color = 'rgba(147,197,253,0.9)';
+        vHead.textContent = `Videos (${videosInFolder.length})`;
+        body.appendChild(vHead);
+
+        for (const v of videosInFolder) {
+          const vm = appState.videoMetaMap[v.id];
+          const res = vm?.videoHeight ? `${Math.min(vm.videoWidth || vm.videoHeight, vm.videoHeight)}p` : '';
+          const dur = vm?.duration ? formatDuration(vm.duration) : '';
+          const ext = (v.extension || v.name.split('.').pop() || '').toUpperCase();
+          const sub = [res, dur, ext, formatBytes(v.size)].filter(Boolean).join(' · ');
+          const isFav = isVideoFavoriteEntry(v);
+
+          const mp3Btn = document.createElement('button');
+          mp3Btn.type = 'button';
+          mp3Btn.className = 'nh-icon-btn';
+          mp3Btn.setAttribute('aria-label', 'Convert to MP3');
+          mp3Btn.title = 'Convert to MP3';
+          mp3Btn.style.fontSize = '11px';
+          mp3Btn.style.fontWeight = '700';
+          mp3Btn.textContent = 'MP3';
+          mp3Btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openVideoToMp3(v);
+          });
+
+          const favBtn = document.createElement('button');
+          favBtn.type = 'button';
+          favBtn.className = 'nh-icon-btn';
+          favBtn.setAttribute('aria-label', isFav ? 'Remove from favorites' : 'Add to favorites');
+          favBtn.setAttribute('aria-pressed', String(isFav));
+          favBtn.appendChild(svgIcon(isFav ? 'heart-filled' : 'heart', 18));
+          favBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleVideoFavorite(v);
+          });
+
+          body.appendChild(
+            createMediaRow('video', stripExt(v.name), sub, () => playOrOpenEntry(v), [mp3Btn, favBtn]),
+          );
+        }
+      }
+
+      if (otherInFolder.length > 0) {
+        const oHead = document.createElement('div');
+        oHead.style.padding = '12px 6px 4px';
+        oHead.style.fontSize = '11.5px';
+        oHead.style.fontWeight = '700';
+        oHead.style.textTransform = 'uppercase';
+        oHead.style.letterSpacing = '0.06em';
+        oHead.style.color = 'rgba(212,212,216,0.72)';
+        oHead.textContent = `Audio & Other Files (${otherInFolder.length})`;
+        body.appendChild(oHead);
+
+        for (const item of otherInFolder) {
+          const icon =
+            item.category === 'audio' ? 'audio' : item.category === 'pdf' ? 'pdf' : 'file';
+          const ext = (item.extension || item.name.split('.').pop() || '').toUpperCase();
+          const sub = [ext, formatBytes(item.size)].filter(Boolean).join(' · ');
+          body.appendChild(
+            createMediaRow(icon, stripExt(item.name), sub, () => playOrOpenEntry(item), []),
+          );
+        }
+      }
+      return;
     }
 
     let folders = getUniqueFolderList();
@@ -2747,7 +3086,7 @@ function renderModalBodyInto(body: HTMLElement): void {
         createEmptyState(
           'folders',
           'No folders yet',
-          'Scan internal storage, upload a folder, or create a new folder to organize media.',
+          'Scan internal storage, upload a folder, or create a new folder to organize videos & songs.',
           'New Folder',
           () => {
             showNewFolderForm = true;
@@ -2761,27 +3100,40 @@ function renderModalBodyInto(body: HTMLElement): void {
     for (const f of folders) {
       const parts = [
         `${f.count} ${f.count === 1 ? 'file' : 'files'}`,
-        f.videoCount > 0 ? `${f.videoCount} video` : '',
+        f.videoCount > 0 ? `${f.videoCount} video${f.videoCount === 1 ? '' : 's'}` : '',
         f.audioCount > 0 ? `${f.audioCount} audio` : '',
         f.locked ? 'Protected' : '',
         f.path !== f.name ? f.path : '',
       ].filter(Boolean);
-      const lockIconBtn = f.locked
-        ? (() => {
-            const b = document.createElement('span');
-            b.className = 'nh-icon-btn';
-            b.style.pointerEvents = 'none';
-            b.appendChild(svgIcon('lock', 16));
-            return b;
-          })()
-        : null;
+      const trailing: HTMLElement[] = [];
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = 'nh-btn';
+      upBtn.style.minHeight = '32px';
+      upBtn.style.padding = '0 9px';
+      upBtn.style.fontSize = '11px';
+      upBtn.title = `Upload videos directly into ${f.name}`;
+      upBtn.textContent = 'Upload here';
+      upBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!appState) return;
+        triggerDirectVideoUploadToFolder(f.path, appState.uploadToFolder);
+      });
+      trailing.push(upBtn);
+      if (f.locked) {
+        const b = document.createElement('span');
+        b.className = 'nh-icon-btn';
+        b.style.pointerEvents = 'none';
+        b.appendChild(svgIcon('lock', 16));
+        trailing.push(b);
+      }
       body.appendChild(
         createMediaRow(
           'folders',
           f.name,
           parts.join(' · '),
-          () => jumpToFilesFolder(f.path),
-          lockIconBtn ? [lockIconBtn] : []
+          () => openHubFolder(f.path),
+          trailing
         )
       );
     }
@@ -3604,7 +3956,7 @@ function renderModalBodyInto(body: HTMLElement): void {
             'folders',
             f.name,
             `${f.count} ${f.count === 1 ? 'file' : 'files'}${f.path !== f.name ? ` · ${f.path}` : ''}`,
-            () => jumpToFilesFolder(f.path),
+            () => openHubFolder(f.path),
             [toggleBtn]
           )
         );
@@ -4604,6 +4956,7 @@ export function initNexusQuickHub(): void {
     closeSlowedReverbModal,
     triggerAppReload: () => triggerAppReload((m) => appState?.showToast(m)),
     openUploadToFolderModal: () => openUploadToFolder(),
+    openHubFolder,
     closeUploadToFolderModal,
     openRemoveAllVideosModal: () => openRemoveAllVideos(),
     closeRemoveAllVideosModal,
