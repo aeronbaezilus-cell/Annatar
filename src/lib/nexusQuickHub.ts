@@ -154,6 +154,19 @@ import {
   setSlowedReverbState,
   toggleSlowedReverb,
 } from './nexusSlowedReverb';
+import {
+  clearVideoManifest,
+  closeRemoveAllVideosModal,
+  closeUploadToFolderModal,
+  loadCustomVideoFolders,
+  loadVideoManifest,
+  openRemoveAllVideosModal,
+  openUploadToFolderModal,
+  removeVideoManifestIds,
+  saveCustomVideoFolder,
+  triggerDirectVideoUploadToFolder,
+  upsertVideoManifestRecords,
+} from './nexusVideoTools';
 
 export type HubSectionId =
   | 'video'
@@ -265,6 +278,7 @@ export interface HubAppSnapshot {
   onImportBackupFile?: (file: File) => void;
   openFolderPicker?: () => void;
   deleteEntries?: (entries: HubFileEntry[]) => Promise<void> | void;
+  removeAllUploadedVideos?: () => Promise<number>;
   showToast: (msg: string) => void;
 }
 
@@ -3849,6 +3863,8 @@ function syncAppState(snapshot: HubAppSnapshot): void {
       }
     },
     showToast: (msg: string) => appState?.showToast(msg),
+    openUploadToFolder: () => openUploadToFolder(),
+    openRemoveAllVideos: () => openRemoveAllVideos(),
   });
 
   initNexusFileOpener({
@@ -4123,6 +4139,29 @@ function openToolsDrawer(): void {
         // ignore
       }
     },
+  });
+}
+
+function openUploadToFolder(): void {
+  openUploadToFolderModal({
+    getVideoEntries: () => appState?.videoEntries || [],
+    getFolders: () => appState?.folders || [],
+    createFolder: (parentPath: string, name: string) => appState?.createFolder(parentPath, name),
+    uploadToFolder: (
+      folderPath: string,
+      files: FileList,
+      opts?: { allowVideos?: boolean },
+    ) => appState?.uploadToFolder(folderPath, files, opts),
+    onToast: (msg: string) => appState?.showToast(msg),
+  });
+}
+
+function openRemoveAllVideos(): void {
+  openRemoveAllVideosModal({
+    getVideoCount: () => appState?.videoEntries?.length || 0,
+    removeAllUploadedVideos: async () =>
+      appState?.removeAllUploadedVideos ? await appState.removeAllUploadedVideos() : 0,
+    onToast: (msg: string) => appState?.showToast(msg),
   });
 }
 
@@ -4564,6 +4603,32 @@ export function initNexusQuickHub(): void {
       openSlowedReverbModal({ onToast: opts?.onToast || ((m: string) => appState?.showToast(m)) }),
     closeSlowedReverbModal,
     triggerAppReload: () => triggerAppReload((m) => appState?.showToast(m)),
+    openUploadToFolderModal: () => openUploadToFolder(),
+    closeUploadToFolderModal,
+    openRemoveAllVideosModal: () => openRemoveAllVideos(),
+    closeRemoveAllVideosModal,
+    triggerUploadToFolder: (folderPath: string) => {
+      if (!appState) return;
+      triggerDirectVideoUploadToFolder(folderPath, appState.uploadToFolder);
+    },
+    clearVideoHubCaches: () => {
+      videoFavorites = new Set();
+      videoFavoritesMeta = {};
+      videoHistory = [];
+      saveJsonSet(VIDEO_FAVS_KEY, videoFavorites);
+      saveVideoFavsMeta(videoFavoritesMeta);
+      saveVideoHistory([]);
+      clearVideoManifest();
+      for (const fn of favChangeListeners) {
+        try { fn(); } catch { /* ignore */ }
+      }
+    },
+    loadCustomVideoFolders,
+    saveCustomVideoFolder,
+    loadVideoManifest,
+    upsertVideoManifestRecords,
+    removeVideoManifestIds,
+    clearVideoManifest,
     hydrateVideoFavoritesFromManifest,
     refreshAfterBackupRestore: () => {
       reloadMediaProgressCache();

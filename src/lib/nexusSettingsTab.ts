@@ -39,6 +39,8 @@ export interface SettingsTabActions {
   mountAutoBackupCard?: (el: HTMLElement | null) => void;
   softRefresh: () => void;
   showToast: (msg: string) => void;
+  openUploadToFolder?: () => void;
+  openRemoveAllVideos?: () => void;
 }
 
 const STYLE_ID = 'nexus-settings-tab-styles';
@@ -1494,6 +1496,30 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       keywords: 'sleep timer ambience rain volume wallpaper dimming blur follow song ignore song art device dimension sort library smart pick scan phone songs modify audio artwork tags metadata id3 upload music folder main opener',
       run: () => actions?.openPlayerSettingsWheel(),
     },
+    {
+      id: 'upload-to-folder-deep',
+      title: 'Upload Videos to Folder',
+      sub: 'Choose or create a folder and upload videos directly into it',
+      badge: 'Folder',
+      icon: 'folder',
+      keywords: 'upload to folder video folder upload here add videos new folder',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openUploadToFolder) actions.openUploadToFolder();
+      },
+    },
+    {
+      id: 'remove-all-videos-deep',
+      title: 'Remove All Uploaded Videos (App Only)',
+      sub: 'Eliminate all videos inside NEXUS #1 without deleting Windows files',
+      badge: 'Clear',
+      icon: 'reload',
+      keywords: 'remove all videos delete all videos eliminate videos clear videos wipe videos app only not windows',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openRemoveAllVideos) actions.openRemoveAllVideos();
+      },
+    },
   ];
 }
 
@@ -1902,6 +1928,28 @@ export function mountSettingsTab(host: HTMLElement | null): void {
           <span class="nxset-badge" data-nxset-badge-batch>1 GB</span>
         </button>
 
+        <button type="button" class="nxset-row" data-act="upload-to-folder">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic">${ICONS.upload}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Upload Videos to Folder</span>
+              <span class="nxset-row-sub">Pick any folder (or create one) and upload videos straight into it</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Folders</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="remove-all-videos">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic" style="background:rgba(239,68,68,.16);color:#fca5a5;border-color:rgba(248,113,113,.3)">${ICONS.reload}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name" style="color:#fecaca">Remove All Uploaded Videos (App Only)</span>
+              <span class="nxset-row-sub">Clears videos from NEXUS #1 only — never deletes Windows files</span>
+            </span>
+          </span>
+          <span class="nxset-badge" style="color:#fca5a5;border-color:rgba(248,113,113,.32)">Clear</span>
+        </button>
+
         <button type="button" class="nxset-row" data-act="stats">
           <span class="nxset-row-left">
             <span class="nxset-row-ic emerald">${ICONS.stats}</span>
@@ -2098,6 +2146,8 @@ export function mountSettingsTab(host: HTMLElement | null): void {
     setOledModeEnabled(!isOledModeEnabled());
   });
   bind('[data-act="batch-video"]', () => actions?.openVideoBatch());
+  bind('[data-act="upload-to-folder"]', () => actions?.openUploadToFolder?.());
+  bind('[data-act="remove-all-videos"]', () => actions?.openRemoveAllVideos?.());
   bind('[data-act="stats"]', () => actions?.openLibraryStats());
   bind('[data-act="recap"]', () => actions?.openMonthlyRecap());
   bind('[data-act="mp3"]', () => actions?.openVideoToMp3());

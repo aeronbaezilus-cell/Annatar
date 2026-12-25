@@ -184,8 +184,16 @@ contextBridge.exposeInMainWorld('__NEXUS_DESKTOP__', {
   consumePendingExternalFile: () => ipcRenderer.invoke('nexus:consume-external-file'),
   getLocalMediaUrlForFile: (file) => {
     try {
-      if (!file || typeof webUtils?.getPathForFile !== 'function') return null;
-      const diskPath = String(webUtils.getPathForFile(file) || '').trim();
+      if (!file) return null;
+      let diskPath = '';
+      if (typeof webUtils?.getPathForFile === 'function') {
+        try {
+          diskPath = String(webUtils.getPathForFile(file) || '').trim();
+        } catch {}
+      }
+      if (!diskPath && typeof file.path === 'string') {
+        diskPath = file.path.trim();
+      }
       if (!diskPath) return null;
       const base = getMediaBase();
       if (!base) return { nativePath: diskPath, nativeUrl: '' };
@@ -818,10 +826,26 @@ if (!gotLock) {
       },
     });
 
-    mainWindow.on('close', () => {
-      try {
-        mainWindow.webContents.executeJavaScript("window.dispatchEvent(new CustomEvent('nexus:flush-progress'))").catch(() => {});
-      } catch {}
+    let isAllowingClose = false;
+    mainWindow.on('close', (ev) => {
+      if (isAllowingClose || !mainWindow || mainWindow.isDestroyed()) return;
+      ev.preventDefault();
+      isAllowingClose = true;
+      const waitJs = "(async () => { try { window.dispatchEvent(new CustomEvent('nexus:flush-progress')); } catch {} const start = Date.now(); while ((window.__NX_SAVE_IN_FLIGHT__ || 0) > 0 && Date.now() - start < 2500) { await new Promise((r) => setTimeout(r, 80)); } try { window.dispatchEvent(new CustomEvent('nexus:flush-progress')); } catch {} return true; })()";
+      const safetyTimer = setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          try { mainWindow.destroy(); } catch {}
+        }
+      }, 2900);
+      mainWindow.webContents
+        .executeJavaScript(waitJs, true)
+        .catch(() => {})
+        .finally(() => {
+          clearTimeout(safetyTimer);
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            try { mainWindow.close(); } catch {}
+          }
+        });
     });
 
     mainWindow.webContents.setWindowOpenHandler(({ url }) => {
