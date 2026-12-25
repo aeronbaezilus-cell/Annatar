@@ -6091,8 +6091,8 @@ function patchGradle() {
 
   let gradle = fs.readFileSync(buildGradlePath, 'utf8');
   gradle = gradle
-    .replace(/versionCode\s+\d+/, 'versionCode 10')
-    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.10"');
+    .replace(/versionCode\s+\d+/, 'versionCode 11')
+    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.11"');
 
   if (fs.existsSync(destKeystore) && !gradle.includes('nexus-debug.p12')) {
     const signingBlock = `
@@ -6114,7 +6114,7 @@ function patchGradle() {
   }
 
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
-  console.log('Configured versionCode 10 (v1.0.10), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
+  console.log('Configured versionCode 11 (v1.0.11), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
 }
 
 function patchFilePaths() {
