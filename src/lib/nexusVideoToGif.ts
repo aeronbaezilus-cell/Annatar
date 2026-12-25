@@ -653,6 +653,19 @@ function injectStyles(): void {
       border-color: var(--nx-c1, #ffe600);
       color: #05070b;
     }
+    html[data-nx-bg="oled"] .nv2g-backdrop,
+    html[data-nx-bg="oled-hc"] .nv2g-backdrop {
+      background: rgba(0, 0, 0, 0.96);
+    }
+    html[data-nx-bg="oled"] .nv2g-panel,
+    html[data-nx-bg="oled-hc"] .nv2g-panel,
+    html[data-nx-bg="oled"] .nv2g-card,
+    html[data-nx-bg="oled-hc"] .nv2g-card,
+    html[data-nx-bg="oled"] .nv2g-src-item,
+    html[data-nx-bg="oled-hc"] .nv2g-src-item {
+      background: #000000;
+      border-color: #27272a;
+    }
   `;
   document.head.appendChild(style);
 }

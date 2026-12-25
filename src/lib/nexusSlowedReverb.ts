@@ -414,6 +414,24 @@ function injectStyles(): void {
     html[data-nx-hud="on"] .nxsr-toggle-row {
       border-radius: 2px;
     }
+    html[data-nx-bg="oled"] .nxsr-backdrop,
+    html[data-nx-bg="oled-hc"] .nxsr-backdrop {
+      background: rgba(0, 0, 0, 0.94);
+    }
+    html[data-nx-bg="oled"] .nxsr-sheet,
+    html[data-nx-bg="oled-hc"] .nxsr-sheet,
+    html[data-nx-bg="oled"] .nxsr-chip,
+    html[data-nx-bg="oled-hc"] .nxsr-chip,
+    html[data-nx-bg="oled"] .nxsr-toggle-row,
+    html[data-nx-bg="oled-hc"] .nxsr-toggle-row {
+      background: #000000;
+      border-color: #27272a;
+    }
+    html[data-nx-bg="oled"] .nxsr-toggle-row[data-on="1"],
+    html[data-nx-bg="oled-hc"] .nxsr-toggle-row[data-on="1"] {
+      border-color: #8b5cf6;
+      background: #120b20;
+    }
   `;
   document.head.appendChild(style);
 }

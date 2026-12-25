@@ -493,6 +493,23 @@ function injectStyles(): void {
       border-color: rgba(34, 211, 238, 0.5);
       color: #a5f3fc;
     }
+    html[data-nx-bg="oled"] .n4k-backdrop,
+    html[data-nx-bg="oled-hc"] .n4k-backdrop {
+      background: rgba(0, 0, 0, 0.96);
+    }
+    html[data-nx-bg="oled"] .n4k-panel,
+    html[data-nx-bg="oled-hc"] .n4k-panel,
+    html[data-nx-bg="oled"] .n4k-card,
+    html[data-nx-bg="oled-hc"] .n4k-card,
+    html[data-nx-bg="oled"] .n4k-slot,
+    html[data-nx-bg="oled-hc"] .n4k-slot,
+    html[data-nx-bg="oled"] .n4k-vid-item,
+    html[data-nx-bg="oled-hc"] .n4k-vid-item,
+    html[data-nx-bg="oled"] .n4k-lightbox,
+    html[data-nx-bg="oled-hc"] .n4k-lightbox {
+      background: #000000;
+      border-color: #27272a;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -582,7 +599,9 @@ async function savePhotoFile(
     );
     return true;
   }
-  onToast?.(res.error || `Could not save ${file.name}`);
+  if (!res.cancelled) {
+    onToast?.(res.error || `Could not save ${file.name}`);
+  }
   return false;
 }
 
@@ -914,6 +933,8 @@ export function open4kCaptureModal(
     if (ready.length === 0) return;
     let saved = 0;
     let lastLoc = '';
+    let lastErr = '';
+    let cancelledAny = false;
     for (let i = 0; i < ready.length; i++) {
       const res = await saveBlobToDevice(ready[i].file, ready[i].file.name, {
         target: 'gallery',
@@ -923,6 +944,11 @@ export function open4kCaptureModal(
       if (res.ok) {
         saved++;
         lastLoc = res.locationLabel;
+      } else if (res.cancelled) {
+        cancelledAny = true;
+        break;
+      } else if (res.error) {
+        lastErr = res.error;
       }
       if (!res.nativeSaved && i < ready.length - 1) {
         await new Promise((r) => window.setTimeout(r, 320));
@@ -934,8 +960,8 @@ export function open4kCaptureModal(
           ? `Saved ${saved} photos to ${lastLoc}`
           : `Saved ${saved} photo${saved === 1 ? '' : 's'}!`,
       );
-    } else {
-      deps.onToast?.('Could not save photos to device.');
+    } else if (!cancelledAny) {
+      deps.onToast?.(lastErr || 'Could not save photos to device.');
     }
   };
 
@@ -1197,6 +1223,7 @@ export function open4kCaptureModal(
                   <span class="n4k-slot-meta">${s.width}×${s.height} · ${formatSize(s.sizeBytes)}</span>
                   <div style="display:flex;gap:4px;">
                     <button type="button" class="n4k-btn n4k-btn-sm" data-n4k-snap="${idx}" title="Retake from current frame" ${busy ? 'disabled' : ''}>↻</button>
+                    <button type="button" class="n4k-btn n4k-btn-sm" data-n4k-share="${idx}" title="Share or save to Photos" aria-label="Share photo #${idx + 1}">↗</button>
                     <button type="button" class="n4k-btn n4k-btn-sm n4k-btn-primary" data-n4k-save="${idx}" title="Save photo">Save</button>
                   </div>
                 </div>
@@ -1287,6 +1314,16 @@ export function open4kCaptureModal(
         const idx = Number((el as HTMLElement).dataset.n4kView);
         const s = slots[idx];
         if (s) openLightbox(s);
+      });
+    });
+    panel.querySelectorAll('[data-n4k-share]').forEach((el) => {
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const idx = Number((el as HTMLElement).dataset.n4kShare);
+        const s = slots[idx];
+        if (s) {
+          void shareFileIfPossible(s.file, deps.onToast);
+        }
       });
     });
     panel.querySelectorAll('[data-n4k-save]').forEach((el) => {

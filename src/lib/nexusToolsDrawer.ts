@@ -263,6 +263,28 @@ function injectStyles(): void {
       border-color: rgba(34, 211, 238, 0.55);
       color: #a5f3fc;
     }
+    html[data-nx-bg="oled"] .nxtd-backdrop,
+    html[data-nx-bg="oled-hc"] .nxtd-backdrop {
+      background: rgba(0, 0, 0, 0.94);
+    }
+    html[data-nx-bg="oled"] .nxtd-sheet,
+    html[data-nx-bg="oled-hc"] .nxtd-sheet,
+    html[data-nx-bg="oled"] .nxtd-card-btn,
+    html[data-nx-bg="oled-hc"] .nxtd-card-btn,
+    html[data-nx-bg="oled"] .nxtd-row-btn,
+    html[data-nx-bg="oled-hc"] .nxtd-row-btn,
+    html[data-nx-bg="oled"] .nxtd-close,
+    html[data-nx-bg="oled-hc"] .nxtd-close,
+    html[data-nx-bg="oled"] [data-nxtd-back],
+    html[data-nx-bg="oled-hc"] [data-nxtd-back] {
+      background: #000000 !important;
+      border-color: #27272a !important;
+    }
+    html[data-nx-bg="oled"] .nxtd-sheet > div:last-child,
+    html[data-nx-bg="oled-hc"] .nxtd-sheet > div:last-child {
+      background: #000000 !important;
+      border-top-color: #27272a !important;
+    }
   `;
   document.head.appendChild(style);
 }
