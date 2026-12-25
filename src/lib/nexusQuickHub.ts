@@ -22,6 +22,8 @@ import {
   setDiyAccentColor,
 } from './nexusDiyTheme';
 import { openVideoToMp3Modal } from './nexusVideoToMp3';
+import { openVideoToGifModal } from './nexusVideoToGif';
+import { close4kCaptureModal, open4kCaptureModal } from './nexus4kCapture';
 import { openDataSaverModal } from './nexusDataSaver';
 import { initNexusFileOpener, requestSetAsMainOpener } from './nexusFileOpener';
 import { initPcWorkflow, openPcWorkflowModal } from './nexusPcWorkflow';
@@ -133,11 +135,23 @@ import {
   type SingleFileImportResult,
 } from './nexusVideoBatchImport';
 import {
+  getHwVideoDecodeEnabled,
+  getSavedVideoDecoderMode,
   mountSettingsTab,
   mountSettingsQuickCard,
+  setHwVideoDecodeEnabled,
   setSettingsTabActions,
   triggerAppReload,
 } from './nexusSettingsTab';
+import {
+  applySlowedReverbToAudioElement,
+  closeSlowedReverbModal,
+  getSlowedReverbState,
+  isSlowedReverbEnabled,
+  openSlowedReverbModal,
+  setSlowedReverbState,
+  toggleSlowedReverb,
+} from './nexusSlowedReverb';
 
 export type HubSectionId =
   | 'video'
@@ -231,6 +245,7 @@ export interface HubAppSnapshot {
   createPlaylistWithTracks: (name: string, trackIds: string[]) => void;
   addTrackToPlaylist: (playlistId: string, trackId: string) => void;
   removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
+  reorderPlaylistTracks?: (playlistId: string, trackIds: string[]) => void;
   deletePlaylist: (playlistId: string) => void;
   clearRecentlyPlayed: () => void;
   openGestureSecurity: () => void;
@@ -313,6 +328,12 @@ let modalSubFilter = 'all';
 let expandedPlaylistId: string | null = null;
 let showNewPlaylistForm = false;
 let selectedNewPlaylistTracks = new Set<string>();
+let newPlaylistFilterQuery = '';
+let addSongsPlaylistId: string | null = null;
+let selectedAddSongsTracks = new Set<string>();
+let addSongsFilterQuery = '';
+let pendingExpandPlaylistName: string | null = null;
+let dragTrackState: { playlistId: string; trackId: string } | null = null;
 let showNewFolderForm = false;
 
 let modalRootEl: HTMLDivElement | null = null;
@@ -1026,7 +1047,7 @@ function formatRelTime(ts: number): string {
   }
 }
 
-function svgIcon(id: HubSectionId | 'heart' | 'heart-filled' | 'close' | 'back' | 'plus' | 'plus-circle' | 'trash' | 'play' | 'lock' | 'unlock' | 'search' | 'upload' | 'chevron-down' | 'chevron-up' | 'file' | 'audio' | 'pdf', size = 20): SVGSVGElement {
+function svgIcon(id: HubSectionId | 'heart' | 'heart-filled' | 'close' | 'back' | 'plus' | 'plus-circle' | 'trash' | 'play' | 'lock' | 'unlock' | 'search' | 'upload' | 'chevron-down' | 'chevron-up' | 'arrow-up-down' | 'grip' | 'file' | 'audio' | 'pdf', size = 20): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('width', String(size));
@@ -1123,6 +1144,20 @@ function svgIcon(id: HubSectionId | 'heart' | 'heart-filled' | 'close' | 'back' 
       break;
     case 'chevron-up':
       add('polyline', { points: '18 15 12 9 6 15' });
+      break;
+    case 'arrow-up-down':
+      add('path', { d: 'm21 16-4 4-4-4' });
+      add('path', { d: 'M17 20V4' });
+      add('path', { d: 'm3 8 4-4 4 4' });
+      add('path', { d: 'M7 4v16' });
+      break;
+    case 'grip':
+      add('circle', { cx: '9', cy: '6', r: '1.2', fill: 'currentColor' });
+      add('circle', { cx: '15', cy: '6', r: '1.2', fill: 'currentColor' });
+      add('circle', { cx: '9', cy: '12', r: '1.2', fill: 'currentColor' });
+      add('circle', { cx: '15', cy: '12', r: '1.2', fill: 'currentColor' });
+      add('circle', { cx: '9', cy: '18', r: '1.2', fill: 'currentColor' });
+      add('circle', { cx: '15', cy: '18', r: '1.2', fill: 'currentColor' });
       break;
     case 'audio':
       add('path', { d: 'M9 18V5l12-2v13' });
@@ -1544,6 +1579,141 @@ function ensureStyles(): void {
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .nh-pl-subbox {
+      padding: 6px 0 10px 12px;
+      margin: 0 0 8px 18px;
+      border-left: 1px solid var(--nexus-line-mid, rgba(255, 255, 255, 0.12));
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .nh-pl-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 6px 6px;
+      flex-wrap: wrap;
+    }
+    .nh-pl-hint {
+      font-size: 11.5px;
+      color: rgba(161, 161, 170, 0.82);
+    }
+    .nh-pl-add-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 32px;
+      padding: 0 10px;
+      border-radius: 9999px;
+      border: 1px solid var(--nexus-line-mid, rgba(255, 255, 255, 0.16));
+      background: rgba(255, 255, 255, 0.06);
+      color: #f4f4f5;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .nh-pl-add-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .nh-pl-addbox {
+      margin: 2px 4px 8px;
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid var(--nexus-line-mid, rgba(255, 255, 255, 0.12));
+      background: rgba(24, 24, 27, 0.92);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .nh-pl-track-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 52px;
+      padding: 4px 6px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      border-bottom: 1px solid var(--nexus-line-soft, rgba(255, 255, 255, 0.06));
+      transition: background-color 90ms, opacity 90ms, border-color 90ms;
+    }
+    .nh-pl-track-row:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .nh-pl-track-row.is-dragging {
+      opacity: 0.45;
+      background: rgba(139, 92, 246, 0.12);
+    }
+    .nh-pl-track-row.is-drag-over {
+      border-top: 2px solid #a78bfa;
+      background: rgba(139, 92, 246, 0.1);
+    }
+    .nh-pl-grip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 30px;
+      color: rgba(161, 161, 170, 0.55);
+      cursor: grab;
+      flex-shrink: 0;
+    }
+    .nh-pl-grip:active {
+      cursor: grabbing;
+    }
+    .nh-pl-idx {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: rgba(212, 212, 216, 0.85);
+      flex-shrink: 0;
+    }
+    .nh-pl-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .nh-pl-move-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: rgba(228, 228, 231, 0.82);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .nh-pl-move-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+    }
+    .nh-pl-move-btn:disabled {
+      opacity: 0.28;
+      cursor: default;
+    }
+    html[data-nx-hud="on"] .nh-pl-track-row.is-drag-over {
+      border-top-color: #22d3ee;
+      background: rgba(34, 211, 238, 0.09);
+    }
+    html[data-nx-hud="on"] .nh-pl-idx {
+      border: 1px solid rgba(34, 211, 238, 0.25);
+      color: #67e8f9;
+    }
+    html[data-nx-hud="on"] .nh-pl-add-btn {
+      border-color: rgba(34, 211, 238, 0.35);
+      color: #a5f3fc;
+    }
     .nh-empty-stage {
       flex: 1;
       display: flex;
@@ -1927,6 +2097,27 @@ function openSection(section: HubSectionId): void {
   showNewPlaylistForm = false;
   showNewFolderForm = false;
   selectedNewPlaylistTracks.clear();
+  newPlaylistFilterQuery = '';
+  addSongsPlaylistId = null;
+  selectedAddSongsTracks.clear();
+  addSongsFilterQuery = '';
+  renderModal();
+}
+
+function openPlaylistForReorder(playlistId: string): void {
+  ensureStyles();
+  activeModalSection = 'playlist';
+  modalSearchQuery = '';
+  showPageSearch = false;
+  modalSubFilter = 'all';
+  expandedPlaylistId = playlistId;
+  showNewPlaylistForm = false;
+  showNewFolderForm = false;
+  selectedNewPlaylistTracks.clear();
+  newPlaylistFilterQuery = '';
+  addSongsPlaylistId = null;
+  selectedAddSongsTracks.clear();
+  addSongsFilterQuery = '';
   renderModal();
 }
 
@@ -2730,39 +2921,86 @@ function renderModalBodyInto(body: HTMLElement): void {
         pickNote.textContent = `Optional: select songs to include (${selectedNewPlaylistTracks.size} selected)`;
         form.appendChild(pickNote);
 
+        const filterInp = document.createElement('input');
+        filterInp.type = 'search';
+        filterInp.className = 'nh-input';
+        filterInp.placeholder = 'Search songs...';
+        filterInp.value = newPlaylistFilterQuery;
+        filterInp.style.minHeight = '36px';
+        filterInp.style.fontSize = '12.5px';
+        form.appendChild(filterInp);
+
         const listBox = document.createElement('div');
-        listBox.style.maxHeight = '160px';
+        listBox.style.maxHeight = '190px';
         listBox.style.overflowY = 'auto';
         listBox.style.display = 'flex';
         listBox.style.flexDirection = 'column';
-        listBox.style.gap = '4px';
+        listBox.style.gap = '2px';
 
-        for (const tr of appState.audioEntries.slice(0, 50)) {
-          const lbl = document.createElement('label');
-          lbl.style.display = 'flex';
-          lbl.style.alignItems = 'center';
-          lbl.style.gap = '8px';
-          lbl.style.minHeight = '36px';
-          lbl.style.padding = '2px 6px';
-          lbl.style.fontSize = '12.5px';
-          lbl.style.cursor = 'pointer';
-          const cb = document.createElement('input');
-          cb.type = 'checkbox';
-          cb.checked = selectedNewPlaylistTracks.has(tr.id);
-          cb.addEventListener('change', () => {
-            if (cb.checked) selectedNewPlaylistTracks.add(tr.id);
-            else selectedNewPlaylistTracks.delete(tr.id);
-            pickNote.textContent = `Optional: select songs to include (${selectedNewPlaylistTracks.size} selected)`;
-          });
-          const sp = document.createElement('span');
-          sp.style.overflow = 'hidden';
-          sp.style.textOverflow = 'ellipsis';
-          sp.style.whiteSpace = 'nowrap';
-          sp.textContent = appState.trackMetaMap[tr.id]?.title || stripExt(tr.name);
-          lbl.appendChild(cb);
-          lbl.appendChild(sp);
-          listBox.appendChild(lbl);
-        }
+        const renderPickRows = () => {
+          listBox.innerHTML = '';
+          const fq = newPlaylistFilterQuery.trim().toLowerCase();
+          const filtered = fq
+            ? appState!.audioEntries.filter((tr) => {
+                const tm = appState!.trackMetaMap[tr.id];
+                return (
+                  (tm?.title || '').toLowerCase().includes(fq) ||
+                  (tm?.artist || '').toLowerCase().includes(fq) ||
+                  tr.name.toLowerCase().includes(fq)
+                );
+              })
+            : appState!.audioEntries;
+          const visible = filtered.slice(0, 120);
+          if (visible.length === 0) {
+            const emptyMsg = document.createElement('div');
+            emptyMsg.style.fontSize = '12px';
+            emptyMsg.style.color = 'rgba(161, 161, 170, 0.7)';
+            emptyMsg.style.padding = '8px 6px';
+            emptyMsg.textContent = 'No matching songs found.';
+            listBox.appendChild(emptyMsg);
+            return;
+          }
+          for (const tr of visible) {
+            const lbl = document.createElement('label');
+            lbl.style.display = 'flex';
+            lbl.style.alignItems = 'center';
+            lbl.style.gap = '8px';
+            lbl.style.minHeight = '36px';
+            lbl.style.padding = '2px 6px';
+            lbl.style.fontSize = '12.5px';
+            lbl.style.cursor = 'pointer';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.checked = selectedNewPlaylistTracks.has(tr.id);
+            cb.addEventListener('change', () => {
+              if (cb.checked) selectedNewPlaylistTracks.add(tr.id);
+              else selectedNewPlaylistTracks.delete(tr.id);
+              pickNote.textContent = `Optional: select songs to include (${selectedNewPlaylistTracks.size} selected)`;
+            });
+            const sp = document.createElement('span');
+            sp.style.overflow = 'hidden';
+            sp.style.textOverflow = 'ellipsis';
+            sp.style.whiteSpace = 'nowrap';
+            const tm = appState!.trackMetaMap[tr.id];
+            sp.textContent = tm?.title || stripExt(tr.name);
+            lbl.appendChild(cb);
+            lbl.appendChild(sp);
+            listBox.appendChild(lbl);
+          }
+          if (filtered.length > 120) {
+            const more = document.createElement('div');
+            more.style.fontSize = '11px';
+            more.style.color = 'rgba(161, 161, 170, 0.72)';
+            more.style.padding = '4px 6px';
+            more.textContent = `Showing first 120 of ${filtered.length}. Use search to narrow down.`;
+            listBox.appendChild(more);
+          }
+        };
+        filterInp.addEventListener('input', () => {
+          newPlaylistFilterQuery = filterInp.value;
+          renderPickRows();
+        });
+        renderPickRows();
         form.appendChild(listBox);
       }
 
@@ -2777,6 +3015,7 @@ function renderModalBodyInto(body: HTMLElement): void {
       cancel.addEventListener('click', () => {
         showNewPlaylistForm = false;
         selectedNewPlaylistTracks.clear();
+        newPlaylistFilterQuery = '';
         renderModal();
       });
       const submit = document.createElement('button');
@@ -2791,6 +3030,7 @@ function renderModalBodyInto(body: HTMLElement): void {
         const name = inp.value.trim();
         if (!name || !appState) return;
         const picked = Array.from(selectedNewPlaylistTracks);
+        pendingExpandPlaylistName = name;
         if (picked.length > 0) {
           appState.createPlaylistWithTracks(name, picked);
         } else {
@@ -2798,6 +3038,7 @@ function renderModalBodyInto(body: HTMLElement): void {
         }
         showNewPlaylistForm = false;
         selectedNewPlaylistTracks.clear();
+        newPlaylistFilterQuery = '';
         renderModal();
       });
       body.appendChild(form);
@@ -2822,6 +3063,15 @@ function renderModalBodyInto(body: HTMLElement): void {
       );
       return;
     }
+
+    const applyReorder = (playlistId: string, nextIds: string[]) => {
+      if (!appState) return;
+      if (typeof appState.reorderPlaylistTracks === 'function') {
+        appState.reorderPlaylistTracks(playlistId, nextIds);
+      } else {
+        appState.showToast('Reordering is updating — please reload once.');
+      }
+    };
 
     const audioById = new Map(appState.audioEntries.map((a) => [a.id, a]));
     for (const pl of pls) {
@@ -2854,6 +3104,25 @@ function renderModalBodyInto(body: HTMLElement): void {
         }
       });
 
+      const plActions: HTMLElement[] = [playBtn];
+      if (!pl.isSmart) {
+        const reorderBtn = document.createElement('button');
+        reorderBtn.type = 'button';
+        reorderBtn.className = 'nh-icon-btn';
+        reorderBtn.title = 'Add or reorder songs';
+        reorderBtn.setAttribute('aria-label', `Reorder ${pl.name}`);
+        reorderBtn.appendChild(svgIcon('arrow-up-down', 15));
+        reorderBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          expandedPlaylistId = expandedPlaylistId === pl.id ? null : pl.id;
+          addSongsPlaylistId = null;
+          selectedAddSongsTracks.clear();
+          addSongsFilterQuery = '';
+          renderModal();
+        });
+        plActions.push(reorderBtn);
+      }
+
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'nh-icon-btn';
@@ -2861,8 +3130,11 @@ function renderModalBodyInto(body: HTMLElement): void {
       delBtn.appendChild(svgIcon('trash', 16));
       delBtn.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (expandedPlaylistId === pl.id) expandedPlaylistId = null;
+        if (addSongsPlaylistId === pl.id) addSongsPlaylistId = null;
         appState?.deletePlaylist(pl.id);
       });
+      plActions.push(delBtn);
 
       body.appendChild(
         createMediaRow(
@@ -2871,54 +3143,322 @@ function renderModalBodyInto(body: HTMLElement): void {
           sub,
           () => {
             expandedPlaylistId = expandedPlaylistId === pl.id ? null : pl.id;
+            if (expandedPlaylistId !== pl.id) {
+              addSongsPlaylistId = null;
+              selectedAddSongsTracks.clear();
+              addSongsFilterQuery = '';
+            }
             renderModal();
           },
-          [playBtn, delBtn]
+          plActions
         )
       );
 
       if (expandedPlaylistId === pl.id) {
         const subBox = document.createElement('div');
-        subBox.style.paddingLeft = '20px';
-        subBox.style.marginBottom = '8px';
+        subBox.className = 'nh-pl-subbox';
+
+        if (!pl.isSmart) {
+          const toolbar = document.createElement('div');
+          toolbar.className = 'nh-pl-toolbar';
+          const hint = document.createElement('span');
+          hint.className = 'nh-pl-hint';
+          hint.textContent =
+            validTracks.length >= 2 ? 'Use ↑ ↓ or drag rows to reorder' : 'Custom playlist order is saved';
+          const addBtn = document.createElement('button');
+          addBtn.type = 'button';
+          addBtn.className = 'nh-pl-add-btn';
+          addBtn.appendChild(svgIcon('plus', 13));
+          const addTxt = document.createElement('span');
+          addTxt.textContent = addSongsPlaylistId === pl.id ? 'Close picker' : 'Add Songs';
+          addBtn.appendChild(addTxt);
+          addBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (addSongsPlaylistId === pl.id) {
+              addSongsPlaylistId = null;
+              selectedAddSongsTracks.clear();
+              addSongsFilterQuery = '';
+            } else {
+              addSongsPlaylistId = pl.id;
+              selectedAddSongsTracks.clear();
+              addSongsFilterQuery = '';
+            }
+            renderModal();
+          });
+          toolbar.appendChild(hint);
+          toolbar.appendChild(addBtn);
+          subBox.appendChild(toolbar);
+
+          if (addSongsPlaylistId === pl.id) {
+            const existingSet = new Set(pl.trackIds);
+            const candidates = appState.audioEntries.filter((a) => !existingSet.has(a.id));
+            const addBox = document.createElement('div');
+            addBox.className = 'nh-pl-addbox';
+            if (candidates.length === 0) {
+              const allIn = document.createElement('div');
+              allIn.style.fontSize = '12px';
+              allIn.style.color = 'rgba(161, 161, 170, 0.85)';
+              allIn.textContent = 'All library songs are already in this playlist.';
+              addBox.appendChild(allIn);
+            } else {
+              const searchInp = document.createElement('input');
+              searchInp.type = 'search';
+              searchInp.className = 'nh-input';
+              searchInp.placeholder = 'Search songs to add...';
+              searchInp.value = addSongsFilterQuery;
+              searchInp.style.minHeight = '36px';
+              searchInp.style.fontSize = '12.5px';
+              addBox.appendChild(searchInp);
+
+              const pickList = document.createElement('div');
+              pickList.style.maxHeight = '180px';
+              pickList.style.overflowY = 'auto';
+              pickList.style.display = 'flex';
+              pickList.style.flexDirection = 'column';
+              pickList.style.gap = '2px';
+
+              const confirmBtn = document.createElement('button');
+              confirmBtn.type = 'button';
+              confirmBtn.className = 'nh-btn nh-btn-primary';
+              confirmBtn.textContent = `Add Selected (${selectedAddSongsTracks.size})`;
+              confirmBtn.disabled = selectedAddSongsTracks.size === 0;
+
+              const renderCandidates = () => {
+                pickList.innerHTML = '';
+                const fq = addSongsFilterQuery.trim().toLowerCase();
+                const filtered = fq
+                  ? candidates.filter((tr) => {
+                      const tm = appState!.trackMetaMap[tr.id];
+                      return (
+                        (tm?.title || '').toLowerCase().includes(fq) ||
+                        (tm?.artist || '').toLowerCase().includes(fq) ||
+                        tr.name.toLowerCase().includes(fq)
+                      );
+                    })
+                  : candidates;
+                if (filtered.length === 0) {
+                  const none = document.createElement('div');
+                  none.style.fontSize = '12px';
+                  none.style.color = 'rgba(161, 161, 170, 0.72)';
+                  none.style.padding = '6px';
+                  none.textContent = 'No matching songs.';
+                  pickList.appendChild(none);
+                  return;
+                }
+                for (const tr of filtered.slice(0, 120)) {
+                  const lbl = document.createElement('label');
+                  lbl.style.display = 'flex';
+                  lbl.style.alignItems = 'center';
+                  lbl.style.gap = '8px';
+                  lbl.style.minHeight = '34px';
+                  lbl.style.padding = '2px 6px';
+                  lbl.style.fontSize = '12.5px';
+                  lbl.style.cursor = 'pointer';
+                  const cb = document.createElement('input');
+                  cb.type = 'checkbox';
+                  cb.checked = selectedAddSongsTracks.has(tr.id);
+                  cb.addEventListener('change', () => {
+                    if (cb.checked) selectedAddSongsTracks.add(tr.id);
+                    else selectedAddSongsTracks.delete(tr.id);
+                    confirmBtn.textContent = `Add Selected (${selectedAddSongsTracks.size})`;
+                    confirmBtn.disabled = selectedAddSongsTracks.size === 0;
+                  });
+                  const sp = document.createElement('span');
+                  sp.style.overflow = 'hidden';
+                  sp.style.textOverflow = 'ellipsis';
+                  sp.style.whiteSpace = 'nowrap';
+                  const tm = appState!.trackMetaMap[tr.id];
+                  sp.textContent = tm?.title || stripExt(tr.name);
+                  lbl.appendChild(cb);
+                  lbl.appendChild(sp);
+                  pickList.appendChild(lbl);
+                }
+              };
+              searchInp.addEventListener('input', () => {
+                addSongsFilterQuery = searchInp.value;
+                renderCandidates();
+              });
+              renderCandidates();
+              addBox.appendChild(pickList);
+
+              const btnRow = document.createElement('div');
+              btnRow.style.display = 'flex';
+              btnRow.style.justifyContent = 'flex-end';
+              btnRow.style.gap = '8px';
+              const cancelAdd = document.createElement('button');
+              cancelAdd.type = 'button';
+              cancelAdd.className = 'nh-btn';
+              cancelAdd.textContent = 'Cancel';
+              cancelAdd.addEventListener('click', () => {
+                addSongsPlaylistId = null;
+                selectedAddSongsTracks.clear();
+                addSongsFilterQuery = '';
+                renderModal();
+              });
+              confirmBtn.addEventListener('click', () => {
+                const picked = Array.from(selectedAddSongsTracks);
+                if (!picked.length || !appState) return;
+                for (const id of picked) appState.addTrackToPlaylist(pl.id, id);
+                appState.showToast(`Added ${picked.length} ${picked.length === 1 ? 'song' : 'songs'} to ${pl.name}`);
+                addSongsPlaylistId = null;
+                selectedAddSongsTracks.clear();
+                addSongsFilterQuery = '';
+                renderModal();
+              });
+              btnRow.appendChild(cancelAdd);
+              btnRow.appendChild(confirmBtn);
+              addBox.appendChild(btnRow);
+            }
+            subBox.appendChild(addBox);
+          }
+        }
+
         if (validTracks.length === 0) {
           const empty = document.createElement('p');
           empty.style.padding = '8px 12px';
           empty.style.fontSize = '12px';
           empty.style.color = 'rgba(161, 161, 170, 0.8)';
-          empty.textContent = 'No songs in this playlist yet.';
+          empty.textContent = pl.isSmart ? 'No songs match this smart playlist yet.' : 'No songs yet — tap "+ Add Songs" above.';
           subBox.appendChild(empty);
         } else {
-          for (const tr of validTracks) {
-            const tm = appState.trackMetaMap[tr.id];
-            const remBtn = document.createElement('button');
-            remBtn.type = 'button';
-            remBtn.className = 'nh-icon-btn';
-            remBtn.setAttribute('aria-label', 'Remove from playlist');
-            remBtn.appendChild(svgIcon('close', 15));
-            remBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              appState?.removeTrackFromPlaylist(pl.id, tr.id);
+          const orderedIds = validTracks.map((x) => x.id);
+          validTracks.forEach((tr, idx) => {
+            const tm = appState!.trackMetaMap[tr.id];
+            const rowEl = document.createElement('div');
+            rowEl.className = 'nh-pl-track-row';
+
+            if (!pl.isSmart) {
+              rowEl.draggable = true;
+              rowEl.addEventListener('dragstart', (ev) => {
+                dragTrackState = { playlistId: pl.id, trackId: tr.id };
+                rowEl.classList.add('is-dragging');
+                if (ev.dataTransfer) {
+                  ev.dataTransfer.effectAllowed = 'move';
+                  ev.dataTransfer.setData('text/plain', tr.id);
+                }
+              });
+              rowEl.addEventListener('dragend', () => {
+                dragTrackState = null;
+                rowEl.classList.remove('is-dragging');
+                subBox.querySelectorAll('.is-drag-over').forEach((n) => n.classList.remove('is-drag-over'));
+              });
+              rowEl.addEventListener('dragover', (ev) => {
+                if (!dragTrackState || dragTrackState.playlistId !== pl.id || dragTrackState.trackId === tr.id) return;
+                ev.preventDefault();
+                if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+                rowEl.classList.add('is-drag-over');
+              });
+              rowEl.addEventListener('dragleave', () => {
+                rowEl.classList.remove('is-drag-over');
+              });
+              rowEl.addEventListener('drop', (ev) => {
+                if (!dragTrackState || dragTrackState.playlistId !== pl.id) return;
+                ev.preventDefault();
+                rowEl.classList.remove('is-drag-over');
+                const fromId = dragTrackState.trackId;
+                dragTrackState = null;
+                if (fromId === tr.id) return;
+                const fromIdx = orderedIds.indexOf(fromId);
+                const toIdx = orderedIds.indexOf(tr.id);
+                if (fromIdx < 0 || toIdx < 0) return;
+                const nextIds = orderedIds.slice();
+                const [moved] = nextIds.splice(fromIdx, 1);
+                nextIds.splice(toIdx, 0, moved);
+                applyReorder(pl.id, nextIds);
+              });
+
+              const grip = document.createElement('span');
+              grip.className = 'nh-pl-grip';
+              grip.title = 'Drag to reorder';
+              grip.appendChild(svgIcon('grip', 13));
+              rowEl.appendChild(grip);
+            }
+
+            const idxBadge = document.createElement('span');
+            idxBadge.className = 'nh-pl-idx';
+            idxBadge.textContent = String(idx + 1);
+            rowEl.appendChild(idxBadge);
+
+            const mainBtn = document.createElement('button');
+            mainBtn.type = 'button';
+            mainBtn.className = 'nh-row-main';
+            mainBtn.style.minHeight = '40px';
+            mainBtn.addEventListener('click', () => {
+              closeModal();
+              appState?.playAudioTrack(tr.id, orderedIds);
+              appState?.setWorkspace('audio');
             });
-            subBox.appendChild(
-              createMediaRow(
-                'audio',
-                tm?.title || stripExt(tr.name),
-                [tm?.artist && tm.artist !== '<unknown>' ? tm.artist : '', tm?.duration ? formatDuration(tm.duration) : '']
-                  .filter(Boolean)
-                  .join(' · '),
-                () => {
-                  closeModal();
-                  appState?.playAudioTrack(
-                    tr.id,
-                    validTracks.map((x) => x.id)
-                  );
-                  appState?.setWorkspace('audio');
-                },
-                [remBtn]
-              )
-            );
-          }
+            const textWrap = document.createElement('div');
+            textWrap.className = 'nh-row-text';
+            const titleEl = document.createElement('div');
+            titleEl.className = 'nh-row-title';
+            titleEl.style.fontSize = '13.5px';
+            titleEl.textContent = tm?.title || stripExt(tr.name);
+            const subEl = document.createElement('div');
+            subEl.className = 'nh-row-sub';
+            subEl.textContent = [tm?.artist && tm.artist !== '<unknown>' ? tm.artist : '', tm?.duration ? formatDuration(tm.duration) : '']
+              .filter(Boolean)
+              .join(' · ');
+            textWrap.appendChild(titleEl);
+            if (subEl.textContent) textWrap.appendChild(subEl);
+            mainBtn.appendChild(textWrap);
+            rowEl.appendChild(mainBtn);
+
+            const actions = document.createElement('div');
+            actions.className = 'nh-pl-actions';
+
+            if (!pl.isSmart) {
+              const upBtn = document.createElement('button');
+              upBtn.type = 'button';
+              upBtn.className = 'nh-pl-move-btn';
+              upBtn.title = 'Move Up';
+              upBtn.setAttribute('aria-label', 'Move track up');
+              upBtn.disabled = idx === 0;
+              upBtn.appendChild(svgIcon('chevron-up', 15));
+              upBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (idx <= 0) return;
+                const nextIds = orderedIds.slice();
+                [nextIds[idx - 1], nextIds[idx]] = [nextIds[idx], nextIds[idx - 1]];
+                applyReorder(pl.id, nextIds);
+              });
+
+              const downBtn = document.createElement('button');
+              downBtn.type = 'button';
+              downBtn.className = 'nh-pl-move-btn';
+              downBtn.title = 'Move Down';
+              downBtn.setAttribute('aria-label', 'Move track down');
+              downBtn.disabled = idx >= orderedIds.length - 1;
+              downBtn.appendChild(svgIcon('chevron-down', 15));
+              downBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (idx >= orderedIds.length - 1) return;
+                const nextIds = orderedIds.slice();
+                [nextIds[idx], nextIds[idx + 1]] = [nextIds[idx + 1], nextIds[idx]];
+                applyReorder(pl.id, nextIds);
+              });
+
+              actions.appendChild(upBtn);
+              actions.appendChild(downBtn);
+            }
+
+            if (!pl.isSmart) {
+              const remBtn = document.createElement('button');
+              remBtn.type = 'button';
+              remBtn.className = 'nh-pl-move-btn';
+              remBtn.title = 'Remove from playlist';
+              remBtn.setAttribute('aria-label', 'Remove from playlist');
+              remBtn.appendChild(svgIcon('close', 14));
+              remBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                appState?.removeTrackFromPlaylist(pl.id, tr.id);
+              });
+              actions.appendChild(remBtn);
+            }
+
+            rowEl.appendChild(actions);
+            subBox.appendChild(rowEl);
+          });
         }
         body.appendChild(subBox);
       }
@@ -3155,7 +3695,7 @@ function refreshAllUI(): void {
 }
 
 function computeSnapshotSignature(s: HubAppSnapshot): string {
-  const plSig = s.playlists.map((p) => `${p.id}:${p.trackIds.length}`).join(',');
+  const plSig = s.playlists.map((p) => `${p.id}:${p.trackIds.join('~')}`).join(',');
   let totalPlays = 0;
   let maxLastPlayed = 0;
   for (const m of Object.values(s.trackMetaMap)) {
@@ -3190,6 +3730,16 @@ function syncAppState(snapshot: HubAppSnapshot): void {
   }
   lastSotyWorkspace = snapshot.activeWorkspace;
   appState = snapshot;
+  if (pendingExpandPlaylistName) {
+    const targetName = pendingExpandPlaylistName;
+    const match = [...(snapshot.playlists || [])]
+      .reverse()
+      .find((p) => !p.isSmart && p.name === targetName);
+    if (match) {
+      expandedPlaylistId = match.id;
+      pendingExpandPlaylistName = null;
+    }
+  }
   setSotyBridge({
     getAudioEntries: () => appState?.audioEntries || [],
     getTrackMeta: (id: string) => appState?.trackMetaMap?.[id] || null,
@@ -3259,6 +3809,8 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     openMonthlyRecap: () => openMonthlyRecapModal(),
     openVideoBatch: () => openVideoBatchModal(),
     openVideoToMp3: () => openVideoToMp3(),
+    openVideoToGif: () => openVideoToGif(),
+    open4kCapture: () => open4kCapture(),
     openDiyThemes: () => openDiyThemeModal({ onToast: (msg) => appState?.showToast(msg) }),
     openLockScreenSettings: () => openLockScreenSettingsModal(),
     openLetterColor: () => openLetterColorModal(),
@@ -3502,6 +4054,34 @@ function openVideoToMp3(initialEntry?: HubFileEntry | null): void {
       onToast: (msg: string) => appState?.showToast(msg),
     },
     initialEntry || null
+  );
+}
+
+function openVideoToGif(initialEntry?: HubFileEntry | null): void {
+  openVideoToGifModal(
+    {
+      getVideoEntries: () => getVideoEntriesVisible(),
+      getVideoDuration: (id: string) => appState?.videoMetaMap[id]?.duration || 0,
+      getVideoFile: appState?.getVideoFile
+        ? (en) => appState!.getVideoFile!(en as HubFileEntry)
+        : undefined,
+      onToast: (msg: string) => appState?.showToast(msg),
+    },
+    initialEntry || null,
+  );
+}
+
+function open4kCapture(initialEntry?: HubFileEntry | null): void {
+  open4kCaptureModal(
+    {
+      getVideoEntries: () => getVideoEntriesVisible(),
+      getVideoDuration: (id: string) => appState?.videoMetaMap[id]?.duration || 0,
+      getVideoFile: appState?.getVideoFile
+        ? (en) => appState!.getVideoFile!(en as HubFileEntry)
+        : undefined,
+      onToast: (msg: string) => appState?.showToast(msg),
+    },
+    initialEntry || null,
   );
 }
 
@@ -3844,6 +4424,9 @@ export function initNexusQuickHub(): void {
     initNexusFileOpener,
     initPcWorkflow,
     openVideoToMp3,
+    openVideoToGif,
+    open4kCapture,
+    close4kCaptureModal,
     openSmartPick,
     isPcSmartPickAvailable: isPcSmartPickEnv,
     getSmartVideoQueueNext,
@@ -3859,6 +4442,7 @@ export function initNexusQuickHub(): void {
     getSotyActiveYearSummary,
     getSotyTotalCount,
     openSection,
+    openPlaylistForReorder,
     closeModal,
     hasOpenModal,
     recordVideoHistory,
@@ -3923,6 +4507,17 @@ export function initNexusQuickHub(): void {
     shouldAutoBatchVideoFiles,
     mountSettingsTab,
     mountSettingsQuickCard,
+    getHwVideoDecodeEnabled,
+    setHwVideoDecodeEnabled,
+    getSavedVideoDecoderMode,
+    getSlowedReverbState,
+    setSlowedReverbState,
+    toggleSlowedReverb,
+    isSlowedReverbEnabled,
+    applySlowedReverbToAudioElement,
+    openSlowedReverbModal: (opts?: { onToast?: (m: string) => void }) =>
+      openSlowedReverbModal({ onToast: opts?.onToast || ((m: string) => appState?.showToast(m)) }),
+    closeSlowedReverbModal,
     triggerAppReload: () => triggerAppReload((m) => appState?.showToast(m)),
     hydrateVideoFavoritesFromManifest,
     refreshAfterBackupRestore: () => {

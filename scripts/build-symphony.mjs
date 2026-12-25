@@ -3540,6 +3540,278 @@ async function main() {
     'catch(e){if(clearTimeout(y),(e==null?void 0:e.name)===`AbortError`&&!g)return;me(`Could not reach natural AI voice right now — using phone voice.`);p()}',
   );
 
+  // Step 65: Persist & bidirectionally sync Hardware-Accelerated Video Decoding (HW / HW+ / SW)
+  const hwInitStateOrig = '[I,re]=(0,L.useState)(`HW`)';
+  if (!html.includes(hwInitStateOrig)) throw new Error('Missing Step 65 I state');
+  html = html.replace(
+    hwInitStateOrig,
+    '[I,re]=(0,L.useState)(()=>{try{if(localStorage.getItem(`nexus_hw_video_decode_v1`)===`0`)return`SW`;if(localStorage.getItem(`nexus_video_decoder_mode_v1`)===`HW+`)return`HW+`}catch{}return`HW`})',
+  );
+
+  const hwInitRefOrig = 'Ge=(0,L.useRef)(`HW`)';
+  if (!html.includes(hwInitRefOrig)) throw new Error('Missing Step 65 Ge ref');
+  html = html.replace(
+    hwInitRefOrig,
+    'Ge=(0,L.useRef)(I),nxHwFnRef=(0,L.useRef)(null)',
+  );
+
+  const hwGeEffectOrig = '(0,L.useEffect)(()=>{Ge.current=I},[I]);';
+  if (!html.includes(hwGeEffectOrig)) throw new Error('Missing Step 65 Ge effect');
+  html = html.replace(
+    hwGeEffectOrig,
+    '(0,L.useEffect)(()=>{Ge.current=I},[I]),(0,L.useEffect)(()=>{nxHwFnRef.current=fn}),(0,L.useEffect)(()=>{let __onHw=ev=>{let d=ev&&ev.detail;if(!d||d.fromPlayer)return;let m=d.mode||(d.enabled?`HW`:`SW`);if(Ge.current!==m&&nxHwFnRef.current)nxHwFnRef.current(m,{fromSettings:!0})};window.addEventListener(`nexus:hw-video-decode-changed`,__onHw);return()=>window.removeEventListener(`nexus:hw-video-decode-changed`,__onHw)},[]);',
+  );
+
+  const hwProbeAssignOrig = 't&&(Le(o),ze(s))';
+  if (!html.includes(hwProbeAssignOrig)) throw new Error('Missing Step 65 HW probe assign');
+  html = html.replace(
+    hwProbeAssignOrig,
+    't&&(Le(o),ze(s),(()=>{try{let __hevc=!!((s&&s.hevcHardwareSupported)||(s&&s.supports4kHardwareDecoding)||(o&&o.supports4kHardwareDecoding));window.__NEXUS_HW_DECODE_INFO__={hardwareAccelerated:!!(o&&o.hardwareAccelerated),hevcHardwareSupported:__hevc,preferredHevcDecoder:(s&&s.preferredHevcDecoder)||(s&&s.preferred4kDecoder)||(o&&o.preferredDecoder)||``};window.dispatchEvent(new CustomEvent(`nexus:hw-codec-info`))}catch{}})())',
+  );
+
+  const hwVcOrig = 'window.__NEXUS_VIDEO_PLAYER_CONTROLS__={togglePlayPause:sn,seekDelta:cn,';
+  if (!html.includes(hwVcOrig)) throw new Error('Missing Step 65 __NEXUS_VIDEO_PLAYER_CONTROLS__');
+  html = html.replace(
+    hwVcOrig,
+    'window.__NEXUS_VIDEO_PLAYER_CONTROLS__={togglePlayPause:sn,seekDelta:cn,setDecoderMode:m=>{if(nxHwFnRef.current)nxHwFnRef.current(m,{fromSettings:!0})},getDecoderMode:()=>Ge.current,',
+  );
+
+  const hwFnOrig =
+    'fn=(0,L.useCallback)(t=>{re(t),t===`HW+`?(j===1&&ee(1.35),Lt(`HW+ Decoder (Hardware + Audio Boost)`)):t===`SW`?(ee(1),Lt(`SW Universal FFmpeg Decoder`),e&&qe.current!==`force-transcode`&&(qe.current=`force-transcode`,Kt(e,{forceTranscode:!0}))):(ee(1),Lt(`HW Decoder (Hardware Acceleration)`),e&&qe.current!==`none`&&(Ke.current&&(Ke.current.abort(),Ke.current=null),bS(),qe.current=`none`,Ve(null),Ue(null),Gt(e,()=>!1)))},[j,e,Kt,Lt,Gt])';
+  if (!html.includes(hwFnOrig)) throw new Error('Missing Step 65 fn decoder handler');
+  html = html.replace(
+    hwFnOrig,
+    'fn=(0,L.useCallback)((t,__opt)=>{let __fromSet=!!(__opt&&__opt.fromSettings);re(t),Ge.current=t;try{localStorage.setItem(`nexus_hw_video_decode_v1`,t===`SW`?`0`:`1`),localStorage.setItem(`nexus_video_decoder_mode_v1`,t),__fromSet||window.dispatchEvent(new CustomEvent(`nexus:hw-video-decode-changed`,{detail:{enabled:t!==`SW`,mode:t,fromPlayer:!0}}))}catch{}t===`HW+`?(j===1&&ee(1.35),Lt(`HW+ Decoder (Hardware + Audio Boost)`)):t===`SW`?(ee(1),Lt(`SW Universal FFmpeg Decoder`),e&&qe.current!==`force-transcode`&&(qe.current=`force-transcode`,Kt(e,{forceTranscode:!0}))):(ee(1),Lt(`HW Decoder (Hardware Acceleration)`),e&&qe.current!==`none`&&(Ke.current&&(Ke.current.abort(),Ke.current=null),bS(),qe.current=`none`,Ve(null),Ue(null),Gt(e,()=>!1)))},[j,e,Kt,Lt,Gt])',
+  );
+
+  const hwErrOrig = 'je(`This video could not be played directly on this device.`)';
+  if (html.includes(hwErrOrig)) {
+    html = html.replaceAll(
+      hwErrOrig,
+      'je(`Direct HW playback failed for this file. Switch Decoder to SW (or turn off Hardware Video Decoding in Settings).`)',
+    );
+  }
+
+  // Step 66: Add Slowed + Reverb feature inside the Equalizer (stereo ConvolverNode hall reverb + vinyl pitch drop)
+  const srLeOrig =
+    'lE={normal:{label:`Normal`,gains:[0,0,0,0,0]},cinema:{label:`Cinema`,gains:[3.5,1.5,-1,2.5,4]},voice:{label:`Voice Boost`,gains:[-2,1,5,4,1]},bass:{label:`Bass Boost`,gains:[6,4,0,1,1.5]},night:{label:`Night Mode`,gains:[-3,1,3,2,-2]}}';
+  if (!html.includes(srLeOrig)) throw new Error('Missing Step 66 lE presets');
+  html = html.replace(
+    srLeOrig,
+    'nxBuildReverbIR=(ctx,durSec=2.4,decay=2.75)=>{let sr=Math.max(22050,Math.min(48000,ctx.sampleRate||44100)),len=Math.max(1024,Math.floor(sr*durSec)),buf=ctx.createBuffer(2,len,sr),fadeIn=Math.max(16,Math.floor(sr*.016));for(let ch=0;ch<2;ch++){let d=buf.getChannelData(ch),prev=0;for(let i=0;i<len;i++){let env=Math.pow(1-i/len,decay);if(i<fadeIn)env*=i/fadeIn;let white=Math.random()*2-1;prev=prev*.58+white*.42;d[i]=prev*env*.85}}return buf},lE={normal:{label:`Normal`,gains:[0,0,0,0,0]},cinema:{label:`Cinema`,gains:[3.5,1.5,-1,2.5,4]},voice:{label:`Voice Boost`,gains:[-2,1,5,4,1]},bass:{label:`Bass Boost`,gains:[6,4,0,1,1.5]},night:{label:`Night Mode`,gains:[-3,1,3,2,-2]},slowed:{label:`Slowed + Reverb`,gains:[4.5,2,-1,-2.5,-3]}}',
+  );
+
+  const srRefsOrig = 'nxAudNatRef=(0,L.useRef)(!1)';
+  if (!html.includes(srRefsOrig)) throw new Error('Missing Step 66 uE refs anchor');
+  html = html.replace(
+    srRefsOrig,
+    'nxAudNatRef=(0,L.useRef)(!1),nxSrDryRef=(0,L.useRef)(null),nxSrWetRef=(0,L.useRef)(null),nxSrConvRef=(0,L.useRef)(null),nxSrLpRef=(0,L.useRef)(null),nxSrPrevRateRef=(0,L.useRef)(1)',
+  );
+
+  const srStateOrig = '[P,F]=(0,L.useState)(1)';
+  if (!html.includes(srStateOrig)) throw new Error('Missing Step 66 P speed state');
+  html = html.replace(
+    srStateOrig,
+    '[nxSr,nxSetSr]=(0,L.useState)(()=>{try{let r=JSON.parse(localStorage.getItem(`nexus_slowed_reverb_v1`)||`null`);if(r&&typeof r==`object`)return{enabled:!!r.enabled,speed:Math.max(.6,Math.min(1,Number(r.speed)||.85)),reverb:Math.max(0,Math.min(100,Number.isFinite(Number(r.reverb))?Number(r.reverb):45)),dropPitch:r.dropPitch!==!1}}catch{}return{enabled:!1,speed:.85,reverb:45,dropPitch:!0}}),[P,F]=(0,L.useState)(()=>{try{let r=JSON.parse(localStorage.getItem(`nexus_slowed_reverb_v1`)||`null`);if(r&&r.enabled)return Math.max(.6,Math.min(1,Number(r.speed)||.85))}catch{}return 1})',
+  );
+
+  const srAnDisconnectOrig = 'h.current&&h.current.disconnect(),m.current=null),g.current=[],h.current=null,b.current=null,_.current=!1';
+  if (!html.includes(srAnDisconnectOrig)) throw new Error('Missing Step 66 an() rebuild disconnect');
+  html = html.replace(
+    srAnDisconnectOrig,
+    'h.current&&h.current.disconnect(),nxSrDryRef.current&&nxSrDryRef.current.disconnect(),nxSrWetRef.current&&nxSrWetRef.current.disconnect(),nxSrConvRef.current&&nxSrConvRef.current.disconnect(),nxSrLpRef.current&&nxSrLpRef.current.disconnect(),m.current=null),g.current=[],h.current=null,b.current=null,nxSrDryRef.current=null,nxSrWetRef.current=null,nxSrConvRef.current=null,nxSrLpRef.current=null,_.current=!1',
+  );
+
+  const srAnGraphOrig =
+    'if(l.connect(c),t){c.gain.value=cE;let e=i.createDynamicsCompressor();e.threshold.value=-6,e.knee.value=6,e.ratio.value=12,e.attack.value=.003,e.release.value=.25,c.connect(e),e.connect(i.destination)}else c.connect(i.destination);';
+  if (!html.includes(srAnGraphOrig)) throw new Error('Missing Step 66 an() graph');
+  html = html.replace(
+    srAnGraphOrig,
+    'l.connect(c);let __nxOut=i.destination;if(t){c.gain.value=cE;let e=i.createDynamicsCompressor();e.threshold.value=-6,e.knee.value=6,e.ratio.value=12,e.attack.value=.003,e.release.value=.25,e.connect(i.destination),__nxOut=e}let __dry=i.createGain(),__wet=i.createGain();__dry.gain.value=1,__wet.gain.value=0,c.connect(__dry),__dry.connect(__nxOut),nxSrDryRef.current=__dry,nxSrWetRef.current=__wet;try{let __cv=i.createConvolver(),__lp=i.createBiquadFilter();__cv.buffer=nxBuildReverbIR(i,2.4,2.75),__lp.type=`lowpass`,__lp.frequency.value=3600,__lp.Q.value=.7,c.connect(__cv),__cv.connect(__lp),__lp.connect(__wet),__wet.connect(__nxOut),nxSrConvRef.current=__cv,nxSrLpRef.current=__lp}catch{}',
+  );
+
+  const srEqEffectOrig =
+    '(0,L.useEffect)(()=>{(ce!==`normal`||j>1)&&an();let e=lE[ce].gains;g.current.forEach((t,n)=>{t.gain.value=e[n]??0}),h.current&&(h.current.gain.value=(I===`HW+`?j:1)*(y.current?cE:1))},[ce,j,I,an,Ye])';
+  if (!html.includes(srEqEffectOrig)) throw new Error('Missing Step 66 EQ effect');
+  html = html.replace(
+    srEqEffectOrig,
+    '(0,L.useEffect)(()=>{try{localStorage.setItem(`nexus_slowed_reverb_v1`,JSON.stringify(nxSr))}catch{}},[nxSr]),(0,L.useEffect)(()=>{(ce!==`normal`||j>1||(nxSr.enabled&&nxSr.reverb>0))&&an();let e=(lE[ce]||lE.normal).gains;g.current.forEach((t,n)=>{t.gain.value=e[n]??0}),h.current&&(h.current.gain.value=(I===`HW+`?j:1)*(y.current?cE:1));let __ctx=m.current,__wetAmt=nxSr.enabled?Math.max(0,Math.min(1,nxSr.reverb/100)):0;if(__ctx&&nxSrDryRef.current&&nxSrWetRef.current){let __now=__ctx.currentTime;nxSrDryRef.current.gain.setTargetAtTime(1-__wetAmt*.28,__now,.03),nxSrWetRef.current.gain.setTargetAtTime(__wetAmt*.92,__now,.03),nxSrLpRef.current&&nxSrLpRef.current.frequency.setTargetAtTime(4800-__wetAmt*2200,__now,.04)}},[ce,j,I,an,Ye,nxSr])',
+  );
+
+  const srUnmountOrig = 'h.current&&h.current.disconnect(),m.current=null);try{var e;let t=screen.orientation;';
+  if (!html.includes(srUnmountOrig)) throw new Error('Missing Step 66 unmount cleanup');
+  html = html.replace(
+    srUnmountOrig,
+    'h.current&&h.current.disconnect(),nxSrDryRef.current&&nxSrDryRef.current.disconnect(),nxSrWetRef.current&&nxSrWetRef.current.disconnect(),nxSrConvRef.current&&nxSrConvRef.current.disconnect(),nxSrLpRef.current&&nxSrLpRef.current.disconnect(),m.current=null);try{var e;let t=screen.orientation;',
+  );
+
+  const srRateEffectOrig =
+    'if(e){if(e.playbackRate=P,e.loop=oe,e.volume=Math.min(1,Math.max(0,k)),Ye){var t;e.muted=!0,(t=et.current)==null||t.setVolume(M?0:k)}else e.muted=M}},[P,oe,M,k,x,Ye])';
+  if (!html.includes(srRateEffectOrig)) throw new Error('Missing Step 66 playbackRate effect');
+  html = html.replace(
+    srRateEffectOrig,
+    'if(e){let __keepPitch=!(nxSr.enabled&&nxSr.dropPitch);if(`preservesPitch`in e&&(e.preservesPitch=__keepPitch),`webkitPreservesPitch`in e&&(e.webkitPreservesPitch=__keepPitch),`mozPreservesPitch`in e&&(e.mozPreservesPitch=__keepPitch),e.playbackRate=P,e.loop=oe,e.volume=Math.min(1,Math.max(0,k)),Ye){var t;e.muted=!0,(t=et.current)==null||t.setVolume(M?0:k)}else e.muted=M}},[P,oe,M,k,x,Ye,nxSr.enabled,nxSr.dropPitch])',
+  );
+
+  const srEqUiOrig =
+    '(0,$.jsx)(`div`,{className:`grid grid-cols-2 gap-2 sm:grid-cols-3`,children:Object.keys(lE).map(e=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>B(e),className:`min-h-[42px] rounded-xl border px-3 text-xs font-medium ${ce===e?`border-sky-500/60 bg-sky-500/20 text-sky-200`:`border-zinc-800 bg-zinc-950 text-zinc-300 hover:bg-zinc-900`}`,children:lE[e].label},e))})]})';
+  if (!html.includes(srEqUiOrig)) throw new Error('Missing Step 66 EQ presets UI');
+  html = html.replace(
+    srEqUiOrig,
+    '(0,$.jsx)(`div`,{className:`grid grid-cols-2 gap-2 sm:grid-cols-3`,children:Object.keys(lE).map(e=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>{if(e===`slowed`){let __on=!nxSr.enabled||ce!==`slowed`;if(__on){P>=.95&&(nxSrPrevRateRef.current=P),B(`slowed`),nxSetSr(p=>({...p,enabled:!0})),F(nxSr.speed),an(),Lt(`Slowed + Reverb ON (${nxSr.speed.toFixed(2)}× · ${nxSr.reverb}%)`)}else{B(`normal`),nxSetSr(p=>({...p,enabled:!1})),F(nxSrPrevRateRef.current||1),Lt(`Slowed + Reverb OFF`)}return}B(e)},className:`min-h-[42px] rounded-xl border px-3 text-xs font-medium ${ce===e||(e===`slowed`&&nxSr.enabled)?`border-violet-500/70 bg-violet-500/20 text-violet-200`:`border-zinc-800 bg-zinc-950 text-zinc-300 hover:bg-zinc-900`}`,children:lE[e].label},e))})]}),(0,$.jsxs)(`div`,{className:`space-y-3 rounded-xl border ${nxSr.enabled?`border-violet-500/50 bg-violet-950/20`:`border-zinc-800 bg-zinc-950`} p-3.5`,children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between gap-2`,children:[(0,$.jsxs)(`div`,{children:[(0,$.jsx)(`p`,{className:`text-xs font-semibold text-white`,children:`Slowed + Reverb`}),(0,$.jsx)(`p`,{className:`font-mono text-[10px] text-zinc-400`,children:nxSr.enabled?`${nxSr.speed.toFixed(2)}× speed · ${nxSr.reverb}% reverb`:`Dreamy slowed tempo & stereo hall reverb`})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{if(!nxSr.enabled){P>=.95&&(nxSrPrevRateRef.current=P),ce===`normal`&&B(`slowed`),nxSetSr(p=>({...p,enabled:!0})),F(nxSr.speed),an(),Lt(`Slowed + Reverb ON (${nxSr.speed.toFixed(2)}× · ${nxSr.reverb}%)`)}else{ce===`slowed`&&B(`normal`),nxSetSr(p=>({...p,enabled:!1})),F(nxSrPrevRateRef.current||1),Lt(`Slowed + Reverb OFF`)}},className:`min-h-[34px] rounded-lg border px-3 font-mono text-[11px] font-bold tracking-wider transition-colors ${nxSr.enabled?`border-violet-400 bg-violet-500 text-white`:`border-zinc-700 bg-zinc-900 text-zinc-300 hover:bg-zinc-800`}`,children:nxSr.enabled?`ON`:`OFF`})]}),(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between text-[11px]`,children:[(0,$.jsx)(`span`,{className:`font-medium text-zinc-300`,children:`Speed`}),(0,$.jsxs)(`span`,{className:`font-mono text-violet-300`,children:[nxSr.speed.toFixed(2),`×`]})]}),(0,$.jsx)(CT,{value:nxSr.speed,min:.6,max:1,step:.01,ariaLabel:`Slowed Speed`,accentColor:`#a78bfa`,onChange:val=>{let __s=Math.round(val*100)/100;nxSetSr(p=>({...p,speed:__s})),nxSr.enabled&&F(__s)}}),(0,$.jsx)(`div`,{className:`grid grid-cols-4 gap-1.5 pt-0.5`,children:[.75,.8,.85,.9].map(sp=>(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{P>=.95&&!nxSr.enabled&&(nxSrPrevRateRef.current=P),ce===`normal`&&!nxSr.enabled&&B(`slowed`),nxSetSr(p=>({...p,enabled:!0,speed:sp})),F(sp),an()},className:`min-h-[30px] rounded-lg border font-mono text-[10px] font-semibold ${nxSr.enabled&&Math.abs(nxSr.speed-sp)<.005?`border-violet-400/70 bg-violet-500/25 text-violet-200`:`border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:text-zinc-200`}`,children:[sp.toFixed(2),`×`]},sp))})]}),(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between text-[11px]`,children:[(0,$.jsx)(`span`,{className:`font-medium text-zinc-300`,children:`Reverb`}),(0,$.jsxs)(`span`,{className:`font-mono text-violet-300`,children:[Math.round(nxSr.reverb),`%`]})]}),(0,$.jsx)(CT,{value:nxSr.reverb,min:0,max:100,step:5,ariaLabel:`Reverb Amount`,accentColor:`#a78bfa`,onChange:val=>{let __rv=Math.round(val);nxSetSr(p=>({...p,reverb:__rv})),__rv>0&&nxSr.enabled&&an()}})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxSetSr(p=>({...p,dropPitch:!p.dropPitch})),className:`flex min-h-[38px] w-full items-center justify-between rounded-lg border px-3 text-left text-[11px] transition-colors ${nxSr.dropPitch?`border-violet-500/40 bg-violet-500/10 text-violet-100`:`border-zinc-800 bg-zinc-900/60 text-zinc-400`}`,children:[(0,$.jsx)(`span`,{className:`font-medium`,children:`Drop Pitch (Vinyl Feel)`}),(0,$.jsx)(`span`,{className:`font-mono text-[10px] font-bold`,children:nxSr.dropPitch?`ON`:`OFF`})]})]})',
+  );
+
+  // Step 67: Add Slowed + Reverb to BOTH Three-Dots menus (Video Player + Song Player) & sync live on songs
+  const srPersistSyncOrig =
+    '(0,L.useEffect)(()=>{try{localStorage.setItem(`nexus_slowed_reverb_v1`,JSON.stringify(nxSr))}catch{}},[nxSr])';
+  if (!html.includes(srPersistSyncOrig)) throw new Error('Missing Step 67 srPersistSync');
+  html = html.replace(
+    srPersistSyncOrig,
+    '(0,L.useEffect)(()=>{try{localStorage.setItem(`nexus_slowed_reverb_v1`,JSON.stringify(nxSr)),window.dispatchEvent(new CustomEvent(`nexus:slowed-reverb-changed`,{detail:{...nxSr,source:`video`}}))}catch{}},[nxSr]),(0,L.useEffect)(()=>{let __onSr=ev=>{let d=ev&&ev.detail;if(!d||d.source===`video`)return;let next={enabled:!!d.enabled,speed:Math.max(.6,Math.min(1,Number(d.speed)||.85)),reverb:Math.max(0,Math.min(100,Number.isFinite(Number(d.reverb))?Number(d.reverb):45)),dropPitch:d.dropPitch!==!1};nxSetSr(next),next.enabled?(F(next.speed),an()):F(nxSrPrevRateRef.current||1)};window.addEventListener(`nexus:slowed-reverb-changed`,__onSr);return()=>window.removeEventListener(`nexus:slowed-reverb-changed`,__onSr)},[])',
+  );
+
+  // Video Player three-dots menu (it === 'menu')
+  const vidMenuEqOrig =
+    '(0,$.jsx)(`span`,{children:`Equalizer & Volume Boost`})]}),(0,$.jsx)(`span`,{className:`font-mono text-xs text-zinc-400`,children:lE[ce].label})]})';
+  if (!html.includes(vidMenuEqOrig)) throw new Error('Missing Step 67 video menu EQ row');
+  html = html.replace(
+    vidMenuEqOrig,
+    vidMenuEqOrig +
+      ',(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{if(!nxSr.enabled){P>=.95&&(nxSrPrevRateRef.current=P),ce===`normal`&&B(`slowed`),nxSetSr(p=>({...p,enabled:!0})),F(nxSr.speed),an(),Lt(`Slowed + Reverb ON (${nxSr.speed.toFixed(2)}× · ${nxSr.reverb}%)`)}else{ce===`slowed`&&B(`normal`),nxSetSr(p=>({...p,enabled:!1})),F(nxSrPrevRateRef.current||1),Lt(`Slowed + Reverb OFF`)}at(null)},className:`flex min-h-[46px] w-full items-center justify-between rounded-xl px-3 text-sm hover:bg-zinc-800`,children:[(0,$.jsxs)(`span`,{className:`flex items-center gap-3`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4 text-violet-400`,children:[(0,$.jsx)(`path`,{d:`M9 18V5l12-2v13`}),(0,$.jsx)(`circle`,{cx:6,cy:18,r:3}),(0,$.jsx)(`circle`,{cx:18,cy:16,r:3})]}),(0,$.jsx)(`span`,{children:`Slowed + Reverb`})]}),(0,$.jsx)(`span`,{className:`font-mono text-xs ${nxSr.enabled?`text-violet-300 font-semibold`:`text-zinc-400`}`,children:nxSr.enabled?`ON · ${nxSr.speed.toFixed(2)}×`:`OFF`})]})',
+  );
+
+  // Song / Audio Player three-dots menu (Ln menu, right after Add to Clock)
+  const songMenuClockOrig = '(0,$.jsx)(`span`,{children:`Add to Clock`})]}),P&&';
+  if (!html.includes(songMenuClockOrig)) throw new Error('Missing Step 67 song menu Add to Clock row');
+  html = html.replace(
+    songMenuClockOrig,
+    '(0,$.jsx)(`span`,{children:`Add to Clock`})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{Rn(null),window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openSlowedReverbModal&&window.__NEXUS_HUB__.openSlowedReverbModal()},className:`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl px-3 text-sm text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsxs)(`span`,{className:`flex items-center gap-3`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4 text-violet-400`,children:[(0,$.jsx)(`path`,{d:`M9 18V5l12-2v13`}),(0,$.jsx)(`circle`,{cx:6,cy:18,r:3}),(0,$.jsx)(`circle`,{cx:18,cy:16,r:3})]}),(0,$.jsx)(`span`,{children:`Slowed + Reverb`})]}),(0,$.jsx)(`span`,{className:`font-mono text-xs ${(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.isSlowedReverbEnabled&&window.__NEXUS_HUB__.isSlowedReverbEnabled())?`text-violet-300 font-semibold`:`text-zinc-400`}`,children:(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.isSlowedReverbEnabled&&window.__NEXUS_HUB__.isSlowedReverbEnabled())?`ON · ${(window.__NEXUS_HUB__.getSlowedReverbState().speed).toFixed(2)}×`:`OFF`})]}),P&&',
+  );
+
+  // Skip Android native background audio when Slowed + Reverb is ON so WebAudio hall reverb & pitch drop work on songs too
+  const nativeGuardOrig = 'if(x9()&&!u&&(a.nativePath||d)&&__nhBg&&__nhBg.startNativeTrack)';
+  if (!html.includes(nativeGuardOrig)) throw new Error('Missing Step 67 native audio guard');
+  html = html.replace(
+    nativeGuardOrig,
+    'if(x9()&&!u&&(a.nativePath||d)&&__nhBg&&__nhBg.startNativeTrack&&!(__nhBg.isSlowedReverbEnabled&&__nhBg.isSlowedReverbEnabled()))',
+  );
+
+  // Apply Slowed + Reverb to HTML5 audio element on track start
+  const audStartOrig = 'h.src=d,h.playbackRate=b,`preservesPitch`in h&&(h.preservesPitch=we.current.preservePitch)';
+  if (!html.includes(audStartOrig)) throw new Error('Missing Step 67 audio track start');
+  html = html.replace(
+    audStartOrig,
+    'h.src=d,(__nhBg&&__nhBg.applySlowedReverbToAudioElement?__nhBg.applySlowedReverbToAudioElement(h,b,we.current.preservePitch):(h.playbackRate=b,`preservesPitch`in h&&(h.preservesPitch=we.current.preservePitch)))',
+  );
+
+  // Apply Slowed + Reverb live on playback-rate effect & external slowed-reverb events in root Audio Player
+  const audRateOrig =
+    't&&(t.playbackRate=z&&(e=A[z])!=null&&e.isAudiobook?ye:Se.playbackSpeed,`preservesPitch`in t&&(t.preservesPitch=Se.preservePitch)),window.__NX_NATIVE_AUDIO_ACTIVE__&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.setNativePlaybackRate&&window.__NEXUS_HUB__.setNativePlaybackRate(z&&(e=A[z])!=null&&e.isAudiobook?ye:Se.playbackSpeed)},[z,A,ye,Se.playbackSpeed,Se.preservePitch]);';
+  if (!html.includes(audRateOrig)) throw new Error('Missing Step 67 audio playbackRate effect');
+  html = html.replace(
+    audRateOrig,
+    'let __baseR=z&&(e=A[z])!=null&&e.isAudiobook?ye:Se.playbackSpeed,__nhSr=window.__NEXUS_HUB__,__srSt=__nhSr&&__nhSr.getSlowedReverbState?__nhSr.getSlowedReverbState():null,__effR=__srSt&&__srSt.enabled?__srSt.speed:__baseR;t&&(__nhSr&&__nhSr.applySlowedReverbToAudioElement?__nhSr.applySlowedReverbToAudioElement(t,__baseR,Se.preservePitch):(t.playbackRate=__effR,`preservesPitch`in t&&(t.preservesPitch=Se.preservePitch))),window.__NX_NATIVE_AUDIO_ACTIVE__&&__nhSr&&__nhSr.setNativePlaybackRate&&__nhSr.setNativePlaybackRate(__effR)},[z,A,ye,Se.playbackSpeed,Se.preservePitch]),(0,L.useEffect)(()=>{let __onSr=ev=>{let __t=P.current,__nhSr=window.__NEXUS_HUB__,__srSt=__nhSr&&__nhSr.getSlowedReverbState?__nhSr.getSlowedReverbState():null,__baseR=z&&A[z]&&A[z].isAudiobook?ye:Se.playbackSpeed,__effR=__srSt&&__srSt.enabled?__srSt.speed:__baseR;__t&&__nhSr&&__nhSr.applySlowedReverbToAudioElement&&__nhSr.applySlowedReverbToAudioElement(__t,__baseR,Se.preservePitch),window.__NX_NATIVE_AUDIO_ACTIVE__&&__nhSr&&__nhSr.setNativePlaybackRate&&__nhSr.setNativePlaybackRate(__effR)};window.addEventListener(`nexus:slowed-reverb-changed`,__onSr);return()=>window.removeEventListener(`nexus:slowed-reverb-changed`,__onSr)},[z,A,ye,Se.playbackSpeed,Se.preservePitch]);',
+  );
+
+  // Step 68: Add Video to GIF converter in Videos header & Video Player three-dots menu
+  const vidHdrMp3Orig =
+    '(0,$.jsx)(`span`,{children:`Video to MP3`})]})';
+  if (!html.includes(vidHdrMp3Orig)) throw new Error('Missing Step 68 Video to MP3 header button');
+  html = html.replace(
+    vidHdrMp3Orig,
+    vidHdrMp3Orig +
+      ',(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openVideoToGif&&window.__NEXUS_HUB__.openVideoToGif()},className:`flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/10`,children:[(0,$.jsxs)(`svg`,{width:13,height:13,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-3.5 w-3.5 shrink-0`,children:[(0,$.jsx)(`rect`,{x:`2`,y:`4`,width:`20`,height:`16`,rx:`2`}),(0,$.jsx)(`text`,{x:`12`,y:`15`,textAnchor:`middle`,fill:`currentColor`,stroke:`none`,fontSize:`7.5`,fontWeight:`800`,children:`GIF`})]}),(0,$.jsx)(`span`,{children:`Video to GIF`})]})',
+  );
+
+  const vidMenuCapOrig = '(0,$.jsx)(`span`,{children:`Capture Frame Screenshot`})]})';
+  if (!html.includes(vidMenuCapOrig)) throw new Error('Missing Step 68 Capture Frame Screenshot row');
+  html = html.replace(
+    vidMenuCapOrig,
+    vidMenuCapOrig +
+      ',(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{at(null),window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openVideoToGif&&window.__NEXUS_HUB__.openVideoToGif(e)},className:`flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 text-sm hover:bg-zinc-800`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4 text-violet-400`,children:[(0,$.jsx)(`rect`,{x:2,y:4,width:20,height:16,rx:2}),(0,$.jsx)(`text`,{x:12,y:15,textAnchor:`middle`,fill:`currentColor`,stroke:`none`,fontSize:`7.5`,fontWeight:`800`,children:`GIF`})]}),(0,$.jsx)(`span`,{children:`Convert Video to GIF`})]})',
+  );
+
+  // Step 69: Preserve custom playlist order & add playlist track reordering in DE + Quick Hub
+  // 1) Fix sorting bug: keep exact trackIds order for ALL non-smart custom playlists (as well as smart recent-added)
+  const plSortBugOrig =
+    'let n=an===`library`&&!!xn&&((e=c.find(e=>e.id===xn))==null||(e=e.smartRule)==null?void 0:e.groupBy)===`recent-added`;return sn!==`recent-added`&&sn!==`recent-played`&&sn!==`most-played`&&!n&&(t=V7(t,Fn,';
+  if (!html.includes(plSortBugOrig)) throw new Error('Missing Step 69 playlist sort bug anchor');
+  html = html.replace(
+    plSortBugOrig,
+    'let n=an===`library`&&!!xn&&((e=c.find(e=>e.id===xn))!=null&&(!e.isSmart||(e.smartRule==null?void 0:e.groupBy)===`recent-added`));return sn!==`recent-added`&&sn!==`recent-played`&&sn!==`most-played`&&!n&&(t=V7(t,Fn,',
+  );
+
+  // 2) Add reorderPlaylistTracks into syncAppState
+  const syncPlRemOrig =
+    'removeTrackFromPlaylist:(e,t)=>{N(n=>n.map(n=>{if(n.id!==e)return n;let r={...n,trackIds:n.trackIds.filter(e=>e!==t)};return I5(r),r}))},deletePlaylist:e=>{L5(e),N(t=>t.filter(t=>t.id!==e))},clearRecentlyPlayed:';
+  if (!html.includes(syncPlRemOrig)) throw new Error('Missing Step 69 syncAppState playlist callbacks');
+  html = html.replace(
+    syncPlRemOrig,
+    'removeTrackFromPlaylist:(e,t)=>{N(n=>n.map(n=>{if(n.id!==e)return n;let r={...n,trackIds:n.trackIds.filter(e=>e!==t)};return I5(r),r}))},reorderPlaylistTracks:(e,t)=>{N(n=>n.map(n=>{if(n.id!==e||n.isSmart)return n;let r={...n,trackIds:Array.from(new Set(t))};return I5(r),r}))},deletePlaylist:e=>{L5(e),N(t=>t.filter(t=>t.id!==e))},clearRecentlyPlayed:',
+  );
+
+  // 3) Wire onReorderPlaylistTracks prop into DE destructuring & root caller
+  const dePropsOrig = 'onRemoveTrackFromPlaylist:Ge,onDeletePlaylist:qe,onSaveSmartPlaylists:Je,';
+  if (!html.includes(dePropsOrig)) throw new Error('Missing Step 69 DE props destructuring');
+  html = html.replace(
+    dePropsOrig,
+    'onRemoveTrackFromPlaylist:Ge,onReorderPlaylistTracks:nxOnReorderPl,onDeletePlaylist:qe,onSaveSmartPlaylists:Je,',
+  );
+
+  const rootDePropsOrig =
+    'onRemoveTrackFromPlaylist:(e,t)=>{N(n=>n.map(n=>{if(n.id!==e)return n;let r={...n,trackIds:n.trackIds.filter(e=>e!==t)};return I5(r),r}))},onDeletePlaylist:e=>{L5(e),N(t=>t.filter(t=>t.id!==e))},onSaveSmartPlaylists:e=>{';
+  if (!html.includes(rootDePropsOrig)) throw new Error('Missing Step 69 root DE props');
+  html = html.replace(
+    rootDePropsOrig,
+    'onRemoveTrackFromPlaylist:(e,t)=>{N(n=>n.map(n=>{if(n.id!==e)return n;let r={...n,trackIds:n.trackIds.filter(e=>e!==t)};return I5(r),r}))},onReorderPlaylistTracks:(e,t)=>{N(n=>n.map(n=>{if(n.id!==e||n.isSmart)return n;let r={...n,trackIds:Array.from(new Set(t))};return I5(r),r}))},onDeletePlaylist:e=>{L5(e),N(t=>t.filter(t=>t.id!==e))},onSaveSmartPlaylists:e=>{',
+  );
+
+  // 4) Add Reorder (⇅) button next to Delete on custom playlist rows in DE (PC + Mobile)
+  const delBtnPcOrig =
+    'e.id!==`smart:recent-added-7d`&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>qe(e.id),"aria-label":`Delete playlist ${e.name}`,className:`flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full text-zinc-500 hover:text-red-400`,children:(0,$.jsx)(Xt,{className:`h-4 w-4`})})';
+  if (!html.includes(delBtnPcOrig)) throw new Error('Missing Step 69 PC playlist delete button');
+  html = html.replace(
+    delBtnPcOrig,
+    '!e.isSmart&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openPlaylistForReorder&&window.__NEXUS_HUB__.openPlaylistForReorder(e.id)},"aria-label":`Reorder playlist ${e.name}`,title:`Add or reorder songs`,className:`flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full text-zinc-400 hover:text-zinc-100`,children:(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4`,children:[(0,$.jsx)(`path`,{d:`m21 16-4 4-4-4`}),(0,$.jsx)(`path`,{d:`M17 20V4`}),(0,$.jsx)(`path`,{d:`m3 8 4-4 4 4`}),(0,$.jsx)(`path`,{d:`M7 4v16`})]})}),' +
+      delBtnPcOrig,
+  );
+
+  const delBtnMobOrig =
+    'e.id!==`smart:recent-added-7d`&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>qe(e.id),"aria-label":`Delete playlist ${e.name}`,className:`flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-zinc-500 hover:text-red-400`,children:(0,$.jsx)(Xt,{className:`h-4 w-4`})})';
+  if (!html.includes(delBtnMobOrig)) throw new Error('Missing Step 69 mobile playlist delete button');
+  html = html.replace(
+    delBtnMobOrig,
+    '!e.isSmart&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openPlaylistForReorder&&window.__NEXUS_HUB__.openPlaylistForReorder(e.id)},"aria-label":`Reorder playlist ${e.name}`,title:`Add or reorder songs`,className:`flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-zinc-400 hover:text-zinc-100`,children:(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4`,children:[(0,$.jsx)(`path`,{d:`m21 16-4 4-4-4`}),(0,$.jsx)(`path`,{d:`M17 20V4`}),(0,$.jsx)(`path`,{d:`m3 8 4-4 4 4`}),(0,$.jsx)(`path`,{d:`M7 4v16`})]})}),' +
+      delBtnMobOrig,
+  );
+
+  // 5) Add Move Up / Move Down / Move to Top inside DE song three-dots (Ln) menu when viewing a custom playlist
+  const lnRemoveOrig =
+    'xn&&!((en=c.find(e=>e.id===xn))!=null&&en.isSmart)&&(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{Ge(xn,Ln.id),Rn(null)},className:`flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-sm text-amber-300 hover:bg-zinc-800`,children:[(0,$.jsx)(nn,{className:`h-4 w-4`}),(0,$.jsx)(`span`,{children:`Remove from this playlist`})]})';
+  if (!html.includes(lnRemoveOrig)) throw new Error('Missing Step 69 Ln menu Remove from this playlist row');
+  html = html.replace(
+    lnRemoveOrig,
+    '(()=>{let _pl=xn?c.find(e=>e.id===xn):null;if(!_pl||_pl.isSmart||!nxOnReorderPl)return null;let _ids=_pl.trackIds.slice(),_i=_ids.indexOf(Ln.id);if(_i<0)return null;let _mv=(to)=>{let _n=_ids.slice(),[_x]=_n.splice(_i,1);_n.splice(to,0,_x);nxOnReorderPl(xn,_n);Rn(null)};return(0,$.jsxs)($.Fragment,{children:[_i>0&&(0,$.jsxs)(`button`,{type:`button`,onClick:()=>_mv(0),className:`flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-sm text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4 text-zinc-300`,children:[(0,$.jsx)(`path`,{d:`M5 4h14`}),(0,$.jsx)(`path`,{d:`m6 15 6-6 6 6`}),(0,$.jsx)(`path`,{d:`M12 9v11`})]}),(0,$.jsx)(`span`,{children:`Move to Top`})]}),_i>0&&(0,$.jsxs)(`button`,{type:`button`,onClick:()=>_mv(_i-1),className:`flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-sm text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsx)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4 text-zinc-300`,children:(0,$.jsx)(`polyline`,{points:`18 15 12 9 6 15`})}),(0,$.jsx)(`span`,{children:`Move Up`})]}),_i<_ids.length-1&&(0,$.jsxs)(`button`,{type:`button`,onClick:()=>_mv(_i+1),className:`flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-sm text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsx)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4 text-zinc-300`,children:(0,$.jsx)(`polyline`,{points:`6 9 12 15 18 9`})}),(0,$.jsx)(`span`,{children:`Move Down`})]})]})})(),' +
+      lnRemoveOrig,
+  );
+
+  // Step 70: Add 4K Photo Capture (4 Frames) in Videos header & Video Player three-dots menu
+  const vidHdrGifOrig = '(0,$.jsx)(`span`,{children:`Video to GIF`})]})';
+  if (!html.includes(vidHdrGifOrig)) throw new Error('Missing Step 70 Video to GIF header button');
+  html = html.replace(
+    vidHdrGifOrig,
+    vidHdrGifOrig +
+      ',(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.open4kCapture&&window.__NEXUS_HUB__.open4kCapture()},className:`flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 text-xs font-medium text-zinc-100 transition-colors hover:bg-white/10`,children:[(0,$.jsxs)(`svg`,{width:13,height:13,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-3.5 w-3.5 shrink-0`,children:[(0,$.jsx)(`rect`,{x:`2`,y:`4`,width:`20`,height:`16`,rx:`2`}),(0,$.jsx)(`text`,{x:`12`,y:`15`,textAnchor:`middle`,fill:`currentColor`,stroke:`none`,fontSize:`8.5`,fontWeight:`800`,children:`4K`})]}),(0,$.jsx)(`span`,{children:`4K Photo`})]})',
+  );
+
+  const vidMenuGifOrig = '(0,$.jsx)(`span`,{children:`Convert Video to GIF`})]})';
+  if (!html.includes(vidMenuGifOrig)) throw new Error('Missing Step 70 Convert Video to GIF row');
+  html = html.replace(
+    vidMenuGifOrig,
+    vidMenuGifOrig +
+      ',(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{at(null),window.__NEXUS_HUB__&&window.__NEXUS_HUB__.open4kCapture&&window.__NEXUS_HUB__.open4kCapture(e)},className:`flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 text-sm hover:bg-zinc-800`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4 text-fuchsia-400`,children:[(0,$.jsx)(`rect`,{x:2,y:4,width:20,height:16,rx:2}),(0,$.jsx)(`text`,{x:12,y:15,textAnchor:`middle`,fill:`currentColor`,stroke:`none`,fontSize:`8.5`,fontWeight:`800`,children:`4K`})]}),(0,$.jsx)(`span`,{children:`4K Photo Capture (4 Frames)`})]})',
+  );
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,

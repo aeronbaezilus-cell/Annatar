@@ -19,6 +19,8 @@ export interface SettingsTabActions {
   openMonthlyRecap: () => void;
   openVideoBatch: () => void;
   openVideoToMp3: () => void;
+  openVideoToGif: () => void;
+  open4kCapture: () => void;
   openDiyThemes: () => void;
   openLockScreenSettings: () => void;
   openLetterColor: () => void;
@@ -38,12 +40,218 @@ export interface SettingsTabActions {
 }
 
 const STYLE_ID = 'nexus-settings-tab-styles';
+const HW_DECODE_KEY = 'nexus_hw_video_decode_v1';
+const DECODER_MODE_KEY = 'nexus_video_decoder_mode_v1';
+
 let actions: SettingsTabActions | null = null;
 let activeHost: HTMLElement | null = null;
 let stylesInjected = false;
 let themeObserver: MutationObserver | null = null;
+let hwListenerBound = false;
+let hwProbeDone = false;
 let quotaCache: { usage: number; quota: number } | null = null;
 let reloadingNow = false;
+
+export function getHwVideoDecodeEnabled(): boolean {
+  try {
+    return localStorage.getItem(HW_DECODE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function getSavedVideoDecoderMode(): 'HW' | 'HW+' | 'SW' {
+  if (!getHwVideoDecodeEnabled()) return 'SW';
+  try {
+    const saved = localStorage.getItem(DECODER_MODE_KEY);
+    if (saved === 'HW+') return 'HW+';
+  } catch {
+    // ignore
+  }
+  return 'HW';
+}
+
+export function setHwVideoDecodeEnabled(
+  enabled: boolean,
+  opts?: { silent?: boolean; fromPlayer?: boolean; mode?: 'HW' | 'HW+' | 'SW' },
+): boolean {
+  const nextEnabled = Boolean(enabled);
+  const nextMode: 'HW' | 'HW+' | 'SW' = nextEnabled
+    ? opts?.mode === 'HW+'
+      ? 'HW+'
+      : 'HW'
+    : 'SW';
+  try {
+    localStorage.setItem(HW_DECODE_KEY, nextEnabled ? '1' : '0');
+    localStorage.setItem(DECODER_MODE_KEY, nextMode);
+  } catch {
+    // ignore storage errors
+  }
+
+  if (!opts?.fromPlayer) {
+    try {
+      const vc = (window as any).__NEXUS_VIDEO_PLAYER_CONTROLS__;
+      if (vc && typeof vc.setDecoderMode === 'function') {
+        vc.setDecoderMode(nextMode);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  try {
+    window.dispatchEvent(
+      new CustomEvent('nexus:hw-video-decode-changed', {
+        detail: { enabled: nextEnabled, mode: nextMode, fromPlayer: Boolean(opts?.fromPlayer) },
+      }),
+    );
+  } catch {
+    // ignore
+  }
+
+  document.querySelectorAll('[data-nxst-hw-root]').forEach((el) => {
+    syncHwToggleUI(el as HTMLElement);
+  });
+
+  if (!opts?.silent) {
+    try {
+      actions?.showToast(
+        nextEnabled
+          ? 'Hardware Video Decoding ON (MKV / HEVC smooth playback)'
+          : 'Hardware Video Decoding OFF (SW fallback decoder)',
+      );
+    } catch {
+      // ignore
+    }
+  }
+  return nextEnabled;
+}
+
+function getHwDecodeStatusText(enabled: boolean): string {
+  if (!enabled) {
+    return 'SW fallback active · Best if a file shows green frames or glitches.';
+  }
+  const info = (typeof window !== 'undefined' && (window as any).__NEXUS_HW_DECODE_INFO__) || null;
+  if (info && info.hevcHardwareSupported) {
+    return 'HEVC HW ready · Uses phone GPU decoder for smooth large MKV/HEVC videos.';
+  }
+  if (info && info.hardwareAccelerated) {
+    return 'GPU HW ready · Uses hardware decoding for smooth large MKV/HEVC videos.';
+  }
+  return 'Uses phone GPU decoder for smooth large MKV/HEVC videos. Turn off if glitches appear.';
+}
+
+function syncHwToggleUI(container: HTMLElement): void {
+  const enabled = getHwVideoDecodeEnabled();
+  const mode = getSavedVideoDecoderMode();
+  const sw = container.querySelector('[data-act="toggle-hw-decode"]') as HTMLButtonElement | null;
+  if (sw) {
+    sw.setAttribute('aria-checked', enabled ? 'true' : 'false');
+    sw.dataset.hwOn = enabled ? '1' : '0';
+  }
+  const badge = container.querySelector('[data-nxst-hw-badge]');
+  if (badge) {
+    badge.textContent = enabled ? `${mode} ON` : 'SW';
+    (badge as HTMLElement).dataset.hwOn = enabled ? '1' : '0';
+  }
+  const desc = container.querySelector('[data-nxst-hw-desc]');
+  if (desc) {
+    desc.textContent = getHwDecodeStatusText(enabled);
+  }
+}
+
+async function probeHwCodecInfoOnce(): Promise<void> {
+  if (hwProbeDone) return;
+  hwProbeDone = true;
+  try {
+    const cap = (window as any).Capacitor?.Plugins?.InternalStorage;
+    if (cap && typeof cap.requestHardwareAcceleration === 'function') {
+      const res = await cap.requestHardwareAcceleration({
+        keepScreenOn: false,
+        preferHighRes: getHwVideoDecodeEnabled(),
+      });
+      if (res && typeof res === 'object') {
+        (window as any).__NEXUS_HW_DECODE_INFO__ = {
+          ...(window as any).__NEXUS_HW_DECODE_INFO__,
+          hardwareAccelerated: Boolean(
+            res.windowHardwareAccelerated || res.webViewHardwareAccelerated || res.layerTypeHardware,
+          ),
+          hevcHardwareSupported: Boolean(
+            res.hevcHardwareSupported || res.supports4kHardwareDecoding,
+          ),
+          preferredHevcDecoder:
+            typeof res.preferredHevcDecoder === 'string'
+              ? res.preferredHevcDecoder
+              : typeof res.preferredDecoder === 'string'
+                ? res.preferredDecoder
+                : '',
+        };
+        document.querySelectorAll('[data-nxst-hw-root]').forEach((el) => {
+          syncHwToggleUI(el as HTMLElement);
+        });
+        return;
+      }
+    }
+    if (typeof navigator !== 'undefined' && (navigator as any).mediaCapabilities?.decodingInfo) {
+      const hevcRes = await (navigator as any).mediaCapabilities.decodingInfo({
+        type: 'file',
+        video: {
+          contentType: 'video/mp4; codecs="hvc1.1.6.L120.90"',
+          width: 1920,
+          height: 1080,
+          bitrate: 8000000,
+          framerate: 30,
+        },
+      });
+      if (hevcRes && hevcRes.supported) {
+        (window as any).__NEXUS_HW_DECODE_INFO__ = {
+          ...(window as any).__NEXUS_HW_DECODE_INFO__,
+          hardwareAccelerated: Boolean(hevcRes.powerEfficient || hevcRes.smooth),
+          hevcHardwareSupported: Boolean(hevcRes.powerEfficient),
+        };
+        document.querySelectorAll('[data-nxst-hw-root]').forEach((el) => {
+          syncHwToggleUI(el as HTMLElement);
+        });
+      }
+    }
+  } catch {
+    // ignore capability probe errors
+  }
+}
+
+function bindHwEventsOnce(): void {
+  if (hwListenerBound || typeof window === 'undefined') return;
+  hwListenerBound = true;
+  const syncAll = () => {
+    document.querySelectorAll('[data-nxst-hw-root]').forEach((el) => {
+      syncHwToggleUI(el as HTMLElement);
+    });
+  };
+  window.addEventListener('nexus:hw-video-decode-changed', syncAll);
+  window.addEventListener('nexus:hw-codec-info', syncAll);
+}
+
+function renderHwDecodeCardHtml(): string {
+  const enabled = getHwVideoDecodeEnabled();
+  const mode = getSavedVideoDecoderMode();
+  return `
+    <div class="nxset-hw-card" data-nxst-hw-root="1">
+      <button type="button" class="nxset-hw-btn" role="switch" aria-checked="${enabled ? 'true' : 'false'}" data-hw-on="${enabled ? '1' : '0'}" data-act="toggle-hw-decode">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic emerald">${ICONS.chip}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Hardware Video Decoding</span>
+            <span class="nxset-row-sub nxset-hw-sub" data-nxst-hw-desc>${getHwDecodeStatusText(enabled)}</span>
+          </span>
+        </span>
+        <span class="nxset-hw-right">
+          <span class="nxset-badge nxset-hw-badge" data-nxst-hw-badge data-hw-on="${enabled ? '1' : '0'}">${enabled ? `${mode} ON` : 'SW'}</span>
+          <span class="nxset-switch-track" aria-hidden="true"><span class="nxset-switch-thumb"></span></span>
+        </span>
+      </button>
+    </div>
+  `;
+}
 
 export function setSettingsTabActions(next: SettingsTabActions): void {
   actions = next;
@@ -125,6 +333,7 @@ function updateDynamicValues(host: HTMLElement): void {
   setTxt('[data-nxset-badge-lock]', actions.getLockScreenEnabled() ? 'On' : 'Off');
   setTxt('[data-nxset-badge-vault]', actions.getGestureLockEnabled() ? 'On' : 'Off');
   setTxt('[data-nxset-badge-lib]', `${songs + vids + actions.getPdfCount()} files`);
+  syncHwToggleUI(host);
   updateStorageReadout(host);
 }
 
@@ -391,6 +600,76 @@ function injectStyles(): void {
       flex-direction: column;
       gap: 8px;
     }
+    .nxset-hw-card {
+      background: #14171e;
+      border: 1px solid #242935;
+      border-radius: 13px;
+      overflow: hidden;
+    }
+    .nxset-hw-btn {
+      width: 100%;
+      min-height: 58px;
+      background: transparent;
+      border: none;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      color: #f4f4f5;
+      cursor: pointer;
+      box-sizing: border-box;
+    }
+    .nxset-hw-btn:active { background: #1d212c; }
+    .nxset-hw-sub {
+      white-space: normal;
+      line-height: 1.32;
+    }
+    .nxset-hw-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .nxset-hw-badge[data-hw-on="1"] {
+      background: #102a21;
+      border-color: #1f6b51;
+      color: #6ee7b7;
+    }
+    .nxset-hw-badge[data-hw-on="0"] {
+      background: #2b2110;
+      border-color: #6a4d19;
+      color: #fcd34d;
+    }
+    .nxset-switch-track {
+      width: 42px;
+      height: 24px;
+      border-radius: 999px;
+      background: #2f3545;
+      border: 1px solid #444d63;
+      padding: 2px;
+      box-sizing: border-box;
+      display: inline-flex;
+      align-items: center;
+      transition: background-color 0.16s ease, border-color 0.16s ease;
+    }
+    .nxset-switch-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      background: #e4e4e7;
+      transform: translateX(0);
+      transition: transform 0.16s ease, background-color 0.16s ease;
+    }
+    .nxset-hw-btn[data-hw-on="1"] .nxset-switch-track {
+      background: #10b981;
+      border-color: #34d399;
+    }
+    .nxset-hw-btn[data-hw-on="1"] .nxset-switch-thumb {
+      transform: translateX(18px);
+      background: #052e16;
+    }
 
     /* OLED / Parchment / High Contrast / Custom Accent */
     html[data-nx-bg="oled"] .nxset-reload-card,
@@ -398,19 +677,23 @@ function injectStyles(): void {
     html[data-nx-bg="oled"] .nxset-row,
     html[data-nx-bg="oled-hc"] .nxset-row,
     html[data-nx-bg="oled"] .nxset-mini-btn,
-    html[data-nx-bg="oled-hc"] .nxset-mini-btn {
+    html[data-nx-bg="oled-hc"] .nxset-mini-btn,
+    html[data-nx-bg="oled"] .nxset-hw-card,
+    html[data-nx-bg="oled-hc"] .nxset-hw-card {
       background: #000000;
       border-color: #27272a;
     }
     html[data-nx-bg="parchment"] .nxset-reload-card,
     html[data-nx-bg="parchment"] .nxset-row,
-    html[data-nx-bg="parchment"] .nxset-mini-btn {
+    html[data-nx-bg="parchment"] .nxset-mini-btn,
+    html[data-nx-bg="parchment"] .nxset-hw-card {
       background: #1b1610;
       border-color: #463a2a;
     }
     html[data-nx-contrast="high"] .nxset-reload-card,
     html[data-nx-contrast="high"] .nxset-row,
-    html[data-nx-contrast="high"] .nxset-mini-btn {
+    html[data-nx-contrast="high"] .nxset-mini-btn,
+    html[data-nx-contrast="high"] .nxset-hw-card {
       border-width: 1.5px;
       border-color: #52525b;
     }
@@ -442,6 +725,7 @@ function injectStyles(): void {
     html[data-nx-hud="on"] .nxset-reload-card,
     html[data-nx-hud="on"] .nxset-row,
     html[data-nx-hud="on"] .nxset-mini-btn,
+    html[data-nx-hud="on"] .nxset-hw-card,
     html[data-nx-hud="on"] .nxset-hdr-reload {
       border-radius: 3px;
       background: #0a0f1a;
@@ -450,13 +734,16 @@ function injectStyles(): void {
     html[data-nx-hud="on"][data-nx-bg="oled"] .nxset-reload-card,
     html[data-nx-hud="on"][data-nx-bg="oled-hc"] .nxset-reload-card,
     html[data-nx-hud="on"][data-nx-bg="oled"] .nxset-row,
-    html[data-nx-hud="on"][data-nx-bg="oled-hc"] .nxset-row {
+    html[data-nx-hud="on"][data-nx-bg="oled-hc"] .nxset-row,
+    html[data-nx-hud="on"][data-nx-bg="oled"] .nxset-hw-card,
+    html[data-nx-hud="on"][data-nx-bg="oled-hc"] .nxset-hw-card {
       background: #000000;
     }
     html[data-nx-hud="on"] .nxset-reload-card {
       border-left: 3px solid var(--nx-c1, #ffe600);
     }
-    html[data-nx-hud="on"] .nxset-row {
+    html[data-nx-hud="on"] .nxset-row,
+    html[data-nx-hud="on"] .nxset-hw-card {
       border-left: 2.5px solid color-mix(in srgb, var(--nx-c2, #22d3ee) 70%, transparent);
     }
     html[data-nx-hud="on"] .nxset-btn-reload {
@@ -465,6 +752,13 @@ function injectStyles(): void {
       border-color: var(--nx-c1, #ffe600);
       color: #05070b;
     }
+    html[data-nx-hud="on"] .nxset-hw-btn[data-hw-on="1"] .nxset-switch-track {
+      background: var(--nx-c1, #ffe600);
+      border-color: var(--nx-c1, #ffe600);
+      border-radius: 2px;
+    }
+    html[data-nx-hud="on"] .nxset-switch-track,
+    html[data-nx-hud="on"] .nxset-switch-thumb,
     html[data-nx-hud="on"] .nxset-btn-soft,
     html[data-nx-hud="on"] .nxset-row-ic,
     html[data-nx-hud="on"] .nxset-reload-ic,
@@ -497,6 +791,8 @@ const ICONS = {
   download: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
   kb: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/></svg>`,
   desktop: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`,
+  chip: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="2" x2="9" y2="6"/><line x1="15" y1="2" x2="15" y2="6"/><line x1="9" y1="18" x2="9" y2="22"/><line x1="15" y1="18" x2="15" y2="22"/><line x1="2" y1="9" x2="6" y2="9"/><line x1="2" y1="15" x2="6" y2="15"/><line x1="18" y1="9" x2="22" y2="9"/><line x1="18" y1="15" x2="22" y2="15"/></svg>`,
+  camera: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`,
 };
 
 export function mountSettingsTab(host: HTMLElement | null): void {
@@ -550,6 +846,11 @@ export function mountSettingsTab(host: HTMLElement | null): void {
       </div>
 
       <div class="nxset-section">
+        <div class="nxset-sec-title"><span class="nxset-slash">// </span>Video Performance</div>
+        ${renderHwDecodeCardHtml()}
+      </div>
+
+      <div class="nxset-section">
         <div class="nxset-sec-title"><span class="nxset-slash">// </span>Tools &amp; Stats</div>
         <button type="button" class="nxset-row" data-act="batch-video">
           <span class="nxset-row-left">
@@ -593,6 +894,28 @@ export function mountSettingsTab(host: HTMLElement | null): void {
             </span>
           </span>
           <span class="nxset-badge">Tool</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="gif">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic pink">${ICONS.chip}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Video to GIF Converter</span>
+              <span class="nxset-row-sub">Trim any clip &amp; export an animated GIF offline</span>
+            </span>
+          </span>
+          <span class="nxset-badge">GIF</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="capture4k">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic violet">${ICONS.camera}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">4K Photo Capture (4 Frames)</span>
+              <span class="nxset-row-sub">Capture 4 crisp 4K photos or a 2×2 grid from any video</span>
+            </span>
+          </span>
+          <span class="nxset-badge">4K</span>
         </button>
       </div>
 
@@ -728,10 +1051,15 @@ export function mountSettingsTab(host: HTMLElement | null): void {
     void fetchStorageQuota(host);
     updateDynamicValues(host);
   });
+  bind('[data-act="toggle-hw-decode"]', () => {
+    setHwVideoDecodeEnabled(!getHwVideoDecodeEnabled());
+  });
   bind('[data-act="batch-video"]', () => actions?.openVideoBatch());
   bind('[data-act="stats"]', () => actions?.openLibraryStats());
   bind('[data-act="recap"]', () => actions?.openMonthlyRecap());
   bind('[data-act="mp3"]', () => actions?.openVideoToMp3());
+  bind('[data-act="gif"]', () => actions?.openVideoToGif());
+  bind('[data-act="capture4k"]', () => actions?.open4kCapture());
   bind('[data-act="player-wheel"]', () => actions?.openPlayerSettingsWheel());
   bind('[data-act="themes"]', () => actions?.openDiyThemes());
   bind('[data-act="lock-screen"]', () => actions?.openLockScreenSettings());
@@ -780,8 +1108,10 @@ export function mountSettingsTab(host: HTMLElement | null): void {
     });
   }
 
+  bindHwEventsOnce();
   updateDynamicValues(host);
   void fetchStorageQuota(host);
+  void probeHwCodecInfoOnce();
 }
 
 export function mountSettingsQuickCard(host: HTMLElement | null): void {
@@ -824,6 +1154,8 @@ export function mountSettingsQuickCard(host: HTMLElement | null): void {
         </div>
       </div>
 
+      ${renderHwDecodeCardHtml()}
+
       <button type="button" class="nxset-row" data-act="batch-video">
         <span class="nxset-row-left">
           <span class="nxset-row-ic">${ICONS.upload}</span>
@@ -837,6 +1169,10 @@ export function mountSettingsQuickCard(host: HTMLElement | null): void {
 
       <div class="nxset-grid-2">
         <button type="button" class="nxset-mini-btn" data-act="mp3">${ICONS.music}<span>Video to MP3</span></button>
+        <button type="button" class="nxset-mini-btn" data-act="gif">${ICONS.chip}<span>Video to GIF</span></button>
+      </div>
+      <div class="nxset-grid-2">
+        <button type="button" class="nxset-mini-btn" data-act="capture4k">${ICONS.camera}<span>4K Photo (4×)</span></button>
         <button type="button" class="nxset-mini-btn" data-act="pc-workflow">${ICONS.desktop}<span>PC Shortcuts</span></button>
       </div>
     </div>
@@ -859,8 +1195,13 @@ export function mountSettingsQuickCard(host: HTMLElement | null): void {
     void fetchStorageQuota(host);
     updateDynamicValues(host);
   });
+  bind('[data-act="toggle-hw-decode"]', () => {
+    setHwVideoDecodeEnabled(!getHwVideoDecodeEnabled());
+  });
   bind('[data-act="batch-video"]', () => actions?.openVideoBatch());
   bind('[data-act="mp3"]', () => actions?.openVideoToMp3());
+  bind('[data-act="gif"]', () => actions?.openVideoToGif());
+  bind('[data-act="capture4k"]', () => actions?.open4kCapture());
   bind('[data-act="pc-workflow"]', () => actions?.openPcWorkflow());
 
   if (!themeObserver && typeof MutationObserver !== 'undefined') {
@@ -875,7 +1216,9 @@ export function mountSettingsQuickCard(host: HTMLElement | null): void {
     });
   }
 
+  bindHwEventsOnce();
   updateDynamicValues(host);
   void fetchStorageQuota(host);
+  void probeHwCodecInfoOnce();
 }
 

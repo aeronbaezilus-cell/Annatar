@@ -2334,14 +2334,39 @@ public class MediaNotificationPlugin extends Plugin {
     public void configureMediaController(PluginCall call) {
         boolean preferHw = Boolean.TRUE.equals(call.getBoolean("preferHardwareDecoder", true));
         String mode = call.getString("decoderMode", preferHw ? "HW" : "SW");
+        if (preferHw && getActivity() != null) {
+            getActivity().runOnUiThread(() -> {
+                try {
+                    getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
+                    View wv = getBridge() != null ? getBridge().getWebView() : null;
+                    if (wv != null && wv.getLayerType() != View.LAYER_TYPE_HARDWARE) {
+                        wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+                    }
+                } catch (Throwable ignored) {}
+            });
+        }
         JSArray decoders4K = new JSArray();
+        boolean hevcHw = false;
+        boolean h264Hw = false;
+        String preferredHevc = "";
         try {
             MediaCodecList list = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
             for (MediaCodecInfo info : list.getCodecInfos()) {
                 if (info.isEncoder()) continue;
                 String name = info.getName();
-                if (name.toLowerCase().contains("hevc") || name.toLowerCase().contains("h265")) {
+                String low = name.toLowerCase(java.util.Locale.US);
+                boolean isHw = Build.VERSION.SDK_INT >= 29
+                    ? (info.isHardwareAccelerated() && !info.isSoftwareOnly())
+                    : (!low.startsWith("omx.google.") && !low.startsWith("c2.android."));
+                if (!isHw) continue;
+                if (low.contains("hevc") || low.contains("h265") || low.contains("hevcdec")) {
+                    hevcHw = true;
+                    if (preferredHevc.isEmpty()) preferredHevc = name;
                     decoders4K.put(name);
+                } else if (low.contains("av1") || low.contains("vp9")) {
+                    decoders4K.put(name);
+                } else if (low.contains("avc") || low.contains("h264")) {
+                    h264Hw = true;
                 }
             }
         } catch (Throwable ignored) {}
@@ -2349,8 +2374,11 @@ public class MediaNotificationPlugin extends Plugin {
         res.put("controllerConfigured", true);
         res.put("preferHardwareDecoder", preferHw);
         res.put("decoderMode", mode);
-        res.put("supports4kHardwareDecoding", decoders4K.length() > 0);
-        res.put("preferred4kDecoder", decoders4K.length() > 0 ? decoders4K.optString(0, "") : "");
+        res.put("hevcHardwareSupported", hevcHw);
+        res.put("h264HardwareSupported", h264Hw);
+        res.put("preferredHevcDecoder", preferredHevc);
+        res.put("supports4kHardwareDecoding", hevcHw || decoders4K.length() > 0);
+        res.put("preferred4kDecoder", !preferredHevc.isEmpty() ? preferredHevc : (decoders4K.length() > 0 ? decoders4K.optString(0, "") : ""));
         res.put("decoders4K", decoders4K);
         call.resolve(res);
     }
@@ -2550,6 +2578,7 @@ import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.util.Base64;
+import android.view.View;
 import android.view.WindowManager;
 import android.webkit.MimeTypeMap;
 import androidx.core.content.ContextCompat;
@@ -2828,34 +2857,59 @@ public class InternalStoragePlugin extends Plugin {
 
     @PluginMethod
     public void requestHardwareAcceleration(PluginCall call) {
+        boolean preferHw = Boolean.TRUE.equals(call.getBoolean("preferHighRes", true));
         if (getActivity() != null) {
             getActivity().runOnUiThread(() -> {
                 try {
                     getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    if (preferHw) {
+                        getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
+                        View wv = getBridge() != null ? getBridge().getWebView() : null;
+                        if (wv != null && wv.getLayerType() != View.LAYER_TYPE_HARDWARE) {
+                            wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+                        }
+                    }
                 } catch (Throwable ignored) {}
             });
         }
         JSArray decoders4K = new JSArray();
+        boolean hevcHw = false;
+        boolean h264Hw = false;
+        String preferredHevc = "";
         try {
             MediaCodecList list = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
             for (MediaCodecInfo info : list.getCodecInfos()) {
                 if (info.isEncoder()) continue;
                 String name = info.getName();
                 String low = name.toLowerCase(Locale.US);
-                if (low.contains("hevc") || low.contains("h265") || low.contains("av1")) {
+                boolean isHw = Build.VERSION.SDK_INT >= 29
+                    ? (info.isHardwareAccelerated() && !info.isSoftwareOnly())
+                    : (!low.startsWith("omx.google.") && !low.startsWith("c2.android."));
+                if (!isHw) continue;
+                if (low.contains("hevc") || low.contains("h265") || low.contains("hevcdec")) {
+                    hevcHw = true;
+                    if (preferredHevc.isEmpty()) preferredHevc = name;
                     decoders4K.put(name);
+                } else if (low.contains("av1") || low.contains("vp9")) {
+                    decoders4K.put(name);
+                } else if (low.contains("avc") || low.contains("h264")) {
+                    h264Hw = true;
                 }
             }
         } catch (Throwable ignored) {}
         JSObject res = new JSObject();
         res.put("requested", true);
+        res.put("preferHighRes", preferHw);
         res.put("windowHardwareAccelerated", true);
         res.put("webViewHardwareAccelerated", true);
         res.put("layerTypeHardware", true);
         res.put("keepScreenOnApplied", false);
-        res.put("supports4kHardwareDecoding", decoders4K.length() > 0);
+        res.put("hevcHardwareSupported", hevcHw);
+        res.put("h264HardwareSupported", h264Hw);
+        res.put("preferredHevcDecoder", preferredHevc);
+        res.put("supports4kHardwareDecoding", hevcHw || decoders4K.length() > 0);
         res.put("decoders4K", decoders4K);
-        res.put("preferredDecoder", decoders4K.length() > 0 ? decoders4K.optString(0, "") : "");
+        res.put("preferredDecoder", !preferredHevc.isEmpty() ? preferredHevc : (decoders4K.length() > 0 ? decoders4K.optString(0, "") : ""));
         call.resolve(res);
     }
 
@@ -6091,8 +6145,8 @@ function patchGradle() {
 
   let gradle = fs.readFileSync(buildGradlePath, 'utf8');
   gradle = gradle
-    .replace(/versionCode\s+\d+/, 'versionCode 11')
-    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.11"');
+    .replace(/versionCode\s+\d+/, 'versionCode 12')
+    .replace(/versionName\s+"[^"]+"/, 'versionName "1.0.12"');
 
   if (fs.existsSync(destKeystore) && !gradle.includes('nexus-debug.p12')) {
     const signingBlock = `
@@ -6114,7 +6168,7 @@ function patchGradle() {
   }
 
   fs.writeFileSync(buildGradlePath, gradle, 'utf8');
-  console.log('Configured versionCode 11 (v1.0.11), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
+  console.log('Configured versionCode 12 (v1.0.12), universal ABI compatibility, and deterministic debug keystore for in-place APK updates.');
 }
 
 function patchFilePaths() {
