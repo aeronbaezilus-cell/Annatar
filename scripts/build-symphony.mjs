@@ -4398,6 +4398,78 @@ async function main() {
   if (!html.includes(vtOverlayOrig)) throw new Error('Missing Step 82 vT Display over other apps hook');
   html = html.replace(vtOverlayOrig, vtOverlayOrig + vtVoiceRow);
 
+  // Step 83: Full .ogg/.oga audio recognition, playback fallback (FFmpeg when native audio/ogg unsupported), and visible format badge (OGG, MP3, FLAC, etc.) in Song Player
+  // 83a. Include application/ogg & application/x-ogg in accept list (q7) and e9() category helper
+  const q7Orig = 'q7=`audio/*,`+Array.from(K7).map(e=>`.${e}`).join(`,`)';
+  const q7Patch = 'q7=`audio/*,application/ogg,application/x-ogg,`+Array.from(K7).map(e=>`.${e}`).join(`,`)';
+  if (!html.includes(q7Orig)) throw new Error('Missing Step 83 q7 hook');
+  html = html.replace(q7Orig, q7Patch);
+
+  const oggE9Orig =
+    'function e9(e,t=``){let n=$7(e);return K7.has(n)||t.startsWith(`audio/`)?`audio`:J7.has(n)||t===`application/pdf`?`pdf`:Y7.has(n)||t.startsWith(`image/`)?`image`:X7.has(n)||t.startsWith(`video/`)?`video`:`other`}';
+  const oggE9Patch =
+    'function __nxAudioFmtLabel(e){if(!e)return``;let ext=String(e.extension||$7(e.name)||``).trim().toUpperCase().replace(/^\\./,``).replace(/^OGA$/,`OGG`);if(!ext&&/ogg/i.test(String(e.mimeType||``)))ext=`OGG`;return ext}' +
+    'function e9(e,t=``){let n=$7(e),m=String(t||``).toLowerCase();return X7.has(n)||m.startsWith(`video/`)?`video`:K7.has(n)||m.startsWith(`audio/`)||m===`application/ogg`||m===`application/x-ogg`?`audio`:J7.has(n)||m===`application/pdf`?`pdf`:Y7.has(n)||m.startsWith(`image/`)?`image`:`other`}';
+  if (!html.includes(oggE9Orig)) throw new Error('Missing Step 83 e9() hook');
+  html = html.replace(oggE9Orig, oggE9Patch);
+
+  // 83b. Auto-route .ogg/.oga to FFmpeg decoder (uC) when browser/WebView cannot play audio/ogg natively, and fallback to FFmpeg pr() if Android native MediaPlayer errors
+  const ucOrig = 'function uC(e){return sC.has($7(e.name))}';
+  const ucPatch =
+    'let __nxOggCanPlay=null;function __nxCanPlayOgg(){if(__nxOggCanPlay!==null)return __nxOggCanPlay;try{let a=document.createElement(`audio`);__nxOggCanPlay=!!(a&&typeof a.canPlayType==`function`&&(a.canPlayType(`audio/ogg; codecs="vorbis"`)||a.canPlayType(`audio/ogg`)||a.canPlayType(`application/ogg`)))}catch{__nxOggCanPlay=!1}return __nxOggCanPlay}' +
+    'function uC(e){let ext=$7(e.name);if(sC.has(ext))return!0;if((ext===`ogg`||ext===`oga`)&&!__nxCanPlayOgg())return!0;return!1}';
+  if (!html.includes(ucOrig)) throw new Error('Missing Step 83 uC() hook');
+  html = html.replace(ucOrig, ucPatch);
+
+  const nativeErrOrig = '__st.error&&__st.trackId&&(__nhBg.setNativeAudioActive(!1),Sr.current(__st.trackId))';
+  const nativeErrPatch = '__st.error&&__st.trackId&&(__nhBg.setNativeAudioActive(!1),!R.current.has(__st.trackId)?pr(__st.trackId):Sr.current(__st.trackId))';
+  if (!html.includes(nativeErrOrig)) throw new Error('Missing Step 83 native audio error fallback hook');
+  html = html.replace(nativeErrOrig, nativeErrPatch);
+
+  // 83c. Show song audio format badge (OGG, MP3, FLAC, M4A, WAV, OPUS, etc.) on every SongRow
+  const songRowStartOrig = 'let T=g&&t.lastPlayedAt>0?TE(t.lastPlayedAt):``;return(0,$.jsxs)(`div`,{"data-pick-id":e.id';
+  const songRowStartPatch = 'let T=g&&t.lastPlayedAt>0?TE(t.lastPlayedAt):``,nxFmt=__nxAudioFmtLabel(e);return(0,$.jsxs)(`div`,{"data-pick-id":e.id';
+  if (!html.includes(songRowStartOrig)) throw new Error('Missing Step 83 SongRow start hook');
+  html = html.replace(songRowStartOrig, songRowStartPatch);
+
+  const songRowTitleOrig =
+    'children:t.title}),!!t.isAudiobook&&(0,$.jsx)(`span`,{className:`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider`,style:{borderColor:u,backgroundColor:d,color:s},children:`Audiobook`})]})';
+  const songRowTitlePatch =
+    'children:t.title}),!!t.isAudiobook&&(0,$.jsx)(`span`,{className:`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider`,style:{borderColor:u,backgroundColor:d,color:s},children:`Audiobook`}),nxFmt&&nxFmt.length<=6&&(0,$.jsx)(`span`,{className:`shrink-0 rounded border px-1 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider ${nxFmt===`OGG`?`border-emerald-400/45 bg-emerald-500/15 text-emerald-300`:`border-white/15 bg-white/5 text-zinc-300/85`}`,children:nxFmt})]})';
+  if (!html.includes(songRowTitleOrig)) throw new Error('Missing Step 83 SongRow format badge hook');
+  html = html.replace(songRowTitleOrig, songRowTitlePatch);
+
+  // 83d. Show audio format (OGG, etc.) in Search index and Now Playing views (Mini-players, Card, Desktop Studio, Fullscreen)
+  const srchIdxOrig = '+(t.folderPath||``)+` `+(t.name||``)).toLowerCase()';
+  const srchIdxPatch = '+(t.folderPath||``)+` `+(t.name||``)+` `+__nxAudioFmtLabel(t)).toLowerCase()';
+  if (!html.includes(srchIdxOrig)) throw new Error('Missing Step 83 nxSearchIdx format hook');
+  html = html.replace(srchIdxOrig, srchIdxPatch);
+
+  const mini1Orig = 'children:oa.artist})]})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>pe(aa.id),"aria-label":oa.isFavorite?`Remove favorite`:`Favorite`';
+  const mini1Patch = 'children:[oa.artist,__nxAudioFmtLabel(aa)].filter(Boolean).join(` · `)})]})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>pe(aa.id),"aria-label":oa.isFavorite?`Remove favorite`:`Favorite`';
+  if (!html.includes(mini1Orig)) throw new Error('Missing Step 83 mini-player 1 format hook');
+  html = html.replace(mini1Orig, mini1Patch);
+
+  const mini2Orig = 'children:oa.artist})]})]}),(0,$.jsxs)(`div`,{"data-mini-no-drag":`true`';
+  const mini2Patch = 'children:[oa.artist,__nxAudioFmtLabel(aa)].filter(Boolean).join(` · `)})]})]}),(0,$.jsxs)(`div`,{"data-mini-no-drag":`true`';
+  if (!html.includes(mini2Orig)) throw new Error('Missing Step 83 mini-player 2 format hook');
+  html = html.replace(mini2Orig, mini2Patch);
+
+  const npStudioOrig = 'children:[oa.artist===`<unknown>`?`Unknown Artist`:oa.artist,oa.album,oa.year?String(oa.year):``].filter(Boolean).join(` · `)})';
+  const npStudioPatch = 'children:[oa.artist===`<unknown>`?`Unknown Artist`:oa.artist,oa.album,oa.year?String(oa.year):``,__nxAudioFmtLabel(aa)].filter(Boolean).join(` · `)})';
+  if (!html.includes(npStudioOrig)) throw new Error('Missing Step 83 Studio NowPlaying format hook');
+  html = html.replace(npStudioOrig, npStudioPatch);
+
+  const npCardOrig = 'children:oa.artist})]})]}),(0,$.jsxs)(`div`,{"data-sheet-no-drag":`true`';
+  const npCardPatch = 'children:[oa.artist,__nxAudioFmtLabel(aa)].filter(Boolean).join(` · `)})]})]}),(0,$.jsxs)(`div`,{"data-sheet-no-drag":`true`';
+  if (!html.includes(npCardOrig)) throw new Error('Missing Step 83 Card NowPlaying format hook');
+  html = html.replace(npCardOrig, npCardPatch);
+
+  const npFsOrig = 'children:oa.artist||`<unknown>`}),e&&(0,$.jsx)(`p`,{className:`nexus-hud-np-c3';
+  const npFsPatch = 'children:[oa.artist||`<unknown>`,__nxAudioFmtLabel(aa)].filter(Boolean).join(` · `)}),e&&(0,$.jsx)(`p`,{className:`nexus-hud-np-c3';
+  if (!html.includes(npFsOrig)) throw new Error('Missing Step 83 Fullscreen NowPlaying format hook');
+  html = html.replace(npFsOrig, npFsPatch);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,

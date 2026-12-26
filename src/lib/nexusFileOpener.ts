@@ -29,8 +29,11 @@ function detectCategory(name: string, mime: string): 'pdf' | 'audio' | 'video' {
   const ext = (name.split('.').pop() || '').toLowerCase();
   if (m.includes('pdf') || ext === 'pdf') return 'pdf';
   if (
-    m.startsWith('audio/') ||
-    ['mp3', 'm4a', 'aac', 'flac', 'wav', 'ogg', 'opus', 'wma', 'mka', 'alac', 'aiff', 'ac3', 'eac3'].includes(ext)
+    !['ogv', 'ogm', 'ogx'].includes(ext) &&
+    (m.startsWith('audio/') ||
+      m === 'application/ogg' ||
+      m === 'application/x-ogg' ||
+      ['mp3', 'm4a', 'm4b', 'aac', 'flac', 'wav', 'ogg', 'oga', 'opus', 'wma', 'mka', 'alac', 'aiff', 'ac3', 'eac3'].includes(ext))
   ) {
     return 'audio';
   }

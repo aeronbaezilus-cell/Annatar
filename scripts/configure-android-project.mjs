@@ -139,6 +139,7 @@ function patchManifest() {
                 <data android:scheme="file" />
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="audio/*" />
+                <data android:mimeType="application/ogg" />
                 <data android:mimeType="video/*" />
             </intent-filter>
             <intent-filter>
@@ -163,6 +164,9 @@ function patchManifest() {
                 <data android:pathPattern=".*\\\\.FLAC" />
                 <data android:pathPattern=".*\\\\.wav" />
                 <data android:pathPattern=".*\\\\.ogg" />
+                <data android:pathPattern=".*\\\\.OGG" />
+                <data android:pathPattern=".*\\\\.oga" />
+                <data android:pathPattern=".*\\\\.OGA" />
                 <data android:pathPattern=".*\\\\.opus" />
                 <data android:pathPattern=".*\\\\.avi" />
                 <data android:pathPattern=".*\\\\.mov" />
@@ -173,6 +177,7 @@ function patchManifest() {
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="audio/*" />
+                <data android:mimeType="application/ogg" />
                 <data android:mimeType="video/*" />
             </intent-filter>`;
     xml = xml.replace('</activity>', `${openerFilters}\n        </activity>`);
@@ -2911,7 +2916,7 @@ public class InternalStoragePlugin extends Plugin {
     }
 
     private static final Set<String> AUDIO_EXTS = new HashSet<>(Arrays.asList(
-        "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma", "alac", "aiff", "aif",
+        "mp3", "m4a", "m4b", "aac", "wav", "flac", "fla", "ogg", "oga", "opus", "wma", "alac", "aiff", "aif",
         "amr", "mid", "midi", "mka", "3ga", "caf", "mp2", "ac3", "eac3", "dts", "weba"
     ));
     private static final Set<String> VIDEO_EXTS = new HashSet<>(Arrays.asList(
@@ -3183,9 +3188,19 @@ public class InternalStoragePlugin extends Plugin {
 
     private static String guessMime(String name, String fallbackMime) {
         String ext = fileExt(name);
+        if ("ogg".equals(ext) || "oga".equals(ext)) return "audio/ogg";
+        if ("opus".equals(ext)) return "audio/opus";
+        if ("flac".equals(ext) || "fla".equals(ext)) return "audio/flac";
+        if ("m4a".equals(ext) || "m4b".equals(ext)) return "audio/mp4";
         if (!ext.isEmpty()) {
             String m = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+            if ("application/ogg".equalsIgnoreCase(m) || "application/x-ogg".equalsIgnoreCase(m)) {
+                return "audio/ogg";
+            }
             if (m != null && !m.isEmpty()) return m;
+        }
+        if (fallbackMime != null && ("application/ogg".equalsIgnoreCase(fallbackMime) || "application/x-ogg".equalsIgnoreCase(fallbackMime))) {
+            return "audio/ogg";
         }
         return fallbackMime != null ? fallbackMime : "";
     }
@@ -3342,6 +3357,80 @@ public class InternalStoragePlugin extends Plugin {
         } catch (Throwable ignored) {}
     }
 
+    private void queryMediaStoreFilesAudio(
+        String rootPath,
+        Map<String, JSObject> filesByPath,
+        Set<String> foldersSet
+    ) {
+        ContentResolver cr = getContext().getContentResolver();
+        Uri filesUri = MediaStore.Files.getContentUri("external");
+        String[] cols = new String[] {
+            MediaStore.MediaColumns.DATA,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.MIME_TYPE
+        };
+        String sel =
+            MediaStore.MediaColumns.MIME_TYPE + "='application/ogg' OR " +
+            MediaStore.MediaColumns.MIME_TYPE + "='application/x-ogg' OR " +
+            MediaStore.MediaColumns.MIME_TYPE + " LIKE 'audio/%' OR " +
+            "LOWER(" + MediaStore.MediaColumns.DATA + ") LIKE '%.ogg' OR " +
+            "LOWER(" + MediaStore.MediaColumns.DATA + ") LIKE '%.oga' OR " +
+            "LOWER(" + MediaStore.MediaColumns.DATA + ") LIKE '%.opus'";
+        try (Cursor c = cr.query(filesUri, cols, sel, null, null)) {
+            if (c == null) return;
+            int idxPath = c.getColumnIndex(MediaStore.MediaColumns.DATA);
+            int idxName = c.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME);
+            int idxSize = c.getColumnIndex(MediaStore.MediaColumns.SIZE);
+            int idxMod = c.getColumnIndex(MediaStore.MediaColumns.DATE_MODIFIED);
+            int idxMime = c.getColumnIndex(MediaStore.MediaColumns.MIME_TYPE);
+
+            while (c.moveToNext()) {
+                String abs = idxPath >= 0 ? c.getString(idxPath) : null;
+                if (abs == null || abs.isEmpty()) continue;
+                File disk = new File(abs);
+                if (!disk.exists() || !disk.isFile()) continue;
+                if (shouldSkipPath(abs, rootPath)) continue;
+
+                String name = disk.getName();
+                if (name == null || name.isEmpty()) name = idxName >= 0 ? c.getString(idxName) : "track";
+                String ext = fileExt(name);
+                if (VIDEO_EXTS.contains(ext)) continue;
+                String rawMime = idxMime >= 0 ? c.getString(idxMime) : "";
+                String lowMime = rawMime != null ? rawMime.toLowerCase(Locale.US) : "";
+                boolean isAudio = AUDIO_EXTS.contains(ext)
+                    || lowMime.startsWith("audio/")
+                    || "application/ogg".equals(lowMime)
+                    || "application/x-ogg".equals(lowMime);
+                if (!isAudio) continue;
+
+                String rel = abs.startsWith(rootPath + "/")
+                    ? abs.substring(rootPath.length() + 1)
+                    : (disk.getParentFile() != null ? disk.getParentFile().getName() + "/" + name : name);
+                int lastSlash = rel.lastIndexOf('/');
+                String folderPath = lastSlash > 0 ? rel.substring(0, lastSlash) : "";
+                if (!folderPath.isEmpty()) foldersSet.add(folderPath);
+
+                long size = disk.length() > 0 ? disk.length() : (idxSize >= 0 ? c.getLong(idxSize) : 0L);
+                long mod = disk.lastModified() > 0 ? disk.lastModified() : ((idxMod >= 0 ? c.getLong(idxMod) : 0L) * 1000L);
+                String mime = guessMime(name, rawMime);
+
+                if (!filesByPath.containsKey(abs)) {
+                    JSObject item = new JSObject();
+                    item.put("name", name);
+                    item.put("relativePath", rel);
+                    item.put("folderPath", folderPath);
+                    item.put("absolutePath", abs);
+                    item.put("size", size);
+                    item.put("lastModified", mod);
+                    item.put("mimeType", mime);
+                    filesByPath.put(abs, item);
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
     @PluginMethod
     public void scanInternalStorage(PluginCall call) {
         final boolean includeVideos = Boolean.TRUE.equals(call.getBoolean("includeVideos", false));
@@ -3368,6 +3457,7 @@ public class InternalStoragePlugin extends Plugin {
                 walkDirectory(rootDir, rootPath, includeVideos, includeAllFiles, 0, visitedDirs, filesByPath, foldersSet);
             }
             queryMediaStore(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, rootPath, filesByPath, foldersSet);
+            queryMediaStoreFilesAudio(rootPath, filesByPath, foldersSet);
             if (includeVideos) {
                 queryMediaStore(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, false, rootPath, filesByPath, foldersSet);
             }
@@ -3378,9 +3468,9 @@ public class InternalStoragePlugin extends Plugin {
                 String iMime = item.optString("mimeType", "").toLowerCase();
                 String base = iName.trim().replaceFirst("\\\\.[a-zA-Z0-9]{1,8}$", "").trim().toLowerCase().replaceAll("\\\\s+", " ");
                 String cat = "other";
-                if (iMime.startsWith("video/") || iName.toLowerCase().matches(".*\\\\.(mp4|m4v|mkv|webm|mov|avi|wmv|flv|ogv|ts|m2ts|mts|mpg|mpeg|3gp)$")) {
+                if (iMime.startsWith("video/") || iName.toLowerCase().matches(".*\\\\.(mp4|m4v|mkv|webm|mov|avi|wmv|flv|ogv|ogm|ogx|ts|m2ts|mts|mpg|mpeg|3gp)$")) {
                     cat = "video";
-                } else if (iMime.startsWith("audio/") || iName.toLowerCase().matches(".*\\\\.(mp3|m4a|m4b|aac|ogg|opus|flac|wav|wma|amr|alac|aiff)$")) {
+                } else if (iMime.startsWith("audio/") || iMime.equals("application/ogg") || iMime.equals("application/x-ogg") || iName.toLowerCase().matches(".*\\\\.(mp3|m4a|m4b|aac|ogg|oga|opus|flac|fla|wav|wma|weba|mka|amr|alac|aiff|aif|mp2|ac3|eac3|dts|caf)$")) {
                     cat = "audio";
                 } else if (iMime.equals("application/pdf") || iName.toLowerCase().endsWith(".pdf")) {
                     cat = "pdf";

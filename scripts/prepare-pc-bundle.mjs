@@ -312,6 +312,7 @@ const MIME_MAP = {
   '.flac': 'audio/flac',
   '.wav': 'audio/wav',
   '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg',
   '.opus': 'audio/opus',
   '.wma': 'audio/x-ms-wma',
   '.weba': 'audio/webm',
@@ -711,10 +712,11 @@ if (!gotLock) {
 
     function __nxCategoryForFile(name, mime) {
       const ext = path.extname(String(name || '')).toLowerCase().replace(/^\\./, '');
-      if (/^audio\\//.test(mime) || /^(mp3|m4a|m4b|aac|flac|fla|wav|ogg|oga|opus|wma|weba|aiff|aif|mka|amr|3gp|alac|ape|wv|mpc|mid|midi|mpga|mp2|mp1|adts|aax|caf|mac|tta|aifc|ac3|eac3|ec3|dts|dtshd|dca|mlp|thd|truehd|3ga|awb|spx|oma|aa3|at3|omg|voc|kar|rmi|mod|s3m|it|xm|mptm|stm|mtm|669|med|far|ult|okt|umx|itp|ptm)$/.test(ext)) return 'audio';
-      if (/^video\\//.test(mime) || /^(mp4|mkv|webm|mov|avi|m4v|wmv|flv|ts|mts|m2ts|mpg|mpeg|ogv|3gp)$/.test(ext)) return 'video';
-      if (/^image\\//.test(mime) || /^(jpg|jpeg|png|webp|gif|bmp|svg|avif|heic|heif)$/.test(ext)) return 'image';
-      if (ext === 'pdf' || mime === 'application/pdf') return 'pdf';
+      const m = String(mime || '').toLowerCase();
+      if (/^(mp4|mkv|webm|mov|avi|m4v|wmv|flv|ts|mts|m2ts|mpg|mpeg|ogv|ogm|ogx|3gp)$/.test(ext) || /^video\\//.test(m)) return 'video';
+      if (/^audio\\//.test(m) || m === 'application/ogg' || m === 'application/x-ogg' || /^(mp3|m4a|m4b|aac|flac|fla|wav|ogg|oga|opus|wma|weba|aiff|aif|mka|amr|3gp|alac|ape|wv|mpc|mid|midi|mpga|mp2|mp1|adts|aax|caf|mac|tta|aifc|ac3|eac3|ec3|dts|dtshd|dca|mlp|thd|truehd|3ga|awb|spx|oma|aa3|at3|omg|voc|kar|rmi|mod|s3m|it|xm|mptm|stm|mtm|669|med|far|ult|okt|umx|itp|ptm)$/.test(ext)) return 'audio';
+      if (/^image\\//.test(m) || /^(jpg|jpeg|png|webp|gif|bmp|svg|avif|heic|heif)$/.test(ext)) return 'image';
+      if (ext === 'pdf' || m === 'application/pdf') return 'pdf';
       return 'other';
     }
     function __nxScanNativeDirectory(rootDir) {
