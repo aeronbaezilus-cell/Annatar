@@ -353,6 +353,7 @@ let dragTrackState: { playlistId: string; trackId: string } | null = null;
 let showNewFolderForm = false;
 let activeHubFolderPath: string | null = null;
 let hubFolderSort: 'numeric' | 'alpha' | 'dateAdded' = 'numeric';
+let hubFolderSortDir: 'asc' | 'desc' = 'asc';
 
 let modalRootEl: HTMLDivElement | null = null;
 const mountedTileHosts = new Set<HTMLElement>();
@@ -2908,14 +2909,43 @@ function renderModalBodyInto(body: HTMLElement): void {
       sortBtn.style.padding = '0 10px';
       sortBtn.style.fontSize = '11.5px';
       sortBtn.textContent =
-        hubFolderSort === 'numeric' ? 'Sort: 1–99' : hubFolderSort === 'alpha' ? 'Sort: A–Z' : 'Sort: New';
-      sortBtn.title = 'Cycle sort order (Numeric 1,2,10 / A–Z / Newest)';
+        hubFolderSort === 'numeric' ? 'Sort: 1–99' : hubFolderSort === 'alpha' ? 'Sort: A–Z' : 'Sort: Date';
+      sortBtn.title = 'Cycle sort mode (Numeric 1,2,10 / A–Z / Date)';
       sortBtn.addEventListener('click', () => {
         hubFolderSort =
           hubFolderSort === 'numeric' ? 'alpha' : hubFolderSort === 'alpha' ? 'dateAdded' : 'numeric';
+        hubFolderSortDir = hubFolderSort === 'dateAdded' ? 'desc' : 'asc';
         renderModal();
       });
       barBtns.appendChild(sortBtn);
+
+      const dirAscBtn = document.createElement('button');
+      dirAscBtn.type = 'button';
+      dirAscBtn.className = hubFolderSortDir === 'asc' ? 'nh-btn nh-btn-primary' : 'nh-btn';
+      dirAscBtn.style.minHeight = '32px';
+      dirAscBtn.style.padding = '0 8px';
+      dirAscBtn.style.fontSize = '11px';
+      dirAscBtn.textContent = '↑ Asc';
+      dirAscBtn.title = 'Sort Ascending';
+      dirAscBtn.addEventListener('click', () => {
+        hubFolderSortDir = 'asc';
+        renderModal();
+      });
+      barBtns.appendChild(dirAscBtn);
+
+      const dirDescBtn = document.createElement('button');
+      dirDescBtn.type = 'button';
+      dirDescBtn.className = hubFolderSortDir === 'desc' ? 'nh-btn nh-btn-primary' : 'nh-btn';
+      dirDescBtn.style.minHeight = '32px';
+      dirDescBtn.style.padding = '0 8px';
+      dirDescBtn.style.fontSize = '11px';
+      dirDescBtn.textContent = '↓ Desc';
+      dirDescBtn.title = 'Sort Descending';
+      dirDescBtn.addEventListener('click', () => {
+        hubFolderSortDir = 'desc';
+        renderModal();
+      });
+      barBtns.appendChild(dirDescBtn);
 
       const filesBtn = document.createElement('button');
       filesBtn.type = 'button';
@@ -2979,17 +3009,18 @@ function renderModalBodyInto(body: HTMLElement): void {
         }
       }
 
+      const dirMult = hubFolderSortDir === 'asc' ? 1 : -1;
       const sortEntry = (a: HubFileEntry, b: HubFileEntry) => {
-        if (hubFolderSort === 'dateAdded') return (b.lastModified || 0) - (a.lastModified || 0);
+        if (hubFolderSort === 'dateAdded') return ((a.lastModified || 0) - (b.lastModified || 0)) * dirMult;
         if (hubFolderSort === 'alpha') {
-          return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+          return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) * dirMult;
         }
-        return compareHubNamesNumeric(a.name, b.name);
+        return compareHubNamesNumeric(a.name, b.name) * dirMult;
       };
 
       const subfolders = Array.from(subMap.values())
         .filter((s) => !q || s.name.toLowerCase().includes(q) || s.path.toLowerCase().includes(q))
-        .sort((a, b) => compareHubNamesNumeric(a.name, b.name));
+        .sort((a, b) => compareHubNamesNumeric(a.name, b.name) * dirMult);
       const videosInFolder = directVideos
         .filter((v) => !q || v.name.toLowerCase().includes(q))
         .sort(sortEntry);
