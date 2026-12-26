@@ -629,13 +629,45 @@ function isFolderLocked(folderPath: string, lockedPaths: string[]): boolean {
   return false;
 }
 
+function hubTitleKey(name: string, category?: string): string {
+  const base = String(name || '')
+    .trim()
+    .replace(/\.[a-zA-Z0-9]{1,8}$/, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+  return `${category || 'other'}:${base}`;
+}
+
+function hasHubPlayableSource(e: HubFileEntry): boolean {
+  const rec = e as HubFileEntry & { opfsName?: string; handle?: unknown };
+  return !!(rec.nativeUrl || rec.nativePath || rec.file || rec.opfsName || rec.handle);
+}
+
 function getAllUniqueFiles(): HubFileEntry[] {
   if (!appState) return [];
   const map = new Map<string, HubFileEntry>();
-  for (const e of appState.allEntries) map.set(e.id, e);
-  for (const e of appState.videoEntries) if (!map.has(e.id)) map.set(e.id, e);
-  for (const e of appState.audioEntries) if (!map.has(e.id)) map.set(e.id, e);
-  for (const e of appState.pdfEntries) if (!map.has(e.id)) map.set(e.id, e);
+  const byTitle = new Map<string, string>();
+  const add = (e: HubFileEntry) => {
+    if (!e || !e.id) return;
+    if (map.has(e.id)) return;
+    const tk = hubTitleKey(e.name, e.category);
+    const prevId = byTitle.get(tk);
+    if (prevId) {
+      const prev = map.get(prevId);
+      if (prev && !hasHubPlayableSource(prev) && hasHubPlayableSource(e)) {
+        map.delete(prevId);
+      } else {
+        return;
+      }
+    }
+    map.set(e.id, e);
+    byTitle.set(tk, e.id);
+  };
+  for (const e of appState.allEntries) add(e);
+  for (const e of appState.videoEntries) add(e);
+  for (const e of appState.audioEntries) add(e);
+  for (const e of appState.pdfEntries) add(e);
   return Array.from(map.values());
 }
 
@@ -659,22 +691,32 @@ function isDownloadFile(entry: HubFileEntry): boolean {
 function getVideoEntriesVisible(): HubFileEntry[] {
   if (!appState) return [];
   const map = new Map<string, HubFileEntry>();
+  const byTitle = new Map<string, string>();
   const shouldHide =
     appState.gestureLockEnabled &&
     appState.lockSensitiveFolders &&
     !appState.isSecurityUnlocked &&
     appState.lockedFolderPaths.length > 0;
-  for (const e of appState.videoEntries) {
-    if (!shouldHide || !isEntryInLockedFolders(e, appState.lockedFolderPaths)) {
-      map.set(e.id, e);
-    }
-  }
-  for (const e of appState.allEntries) {
-    if (e.category === 'video' && !map.has(e.id)) {
-      if (!shouldHide || !isEntryInLockedFolders(e, appState.lockedFolderPaths)) {
-        map.set(e.id, e);
+  const add = (e: HubFileEntry) => {
+    if (!e || !e.id) return;
+    if (shouldHide && isEntryInLockedFolders(e, appState!.lockedFolderPaths)) return;
+    if (map.has(e.id)) return;
+    const tk = hubTitleKey(e.name, 'video');
+    const prevId = byTitle.get(tk);
+    if (prevId) {
+      const prev = map.get(prevId);
+      if (prev && !hasHubPlayableSource(prev) && hasHubPlayableSource(e)) {
+        map.delete(prevId);
+      } else {
+        return;
       }
     }
+    map.set(e.id, e);
+    byTitle.set(tk, e.id);
+  };
+  for (const e of appState.videoEntries) add(e);
+  for (const e of appState.allEntries) {
+    if (e.category === 'video') add(e);
   }
   return Array.from(map.values());
 }

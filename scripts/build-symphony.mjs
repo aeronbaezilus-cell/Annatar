@@ -4169,6 +4169,60 @@ async function main() {
   if (!html.includes(qi6DirectSongsOrig)) throw new Error('Missing Step 76 qi-6 directVideos hook');
   html = html.replace(qi6DirectSongsOrig, qi6DirectSongsPatch);
 
+  // Step 77: Deduplicate by normalized category + base title (ignore incoming duplicates if title already exists)
+  // 77a. Add global __nxTitleKey helper
+  const tkAnchor = 'function __nxParseNums(s){';
+  const tkPatch =
+    'function __nxTitleKey(name,cat){let b=String(name||``).trim().replace(/\\.[a-zA-Z0-9]{1,8}$/,``).trim().toLowerCase().replace(/\\s+/g,` `);return(cat||`other`)+`:`+b}function __nxHasSrc(x){return!!(x&&(x.nativeUrl||x.nativePath||x.file||x.opfsName||x.handle))}function __nxParseNums(s){';
+  if (!html.includes(tkAnchor)) throw new Error('Missing Step 77 __nxTitleKey anchor');
+  html = html.replace(tkAnchor, tkPatch);
+
+  // 77b. Deduplicate startup merge n(e, t) by both id AND __nxTitleKey (prefer entry with live playback source)
+  const nMergeOrig =
+    'n=(e,t)=>{let n=new Map;for(let t of e)(__nxIncVid()?!t.filesManagerOnly:t.category!==`video`)&&n.set(t.id,t);for(let e of t)n.has(e.id)||n.set(e.id,e);return Array.from(n.values()).sort((e,t)=>{let n=N7(e.folderPath,t.folderPath);return n===0?M7(e.name,t.name):n})}';
+  const nMergePatch =
+    'n=(e,t)=>{let n=new Map,__bt=new Map,__add=x=>{if(!x||!x.id||n.has(x.id))return;let __tk=__nxTitleKey(x.name,x.category),__pid=__bt.get(__tk);if(__pid){let __pv=n.get(__pid);if(__pv&&!__nxHasSrc(__pv)&&__nxHasSrc(x))n.delete(__pid);else return}n.set(x.id,x),__bt.set(__tk,x.id)};for(let x of e)(__nxIncVid()?!x.filesManagerOnly:x.category!==`video`)&&__add(x);for(let x of t)__add(x);return Array.from(n.values()).sort((e,t)=>{let n=N7(e.folderPath,t.folderPath);return n===0?M7(e.name,t.name):n})}';
+  if (!html.includes(nMergeOrig)) throw new Error('Missing Step 77 startup merge hook');
+  html = html.replace(nMergeOrig, nMergePatch);
+
+  // 77c. Deduplicate fallback restore f9(e) by normalized title key
+  const f9RetOrig =
+    'return n.sort((e,t)=>{let n=N7(e.folderPath,t.folderPath);return n===0?M7(e.name,t.name):n}),{entries:n,folders:Array.from(t).sort(N7)}}';
+  const f9RetPatch =
+    'let __dm=new Map;for(let __x of n){let __tk=__nxTitleKey(__x.name,__x.category),__pv=__dm.get(__tk);if(!__pv||(!__nxHasSrc(__pv)&&__nxHasSrc(__x)))__dm.set(__tk,__x)}let __dn=Array.from(__dm.values());return __dn.sort((e,t)=>{let n=N7(e.folderPath,t.folderPath);return n===0?M7(e.name,t.name):n}),{entries:__dn,folders:Array.from(t).sort(N7)}}';
+  if (!html.includes(f9RetOrig)) throw new Error('Missing Step 77 f9 dedupe hook');
+  html = html.replace(f9RetOrig, f9RetPatch);
+
+  // 77d. In qr (uploadToFolder): ignore any incoming file whose title already exists in the player or earlier in this batch
+  const qrFilterOrig =
+    'let r=(n==null?void 0:n.allowVideos)!==!1,i=e&&e!==`Internal Storage`?e:``,a=r?Array.from(t):Array.from(t).filter(e=>e9(e.name,e.type)!==`video`);if(a.length===0){U(`Videos are skipped in folder uploads — add videos manually in the Videos tab`);return}';
+  const qrFilterPatch =
+    'let r=(n==null?void 0:n.allowVideos)!==!1,i=e&&e!==`Internal Storage`?e:``,__rawA=r?Array.from(t):Array.from(t).filter(e=>e9(e.name,e.type)!==`video`);if(__rawA.length===0){U(`Videos are skipped in folder uploads — add videos manually in the Videos tab`);return}let __existingTk=new Set((Ge.current||[]).map(x=>__nxTitleKey(x.name,x.category))),a=[],__dupCnt=0;for(let __f of __rawA){let __tk=__nxTitleKey(__f.name,e9(__f.name,__f.type));if(__existingTk.has(__tk)){__dupCnt++;continue}__existingTk.add(__tk),a.push(__f)}if(a.length===0){U(`Already in player — ignored ${__dupCnt} duplicate title${__dupCnt===1?``:`s`}`);return}';
+  if (!html.includes(qrFilterOrig)) throw new Error('Missing Step 77 qr duplicate filter hook');
+  html = html.replace(qrFilterOrig, qrFilterPatch);
+
+  const qrStateOrig =
+    'h(e=>{let t=new Map(e.map(e=>[e.id,e]));for(let e of __okS)t.set(e.id,e);return Array.from(t.values()).sort((e,t)=>{let n=N7(e.folderPath,t.folderPath);return n===0?M7(e.name,t.name):n})}),(c.length>0||i)&&_(e=>Array.from(new Set([...e,...c,...(i?[i]:[])])).sort(N7)),U(__savedCnt<l.length?`Saved ${__savedCnt} of ${l.length} file(s) inside "${i||`Internal Storage`}" — ${l.length-__savedCnt} could not be saved`:`Saved ${__okS.length} file(s) inside "${i||`Internal Storage`}"`),ir(__okS)';
+  const qrStatePatch =
+    'h(e=>{let t=new Map(e.map(e=>[e.id,e])),__tkSet=new Set(e.map(x=>__nxTitleKey(x.name,x.category)));for(let x of __okS){let __tk=__nxTitleKey(x.name,x.category);if(__tkSet.has(__tk)&&!t.has(x.id))continue;t.set(x.id,x),__tkSet.add(__tk)}return Array.from(t.values()).sort((e,t)=>{let n=N7(e.folderPath,t.folderPath);return n===0?M7(e.name,t.name):n})}),(c.length>0||i)&&_(e=>Array.from(new Set([...e,...c,...(i?[i]:[])])).sort(N7)),U((__savedCnt<l.length?`Saved ${__savedCnt} of ${l.length} file(s) inside "${i||`Internal Storage`}" — ${l.length-__savedCnt} could not be saved`:`Saved ${__okS.length} file(s) inside "${i||`Internal Storage`}"`)+(__dupCnt>0?` · ignored ${__dupCnt} duplicate${__dupCnt===1?``:`s`}`:``)),ir(__okS)';
+  if (!html.includes(qrStateOrig)) throw new Error('Missing Step 77 qr state/toast hook');
+  html = html.replace(qrStateOrig, qrStatePatch);
+
+  // 77e. In importVideoBatchChunk: ignore duplicate titles already in player or earlier in batch
+  const batchFilterOrig =
+    'let list=Array.from(files||[]);if(list.length===0)return{added:0,failed:0};let fp=folderPath&&folderPath!==`Internal Storage`?folderPath:``;for(let f of list)f.lastModified>0&&(Ye.current[f.name]=f.lastModified);';
+  const batchFilterPatch =
+    'let __rawList=Array.from(files||[]);if(__rawList.length===0)return{added:0,failed:0};let __exTk=new Set((Ge.current||[]).map(x=>__nxTitleKey(x.name,x.category))),list=[],__bDup=0;for(let __f of __rawList){let __tk=__nxTitleKey(__f.name,e9(__f.name,__f.type));if(__exTk.has(__tk)){__bDup++;continue}__exTk.add(__tk),list.push(__f)}if(list.length===0){__bDup>0&&U(`Already in player — ignored ${__bDup} duplicate title${__bDup===1?``:`s`}`);return{added:0,failed:0}}let fp=folderPath&&folderPath!==`Internal Storage`?folderPath:``;for(let f of list)f.lastModified>0&&(Ye.current[f.name]=f.lastModified);';
+  if (!html.includes(batchFilterOrig)) throw new Error('Missing Step 77 importVideoBatchChunk filter hook');
+  html = html.replace(batchFilterOrig, batchFilterPatch);
+
+  const batchStateOrig =
+    'h(prev=>{let map=new Map(prev.map(x=>[x.id,x]));for(let x of okS)map.set(x.id,x);return Array.from(map.values()).sort((a,b)=>{let d=N7(a.folderPath,b.folderPath);return d===0?M7(a.name,b.name):d})});';
+  const batchStatePatch =
+    'h(prev=>{let map=new Map(prev.map(x=>[x.id,x])),__tkSet=new Set(prev.map(x=>__nxTitleKey(x.name,x.category)));for(let x of okS){let __tk=__nxTitleKey(x.name,x.category);if(__tkSet.has(__tk)&&!map.has(x.id))continue;map.set(x.id,x),__tkSet.add(__tk)}return Array.from(map.values()).sort((a,b)=>{let d=N7(a.folderPath,b.folderPath);return d===0?M7(a.name,b.name):d})});';
+  if (!html.includes(batchStateOrig)) throw new Error('Missing Step 77 importVideoBatchChunk state hook');
+  html = html.replace(batchStateOrig, batchStatePatch);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
