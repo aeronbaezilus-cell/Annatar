@@ -7,8 +7,16 @@
  *   - Total library size (GB/MB/KB) & total runtime (HH:MM:SS) split by songs & videos
  *   - Coverage progress bars (Cover Art, Lyrics, Favorites)
  *   - Top Folders ranked list with colored pill badges, share %, and expandable song/video/size/duration details
+ *   - Time Spent (12 Months): monthly time spent, interactive 12-bar chart, & full 12-month breakdown
  *   - One-tap Stats JSON export
  */
+
+import {
+  formatDurationHours,
+  getMonthKey,
+  getTwelveMonthTimeStats,
+  type MonthlyTimeStatEntry,
+} from './nexusMonthlyRecap';
 
 export interface StatsEntryInput {
   id: string;
@@ -337,6 +345,18 @@ export function formatHms(seconds: number): string {
 
 function fmtNum(n: number): string {
   return Math.max(0, Math.round(n)).toLocaleString('en-US');
+}
+
+function formatCompactDuration(seconds: number): string {
+  const s = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  if (s <= 0) return '0';
+  if (s < 60) return `${s}s`;
+  const mins = Math.round(s / 60);
+  if (mins < 60) return `${mins}m`;
+  const hrs = s / 3600;
+  if (hrs >= 10) return `${Math.round(hrs)}h`;
+  const fixed = hrs.toFixed(1).replace(/\.0$/, '');
+  return `${fixed}h`;
 }
 
 function escapeHtml(s: string): string {
@@ -1055,6 +1075,333 @@ function injectStyles(): void {
     }
 
     /* ============================================================
+       TIME SPENT (12 MONTHS)
+       ============================================================ */
+    .nxst-tm-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .nxst-tm-year-nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .nxst-tm-year-btn {
+      min-width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.05);
+      color: #e4e4e7;
+      font-size: 14px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .nxst-tm-year-btn:disabled {
+      opacity: 0.32;
+      cursor: default;
+    }
+    .nxst-tm-year-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #f4f4f5;
+      min-width: 44px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .nxst-tm-chart-scroll {
+      overflow-x: auto;
+      padding-bottom: 2px;
+      margin: 0 -2px 8px;
+    }
+    .nxst-tm-chart {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(22px, 1fr));
+      gap: 4px;
+      align-items: end;
+      min-width: 312px;
+      padding: 8px 4px 6px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .nxst-tm-bar-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 8px;
+      padding: 4px 2px 5px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      color: #a1a1aa;
+      min-width: 0;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .nxst-tm-bar-btn:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .nxst-tm-bar-btn[data-active="true"] {
+      background: rgba(99, 128, 255, 0.18);
+      border-color: rgba(129, 140, 248, 0.78);
+      color: #ffffff;
+    }
+    .nxst-tm-bar-val {
+      font-size: 9px;
+      font-weight: 600;
+      line-height: 1;
+      color: #a1a1aa;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      height: 11px;
+    }
+    .nxst-tm-bar-btn[data-has="true"] .nxst-tm-bar-val {
+      color: #e4e4e7;
+    }
+    .nxst-tm-bar-btn[data-active="true"] .nxst-tm-bar-val {
+      color: #ffffff;
+    }
+    .nxst-tm-bar-track {
+      width: 100%;
+      max-width: 18px;
+      height: 82px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: flex-end;
+    }
+    .nxst-tm-bar-total {
+      width: 100%;
+      border-radius: 6px 6px 2px 2px;
+      background: rgba(56, 189, 248, 0.58);
+      position: relative;
+      min-height: 0;
+    }
+    .nxst-tm-bar-btn[data-active="true"] .nxst-tm-bar-total {
+      background: #60a5fa;
+    }
+    .nxst-tm-bar-song {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      border-radius: 5px 5px 2px 2px;
+      background: #4ade80;
+    }
+    .nxst-tm-bar-lbl {
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 1;
+      color: #a1a1aa;
+    }
+    .nxst-tm-bar-btn[data-current="true"] .nxst-tm-bar-lbl {
+      color: #7dd3fc;
+    }
+    .nxst-tm-bar-btn[data-active="true"] .nxst-tm-bar-lbl {
+      color: #ffffff;
+    }
+    .nxst-tm-legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      font-size: 11px;
+      color: #a1a1aa;
+      margin-bottom: 12px;
+    }
+    .nxst-tm-legend-items {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .nxst-tm-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .nxst-tm-swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+    .nxst-tm-swatch-app { background: rgba(56, 189, 248, 0.72); }
+    .nxst-tm-swatch-song { background: #4ade80; }
+    .nxst-tm-list-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #a1a1aa;
+      margin: 2px 0 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .nxst-tm-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .nxst-tm-row-btn {
+      width: 100%;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 11px;
+      padding: 8px 10px;
+      color: inherit;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .nxst-tm-row-btn[data-active="true"] {
+      border-color: rgba(129, 140, 248, 0.78);
+      background: rgba(99, 128, 255, 0.14);
+    }
+    .nxst-tm-row-top {
+      display: grid;
+      grid-template-columns: minmax(82px, 0.9fr) 1fr auto;
+      align-items: center;
+      gap: 8px;
+    }
+    .nxst-tm-row-month {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #f4f4f5;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .nxst-tm-now {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: #38bdf8;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      border-radius: 4px;
+      padding: 1px 4px;
+      line-height: 1.1;
+    }
+    .nxst-tm-row-track {
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      position: relative;
+    }
+    .nxst-tm-row-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #38bdf8, #4ade80);
+    }
+    .nxst-tm-row-time {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      text-align: right;
+      min-width: 58px;
+    }
+    .nxst-tm-row-btn[data-has="false"] .nxst-tm-row-time {
+      color: #71717a;
+      font-weight: 500;
+    }
+    .nxst-tm-row-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      font-size: 11px;
+      color: #a1a1aa;
+    }
+    .nxst-tm-detail {
+      margin-top: 4px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 11.5px;
+      color: #d4d4d8;
+    }
+    .nxst-tm-detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 10px;
+    }
+    .nxst-tm-detail-kv {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      background: rgba(0, 0, 0, 0.24);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+    .nxst-tm-detail-kv span {
+      font-size: 10px;
+      color: #a1a1aa;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .nxst-tm-detail-kv strong {
+      font-size: 12.5px;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+    }
+    .nxst-tm-detail-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .nxst-tm-detail-title {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #a1a1aa;
+    }
+    .nxst-tm-detail-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: #e4e4e7;
+    }
+    .nxst-tm-detail-line span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .nxst-tm-detail-line strong {
+      color: #7dd3fc;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* ============================================================
        OLED / HIGH CONTRAST / CUSTOM ACCENT / PARCHMENT / FILIGREE
        ============================================================ */
     html[data-nx-bg="oled"] .nxst-page,
@@ -1065,20 +1412,46 @@ function injectStyles(): void {
     html[data-nx-bg="oled-hc"] .nxst-topbar {
       background: #000000;
     }
+    html[data-nx-bg="oled"] .nxst-tm-chart,
+    html[data-nx-bg="oled-hc"] .nxst-tm-chart,
+    html[data-nx-bg="oled"] .nxst-tm-row-btn,
+    html[data-nx-bg="oled-hc"] .nxst-tm-row-btn,
+    html[data-nx-bg="oled"] .nxst-tm-detail-kv,
+    html[data-nx-bg="oled-hc"] .nxst-tm-detail-kv {
+      background: #000000;
+      border-color: rgba(255, 255, 255, 0.14);
+    }
     html[data-nx-contrast="high"] .nxst-stat-tile,
-    html[data-nx-contrast="high"] .nxst-card {
+    html[data-nx-contrast="high"] .nxst-card,
+    html[data-nx-contrast="high"] .nxst-tm-chart,
+    html[data-nx-contrast="high"] .nxst-tm-row-btn {
       border-color: rgba(255, 255, 255, 0.55);
       background: #000000;
     }
     html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-chip[data-active="true"],
     html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-year-pill[data-active="true"],
-    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-card-btn {
+    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-card-btn,
+    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-tm-bar-btn[data-active="true"],
+    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-tm-row-btn[data-active="true"] {
       border-color: var(--nx-c1);
       color: var(--nx-c1-hi);
       background: rgba(var(--nx-c1-rgb, 245, 158, 11), 0.16);
     }
-    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-cov-fill {
+    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-cov-fill,
+    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-tm-row-fill {
       background: linear-gradient(90deg, var(--nx-c2), var(--nx-c1));
+    }
+    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-tm-bar-total {
+      background: var(--nx-c2);
+    }
+    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-tm-bar-song {
+      background: var(--nx-c1);
+    }
+    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-tm-swatch-app {
+      background: var(--nx-c2);
+    }
+    html[data-nx-accent="custom"]:not([data-nx-hud="on"]) .nxst-tm-swatch-song {
+      background: var(--nx-c1);
     }
     html[data-nx-bg="parchment"] .nxst-page,
     html[data-nx-skin="parchment"] .nxst-page {
@@ -1093,7 +1466,11 @@ function injectStyles(): void {
     html[data-nx-bg="filigree"] .nxst-stat-tile,
     html[data-nx-skin="filigree"] .nxst-stat-tile,
     html[data-nx-bg="filigree"] .nxst-card,
-    html[data-nx-skin="filigree"] .nxst-card {
+    html[data-nx-skin="filigree"] .nxst-card,
+    html[data-nx-bg="filigree"] .nxst-tm-chart,
+    html[data-nx-skin="filigree"] .nxst-tm-chart,
+    html[data-nx-bg="filigree"] .nxst-tm-row-btn,
+    html[data-nx-skin="filigree"] .nxst-tm-row-btn {
       border-color: rgba(212, 175, 55, 0.45);
     }
 
@@ -1389,6 +1766,61 @@ function injectStyles(): void {
       text-transform: uppercase;
       clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
     }
+    html[data-nx-hud="on"] .nxst-tm-year-btn,
+    html[data-nx-hud="on"] .nxst-tm-chart,
+    html[data-nx-hud="on"] .nxst-tm-row-btn,
+    html[data-nx-hud="on"] .nxst-tm-detail-kv {
+      border-radius: 0;
+      border-color: rgba(var(--nx-c2-rgb, 34, 211, 238), 0.34);
+      background: rgba(4, 9, 18, 0.88);
+    }
+    html[data-nx-hud="on"] .nxst-tm-bar-btn {
+      border-radius: 0;
+    }
+    html[data-nx-hud="on"] .nxst-tm-bar-btn[data-active="true"],
+    html[data-nx-hud="on"] .nxst-tm-row-btn[data-active="true"] {
+      border-color: var(--nx-c1, #ffe600);
+      background: rgba(var(--nx-c1-rgb, 255, 230, 0), 0.12);
+    }
+    html[data-nx-hud="on"] .nxst-tm-bar-track,
+    html[data-nx-hud="on"] .nxst-tm-bar-total,
+    html[data-nx-hud="on"] .nxst-tm-bar-song,
+    html[data-nx-hud="on"] .nxst-tm-row-track,
+    html[data-nx-hud="on"] .nxst-tm-row-fill,
+    html[data-nx-hud="on"] .nxst-tm-swatch,
+    html[data-nx-hud="on"] .nxst-tm-now {
+      border-radius: 0;
+    }
+    html[data-nx-hud="on"] .nxst-tm-bar-total,
+    html[data-nx-hud="on"] .nxst-tm-swatch-app {
+      background: rgba(var(--nx-c2-rgb, 34, 211, 238), 0.65);
+    }
+    html[data-nx-hud="on"] .nxst-tm-bar-song,
+    html[data-nx-hud="on"] .nxst-tm-swatch-song {
+      background: var(--nx-c1, #ffe600);
+    }
+    html[data-nx-hud="on"] .nxst-tm-row-fill {
+      background: linear-gradient(90deg, var(--nx-c2, #22d3ee), var(--nx-c1, #ffe600));
+    }
+    html[data-nx-hud="on"] .nxst-tm-year-label,
+    html[data-nx-hud="on"] .nxst-tm-row-month,
+    html[data-nx-hud="on"] .nxst-tm-row-time,
+    html[data-nx-hud="on"] .nxst-tm-bar-val,
+    html[data-nx-hud="on"] .nxst-tm-bar-lbl,
+    html[data-nx-hud="on"] .nxst-tm-detail-kv strong,
+    html[data-nx-hud="on"] .nxst-tm-detail-line strong,
+    html[data-nx-hud="on"] .nxst-tm-list-head {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    html[data-nx-hud="on"] .nxst-tm-row-time,
+    html[data-nx-hud="on"] .nxst-tm-detail-kv strong,
+    html[data-nx-hud="on"] .nxst-tm-detail-line strong {
+      color: var(--nx-c1, #ffe600);
+    }
+    html[data-nx-hud="on"] .nxst-tm-now {
+      color: var(--nx-c2-hi, #7cfaff);
+      border-color: var(--nx-c2, #22d3ee);
+    }
   `;
   document.head.appendChild(st);
 }
@@ -1425,6 +1857,8 @@ async function exportStatsReport(snap: LibraryStatsSnapshot, stats: ComputedLibr
         sizeFormatted: formatBytes(f.sizeBytes),
         durationFormatted: formatHms(f.durationSec),
       })),
+      timeSpent12Months: getTwelveMonthTimeStats('year'),
+      timeSpentLast12Months: getTwelveMonthTimeStats('rolling'),
     },
     null,
     2,
@@ -1474,6 +1908,9 @@ export function openLibraryStatsPage(): void {
   if (!snap) return;
   const stats = computeLibraryStats(snap);
 
+  let timeRangeMode: 'year' | 'rolling' = 'year';
+  let timeYear = new Date().getFullYear();
+  let selectedMonthKey: string | null = getMonthKey();
   let timelineFilter: 'all' | 'songs' | 'videos' = 'all';
   let timelineSource: 'year' | 'added' = 'year';
   let timelineSpacing: 'calendar' | 'even' = 'calendar';
@@ -1524,6 +1961,247 @@ export function openLibraryStatsPage(): void {
 
   const renderBody = () => {
     scroll.innerHTML = '';
+
+    // 0. Time Spent (12 Months)
+    const timeSummary = getTwelveMonthTimeStats(timeRangeMode, timeYear);
+    if (!selectedMonthKey || !timeSummary.months.some((m) => m.monthKey === selectedMonthKey)) {
+      selectedMonthKey =
+        timeSummary.months.find((m) => m.isCurrentMonth)?.monthKey ||
+        timeSummary.peakMonth?.monthKey ||
+        timeSummary.months[timeSummary.months.length - 1]?.monthKey ||
+        null;
+    }
+    const activeMonth: MonthlyTimeStatEntry | null =
+      timeSummary.months.find((m) => m.monthKey === selectedMonthKey) ||
+      timeSummary.months.find((m) => m.isCurrentMonth) ||
+      timeSummary.months[0] ||
+      null;
+    const maxMonthSec = timeSummary.months.reduce((mx, m) => Math.max(mx, m.totalSeconds), 0);
+    const currentCalendarYear = new Date().getFullYear();
+    const minAvailableYear = Math.min(currentCalendarYear, ...(timeSummary.availableYears.length ? timeSummary.availableYears : [currentCalendarYear]));
+
+    const tmPanel = document.createElement('div');
+    tmPanel.className = 'nxst-panel';
+    tmPanel.innerHTML = `<div class="nxst-panel-head"><span class="nxst-panel-tag"><span class="nxst-slash">// </span>Time Spent</span><span class="nxst-panel-hash">/// ${timeSummary.rangeLabel} · 12 MO</span></div>`;
+
+    const tmControls = document.createElement('div');
+    tmControls.className = 'nxst-tm-controls';
+    const tmModeChips = document.createElement('div');
+    tmModeChips.className = 'nxst-chips';
+    for (const [val, label] of [
+      ['year', 'This Year'],
+      ['rolling', 'Last 12 Months'],
+    ] as const) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'nxst-chip';
+      b.dataset.active = String(timeRangeMode === val);
+      b.textContent = label;
+      b.onclick = () => {
+        timeRangeMode = val;
+        if (val === 'year') {
+          timeYear = currentCalendarYear;
+        }
+        renderBody();
+      };
+      tmModeChips.appendChild(b);
+    }
+    tmControls.appendChild(tmModeChips);
+
+    if (timeRangeMode === 'year') {
+      const nav = document.createElement('div');
+      nav.className = 'nxst-tm-year-nav';
+      const prevBtn = document.createElement('button');
+      prevBtn.type = 'button';
+      prevBtn.className = 'nxst-tm-year-btn';
+      prevBtn.setAttribute('aria-label', 'Previous year');
+      prevBtn.textContent = '‹';
+      prevBtn.disabled = timeYear <= minAvailableYear;
+      prevBtn.onclick = () => {
+        if (timeYear > minAvailableYear) {
+          timeYear -= 1;
+          selectedMonthKey = null;
+          renderBody();
+        }
+      };
+      const yrLbl = document.createElement('span');
+      yrLbl.className = 'nxst-tm-year-label';
+      yrLbl.textContent = String(timeYear);
+      const nextBtn = document.createElement('button');
+      nextBtn.type = 'button';
+      nextBtn.className = 'nxst-tm-year-btn';
+      nextBtn.setAttribute('aria-label', 'Next year');
+      nextBtn.textContent = '›';
+      nextBtn.disabled = timeYear >= currentCalendarYear;
+      nextBtn.onclick = () => {
+        if (timeYear < currentCalendarYear) {
+          timeYear += 1;
+          selectedMonthKey = null;
+          renderBody();
+        }
+      };
+      nav.append(prevBtn, yrLbl, nextBtn);
+      tmControls.appendChild(nav);
+    }
+    tmPanel.appendChild(tmControls);
+
+    // Headline tiles: Selected/Current Month + 12-Month Total
+    const tmGrid = document.createElement('div');
+    tmGrid.className = 'nxst-summary-grid';
+    const activeLabel = activeMonth
+      ? activeMonth.isCurrentMonth
+        ? `This Month (${activeMonth.shortLabel})`
+        : activeMonth.monthYearLabel
+      : 'This Month';
+    const activeTopFolderTxt = activeMonth?.topFolder
+      ? `Top: ${escapeHtml(activeMonth.topFolder.name)}`
+      : `${fmtNum(activeMonth?.addedCount || 0)} song${(activeMonth?.addedCount || 0) === 1 ? '' : 's'} added`;
+    const peakTxt = timeSummary.peakMonth
+      ? `Peak: ${timeSummary.peakMonth.shortLabel} (${formatDurationHours(timeSummary.peakMonth.totalSeconds)})`
+      : 'No activity recorded yet';
+
+    tmGrid.innerHTML = `
+      <div class="nxst-stat-tile">
+        <div class="nxst-tile-label">${escapeHtml(activeLabel)}</div>
+        <div class="nxst-summary-main">${activeMonth ? formatDurationHours(activeMonth.totalSeconds) : '0m'}</div>
+        <div class="nxst-summary-sub">Songs: ${activeMonth ? formatDurationHours(activeMonth.songSeconds) : '0m'}<br/>${activeTopFolderTxt}</div>
+      </div>
+      <div class="nxst-stat-tile">
+        <div class="nxst-tile-label">12-Month Total</div>
+        <div class="nxst-summary-main">${formatDurationHours(timeSummary.totalSeconds)}</div>
+        <div class="nxst-summary-sub">Avg: ${formatDurationHours(timeSummary.averageMonthlySeconds)}/mo<br/>${escapeHtml(peakTxt)}</div>
+      </div>
+    `;
+    tmPanel.appendChild(tmGrid);
+
+    // Interactive 12-Month Bar Chart
+    const chartScroll = document.createElement('div');
+    chartScroll.className = 'nxst-tm-chart-scroll';
+    const chart = document.createElement('div');
+    chart.className = 'nxst-tm-chart';
+    for (const m of timeSummary.months) {
+      const barBtn = document.createElement('button');
+      barBtn.type = 'button';
+      barBtn.className = 'nxst-tm-bar-btn';
+      barBtn.dataset.active = String(m.monthKey === activeMonth?.monthKey);
+      barBtn.dataset.current = String(m.isCurrentMonth);
+      barBtn.dataset.has = String(m.totalSeconds > 0);
+      barBtn.title = `${m.fullLabel}: ${formatDurationHours(m.totalSeconds)} total (${formatDurationHours(m.songSeconds)} songs)`;
+      const totalPct = maxMonthSec > 0 && m.totalSeconds > 0 ? Math.max(8, Math.round((m.totalSeconds / maxMonthSec) * 100)) : 0;
+      const songRatio = m.totalSeconds > 0 ? Math.min(100, Math.round((m.songSeconds / m.totalSeconds) * 100)) : 0;
+      barBtn.innerHTML = `
+        <span class="nxst-tm-bar-val">${formatCompactDuration(m.totalSeconds)}</span>
+        <span class="nxst-tm-bar-track">
+          ${
+            totalPct > 0
+              ? `<span class="nxst-tm-bar-total" style="height:${totalPct}%">${
+                  songRatio > 0 ? `<span class="nxst-tm-bar-song" style="height:${songRatio}%"></span>` : ''
+                }</span>`
+              : ''
+          }
+        </span>
+        <span class="nxst-tm-bar-lbl">${m.shortLabel}</span>
+      `;
+      barBtn.onclick = () => {
+        selectedMonthKey = m.monthKey;
+        renderBody();
+      };
+      chart.appendChild(barBtn);
+    }
+    chartScroll.appendChild(chart);
+    tmPanel.appendChild(chartScroll);
+
+    const legend = document.createElement('div');
+    legend.className = 'nxst-tm-legend';
+    legend.innerHTML = `
+      <span class="nxst-tm-legend-items">
+        <span class="nxst-tm-legend-item"><span class="nxst-tm-swatch nxst-tm-swatch-app"></span>In Player</span>
+        <span class="nxst-tm-legend-item"><span class="nxst-tm-swatch nxst-tm-swatch-song"></span>Songs</span>
+      </span>
+      <span>${timeSummary.activeMonthsCount}/12 active · ${fmtNum(timeSummary.totalAddedSongs)} added</span>
+    `;
+    tmPanel.appendChild(legend);
+
+    // All 12 Months Breakdown List
+    const listHead = document.createElement('div');
+    listHead.className = 'nxst-tm-list-head';
+    listHead.innerHTML = `<span>All 12 Months (${escapeHtml(timeSummary.rangeLabel)})</span><span>Tap for details</span>`;
+    tmPanel.appendChild(listHead);
+
+    const tmList = document.createElement('div');
+    tmList.className = 'nxst-tm-list';
+    for (const m of timeSummary.months) {
+      const isSelected = m.monthKey === selectedMonthKey;
+      const fillPct = maxMonthSec > 0 && m.totalSeconds > 0 ? Math.max(4, Math.round((m.totalSeconds / maxMonthSec) * 100)) : 0;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'nxst-tm-row-btn';
+      btn.dataset.active = String(isSelected);
+      btn.dataset.has = String(m.totalSeconds > 0);
+      const metaLeft =
+        m.totalSeconds > 0 || m.addedCount > 0
+          ? `Songs: ${formatDurationHours(m.songSeconds)} · Added: ${fmtNum(m.addedCount)}${
+              m.topFolder ? ` · Top: ${escapeHtml(m.topFolder.name)}` : ''
+            }`
+          : 'No time recorded';
+      const detailHtml = isSelected
+        ? `
+          <div class="nxst-tm-detail">
+            <div class="nxst-tm-detail-grid">
+              <div class="nxst-tm-detail-kv"><span>In Player</span><strong>${formatHms(m.appSeconds)}</strong></div>
+              <div class="nxst-tm-detail-kv"><span>Listening</span><strong>${formatHms(m.songSeconds)}</strong></div>
+              <div class="nxst-tm-detail-kv"><span>Songs Added</span><strong>${fmtNum(m.addedCount)}</strong></div>
+              <div class="nxst-tm-detail-kv"><span>12-Mo Share</span><strong>${m.sharePct}%</strong></div>
+            </div>
+            ${
+              m.topFolders.length > 0
+                ? `<div class="nxst-tm-detail-group">
+                    <div class="nxst-tm-detail-title">Top Folders</div>
+                    ${m.topFolders
+                      .map(
+                        (f) =>
+                          `<div class="nxst-tm-detail-line"><span>${escapeHtml(f.name)} (${f.sharePct}%)</span><strong>${formatDurationHours(f.seconds)}</strong></div>`,
+                      )
+                      .join('')}
+                  </div>`
+                : ''
+            }
+            ${
+              m.topTracks.length > 0
+                ? `<div class="nxst-tm-detail-group">
+                    <div class="nxst-tm-detail-title">Top Tracks</div>
+                    ${m.topTracks
+                      .map(
+                        (t) =>
+                          `<div class="nxst-tm-detail-line"><span>${escapeHtml(t.label)}</span><strong>${formatDurationHours(t.seconds)}</strong></div>`,
+                      )
+                      .join('')}
+                  </div>`
+                : ''
+            }
+          </div>
+        `
+        : '';
+      btn.innerHTML = `
+        <div class="nxst-tm-row-top">
+          <span class="nxst-tm-row-month">${escapeHtml(m.monthYearLabel)}${m.isCurrentMonth ? '<span class="nxst-tm-now">NOW</span>' : ''}</span>
+          <span class="nxst-tm-row-track">${fillPct > 0 ? `<div class="nxst-tm-row-fill" style="width:${fillPct}%"></div>` : ''}</span>
+          <span class="nxst-tm-row-time">${m.totalSeconds > 0 ? formatDurationHours(m.totalSeconds) : '0m'}</span>
+        </div>
+        <div class="nxst-tm-row-meta">
+          <span>${metaLeft}</span>
+          <span>${m.sharePct}%</span>
+        </div>
+        ${detailHtml}
+      `;
+      btn.onclick = () => {
+        selectedMonthKey = m.monthKey;
+        renderBody();
+      };
+      tmList.appendChild(btn);
+    }
+    tmPanel.appendChild(tmList);
+    scroll.appendChild(tmPanel);
 
     // 1. Songs by format donut
     const songPanel = document.createElement('div');

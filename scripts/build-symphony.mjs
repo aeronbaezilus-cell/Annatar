@@ -4280,6 +4280,111 @@ async function main() {
   if (!html.includes(vmMenuOrig)) throw new Error('Missing Step 79 Videos sort menu hook');
   html = html.replace(vmMenuOrig, vmMenuPatch);
 
+  // Step 80: Show video watched percentage ("· 26%", "· 100%") and slim bottom progress bar across all video views
+  // 80a. Refresh video cards live when a video closes/saves progress
+  const vidFlushOrig = 'let flush=()=>nxSaveVidPos(!1),onVis=';
+  const vidFlushPatch = 'let flush=()=>{nxSaveVidPos(!1);try{window.dispatchEvent(new CustomEvent(`nexus:video-progress`))}catch{}},onVis=';
+  if (!html.includes(vidFlushOrig)) throw new Error('Missing Step 80 video flush hook');
+  html = html.replace(vidFlushOrig, vidFlushPatch);
+
+  const favTickOrig = 'window.addEventListener(`nexus:video-favs-updated`,fn),()=>window.removeEventListener(`nexus:video-favs-updated`,fn)';
+  const favTickPatch = 'window.addEventListener(`nexus:video-favs-updated`,fn),window.addEventListener(`nexus:video-progress`,fn),()=>{window.removeEventListener(`nexus:video-favs-updated`,fn),window.removeEventListener(`nexus:video-progress`,fn)}';
+  if (!html.includes(favTickOrig)) throw new Error('Missing Step 80 nexus:video-progress listener hook');
+  html = html.replace(favTickOrig, favTickPatch);
+
+  // 80b. Upgrade __getInfo to use getVideoWatchProgress (supports 1%-99% and 100% completed)
+  const getInfoPctOrig = 'vr=(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.getSavedResumeSec&&window.__NEXUS_HUB__.getSavedResumeSec(e.id,dur,`video:`+e.name+`:`+e.size))||0,pct=dur>1&&vr>=2?Math.min(99,Math.round(vr/dur*100)):0,';
+  const getInfoPctPatch = '__wp=(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.getVideoWatchProgress)?window.__NEXUS_HUB__.getVideoWatchProgress(e.id,dur,`video:`+e.name+`:`+e.size):null,vr=__wp?(__wp.completed?0:__wp.positionSec):((window.__NEXUS_HUB__&&window.__NEXUS_HUB__.getSavedResumeSec&&window.__NEXUS_HUB__.getSavedResumeSec(e.id,dur,`video:`+e.name+`:`+e.size))||0),pct=__wp?__wp.percent:(dur>1&&vr>=2?Math.min(99,Math.max(1,Math.round(vr/dur*100))):0),';
+  if (!html.includes(getInfoPctOrig)) throw new Error('Missing Step 80 __getInfo pct hook');
+  html = html.replace(getInfoPctOrig, getInfoPctPatch);
+
+  // 80c. Include watched % in sub string for list & compact views
+  const subOrig = 'sub=[o,s,vr>=2?`Left ${n9(vr)}`:``].filter(Boolean).join(` | `)||`${ext} · ${sz}`';
+  const subPatch = 'sub=[o,s,pct>0?`${pct}%`:``,vr>=2?`Left ${n9(vr)}`:``].filter(Boolean).join(` · `)||`${ext} · ${sz}`';
+  if (!html.includes(subOrig)) throw new Error('Missing Step 80 sub string hook');
+  html = html.replace(subOrig, subPatch);
+
+  // 80d. Grid / Large-Grid: show "Folder/EXT · 26%" text + slim bottom progress bar at the bottom edge of the rounded card
+  const gridCardClsOrig = 'className:`group flex flex-col overflow-hidden rounded-2xl border transition-colors ${Ca.pickMode?`select-none`:``}';
+  const gridCardClsPatch = 'className:`group relative flex flex-col overflow-hidden rounded-2xl border transition-colors ${Ca.pickMode?`select-none`:``}';
+  if (!html.includes(gridCardClsOrig)) throw new Error('Missing Step 80 grid card class hook');
+  html = html.replace(gridCardClsOrig, gridCardClsPatch);
+
+  const gridThumbBarOrig = 'pct>0&&(0,$.jsx)(`div`,{className:`absolute inset-x-0 bottom-0 h-1 bg-black/60`,children:(0,$.jsx)(`div`,{className:`h-full`,style:{width:`${pct}%`,backgroundColor:X.accentLight}})})]}),(0,$.jsxs)(`div`,{className:`flex items-center gap-1.5 px-2.5 py-2`,children:[(0,$.jsxs)(`button`,{type:`button`,onClick:onTap,className:`min-w-0 flex-1 text-left focus:outline-none`,children:[(0,$.jsx)(`p`,{className:`truncate ${lg?`text-sm`:`text-xs`} font-semibold leading-snug ${sel?``:`text-white`}`,style:sel?{color:X.accentLight}:void 0,children:i}),(0,$.jsx)(`p`,{className:`mt-0.5 truncate font-mono text-[10px] text-zinc-400 tabular-nums`,children:vr>=2?`Left ${n9(vr)} · ${sz}`:`${ext} · ${sz}${lg&&fld!==`Internal Storage`?` · ${fld}`:``}`})]}),';
+  const gridThumbBarPatch = ']}),(0,$.jsxs)(`div`,{className:`flex items-center gap-1.5 px-2.5 py-2 ${pct>0?`pb-2.5`:``}`,children:[(0,$.jsxs)(`button`,{type:`button`,onClick:onTap,className:`min-w-0 flex-1 text-left focus:outline-none`,children:[(0,$.jsx)(`p`,{className:`truncate ${lg?`text-sm`:`text-xs`} font-semibold leading-snug ${sel?``:`text-white`}`,style:sel?{color:X.accentLight}:void 0,children:i}),(0,$.jsx)(`p`,{className:`mt-0.5 truncate font-mono text-[10px] text-zinc-300 tabular-nums`,children:pct>0?`${fld!==`Internal Storage`?fld:ext} · ${pct}%${lg&&vr>=2?` · Left ${n9(vr)}`:``}`:`${ext} · ${sz}${lg&&fld!==`Internal Storage`?` · ${fld}`:``}`})]}),';
+  if (!html.includes(gridThumbBarOrig)) throw new Error('Missing Step 80 grid thumb/sub hook');
+  html = html.replace(gridThumbBarOrig, gridThumbBarPatch);
+
+  const gridEndOrig = 'mountVideoFavButton(el,e)},className:`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10`})]})]},e.id)}if(mode===`compact`){';
+  const gridEndPatch = 'mountVideoFavButton(el,e)},className:`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10`})]}),pct>0&&(0,$.jsx)(`div`,{"aria-label":`${pct}% watched`,className:`pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-white/25`,children:(0,$.jsx)(`div`,{className:`h-full`,style:{width:`${Math.max(2,pct)}%`,backgroundColor:pct>=100?`#4ade80`:`#ffffff`}})})]},e.id)}if(mode===`compact`){';
+  if (!html.includes(gridEndOrig)) throw new Error('Missing Step 80 grid bottom bar hook');
+  html = html.replace(gridEndOrig, gridEndPatch);
+
+  // 80e. Compact view: inline % badge visible on mobile + slim bottom progress bar
+  const compactClsOrig = 'if(mode===`compact`){return(0,$.jsxs)(`div`,{"data-pick-id":e.id,onTouchStart:t=>Ca.handleRowTouchStart(e.id,t),onTouchEnd:Ca.handleRowTouchEnd,onTouchCancel:Ca.handleRowTouchEnd,className:`lightweight-row flex min-h-[50px] w-full items-center gap-2 rounded-xl px-2.5 py-1 transition-colors';
+  const compactClsPatch = 'if(mode===`compact`){return(0,$.jsxs)(`div`,{"data-pick-id":e.id,onTouchStart:t=>Ca.handleRowTouchStart(e.id,t),onTouchEnd:Ca.handleRowTouchEnd,onTouchCancel:Ca.handleRowTouchEnd,className:`lightweight-row relative overflow-hidden flex min-h-[50px] w-full items-center gap-2 rounded-xl px-2.5 py-1 transition-colors';
+  if (!html.includes(compactClsOrig)) throw new Error('Missing Step 80 compact row class hook');
+  html = html.replace(compactClsOrig, compactClsPatch);
+
+  const compactSubOrig = 'children:sub})]}),(0,$.jsx)(`button`,{type:`button`,ref:el=>{el&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.mountVideoMp3Button&&window.__NEXUS_HUB__.mountVideoMp3Button(el,e)},className:`flex h-8 shrink-0';
+  const compactSubPatch = 'children:sub}),pct>0&&(0,$.jsx)(`span`,{className:`shrink-0 font-mono text-[11px] font-semibold tabular-nums ${pct>=100?`text-emerald-300`:`text-zinc-200`}`,children:`${pct}%`})]}),(0,$.jsx)(`button`,{type:`button`,ref:el=>{el&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.mountVideoMp3Button&&window.__NEXUS_HUB__.mountVideoMp3Button(el,e)},className:`flex h-8 shrink-0';
+  if (!html.includes(compactSubOrig)) throw new Error('Missing Step 80 compact % badge hook');
+  html = html.replace(compactSubOrig, compactSubPatch);
+
+  const compactEndOrig = 'mountVideoFavButton(el,e)},className:`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10`})]},e.id)}if(mode===`detailed`){';
+  const compactEndPatch = 'mountVideoFavButton(el,e)},className:`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10`}),pct>0&&(0,$.jsx)(`div`,{"aria-label":`${pct}% watched`,className:`pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-white/25`,children:(0,$.jsx)(`div`,{className:`h-full`,style:{width:`${Math.max(2,pct)}%`,backgroundColor:pct>=100?`#4ade80`:`#ffffff`}})})]},e.id)}if(mode===`detailed`){';
+  if (!html.includes(compactEndOrig)) throw new Error('Missing Step 80 compact bottom bar hook');
+  html = html.replace(compactEndOrig, compactEndPatch);
+
+  // 80f. Detailed view: upgrade thumbnail progress bar + show crisp "% watched" pill
+  const detBarOrig = 'pct>0&&(0,$.jsx)(`div`,{className:`absolute inset-x-0 bottom-0 h-1 bg-black/60`,children:(0,$.jsx)(`div`,{className:`h-full`,style:{width:`${pct}%`,backgroundColor:X.accentLight}})})]}),(0,$.jsxs)(`div`,{className:`min-w-0 flex-1`,children:';
+  const detBarPatch = 'pct>0&&(0,$.jsx)(`div`,{"aria-label":`${pct}% watched`,className:`pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-white/25`,children:(0,$.jsx)(`div`,{className:`h-full`,style:{width:`${Math.max(2,pct)}%`,backgroundColor:pct>=100?`#4ade80`:`#ffffff`}})})]}),(0,$.jsxs)(`div`,{className:`min-w-0 flex-1`,children:';
+  if (!html.includes(detBarOrig)) throw new Error('Missing Step 80 detailed bar hook');
+  html = html.replace(detBarOrig, detBarPatch);
+
+  const detPillOrig = 'vr>=2&&(0,$.jsx)(`span`,{className:`rounded-md px-1.5 py-0.5 font-semibold`,style:{backgroundColor:X.accentSoftBg,color:X.accentLight},children:`Left ${n9(vr)}`}),';
+  const detPillPatch = 'pct>0&&(0,$.jsx)(`span`,{className:`rounded-md border px-1.5 py-0.5 font-semibold tabular-nums ${pct>=100?`border-emerald-400/40 bg-emerald-500/15 text-emerald-300`:`border-white/20 bg-white/10 text-white`}`,children:pct>=100?`100% · Watched`:`${pct}%`}),vr>=2&&(0,$.jsx)(`span`,{className:`rounded-md px-1.5 py-0.5 font-semibold`,style:{backgroundColor:X.accentSoftBg,color:X.accentLight},children:`Left ${n9(vr)}`}),';
+  if (!html.includes(detPillOrig)) throw new Error('Missing Step 80 detailed pct pill hook');
+  html = html.replace(detPillOrig, detPillPatch);
+
+  // 80g. List & grouped views (Folders / Resolution / Format): add thumbnail bottom progress bar (sub already shows "· XX%")
+  const listThumbOrig = 'return(0,$.jsxs)(`div`,{"data-pick-id":e.id,onTouchStart:t=>Ca.handleRowTouchStart(e.id,t),onTouchEnd:Ca.handleRowTouchEnd,onTouchCancel:Ca.handleRowTouchEnd,className:`lightweight-row flex min-h-[76px] w-full items-center gap-2.5 rounded-2xl px-3 py-2 transition-colors ${rn?`border border-white/10 bg-zinc-950/50`:``} ${Ca.pickMode?`select-none`:``} ${sel?``:`hover:bg-white/10`}`,style:sel?{backgroundColor:X.accentSoftBg}:void 0,children:[Ca.pickMode&&__pickBox(e,sel,!1),(0,$.jsxs)(`button`,{type:`button`,onClick:onTap,className:`flex min-w-0 flex-1 items-center gap-4 text-left focus:outline-none`,children:[(0,$.jsx)(`div`,{className:`flex h-[64px] w-[114px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-zinc-900/90`,style:{color:X.accentLight},children:r!=null&&r.coverUrl?(0,$.jsx)(`img`,{src:r.coverUrl,alt:i,loading:`lazy`,decoding:`async`,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`}):(0,$.jsx)(Ve,{className:`h-5 w-5`})}),';
+  const listThumbPatch = 'return(0,$.jsxs)(`div`,{"data-pick-id":e.id,onTouchStart:t=>Ca.handleRowTouchStart(e.id,t),onTouchEnd:Ca.handleRowTouchEnd,onTouchCancel:Ca.handleRowTouchEnd,className:`lightweight-row flex min-h-[76px] w-full items-center gap-2.5 rounded-2xl px-3 py-2 transition-colors ${rn?`border border-white/10 bg-zinc-950/50`:``} ${Ca.pickMode?`select-none`:``} ${sel?``:`hover:bg-white/10`}`,style:sel?{backgroundColor:X.accentSoftBg}:void 0,children:[Ca.pickMode&&__pickBox(e,sel,!1),(0,$.jsxs)(`button`,{type:`button`,onClick:onTap,className:`flex min-w-0 flex-1 items-center gap-4 text-left focus:outline-none`,children:[(0,$.jsxs)(`div`,{className:`relative flex h-[64px] w-[114px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-zinc-900/90`,style:{color:X.accentLight},children:[r!=null&&r.coverUrl?(0,$.jsx)(`img`,{src:r.coverUrl,alt:i,loading:`lazy`,decoding:`async`,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`}):(0,$.jsx)(Ve,{className:`h-5 w-5`}),pct>0&&(0,$.jsx)(`div`,{"aria-label":`${pct}% watched`,className:`pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-white/25`,children:(0,$.jsx)(`div`,{className:`h-full`,style:{width:`${Math.max(2,pct)}%`,backgroundColor:pct>=100?`#4ade80`:`#ffffff`}})})]}),';
+  if (!html.includes(listThumbOrig)) throw new Error('Missing Step 80 list thumbnail progress bar hook');
+  html = html.replace(listThumbOrig, listThumbPatch);
+
+  // 80h. Main Folders tab (qi-6) directVideos: show "· XX%" + slim bottom progress bar
+  const qi6VidOrig = '$i.directVideos.map(v=>(0,$.jsxs)(`button`,{type:`button`,onClick:()=>ri(v),className:`flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-white/10 bg-zinc-950/70 px-3 py-2 text-left transition-colors hover:bg-white/10`,children:[(0,$.jsx)(Ve,{className:`h-4 w-4 shrink-0 text-blue-300`}),(0,$.jsxs)(`div`,{className:`min-w-0 flex-1`,children:[(0,$.jsx)(`p`,{className:`truncate text-sm font-medium text-zinc-100`,children:v.name.replace(/\\.[^.]+$/,``)}),(0,$.jsx)(`p`,{className:`truncate font-mono text-[11px] text-zinc-400 tabular-nums`,children:`${(v.extension||``).toUpperCase()} · ${t9(v.size||0)}`})]})]},v.id))';
+  const qi6VidPatch = '$i.directVideos.map(v=>{let __vm=n[v.id],__vd=(__vm&&__vm.duration>0?__vm.duration:0)||v.durationSec||0,__wp=(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.getVideoWatchProgress)?window.__NEXUS_HUB__.getVideoWatchProgress(v.id,__vd,`video:`+v.name+`:`+v.size):null,__vp=__wp?__wp.percent:0;return(0,$.jsxs)(`button`,{type:`button`,onClick:()=>ri(v),className:`relative overflow-hidden flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-white/10 bg-zinc-950/70 px-3 py-2 text-left transition-colors hover:bg-white/10 ${__vp>0?`pb-2.5`:``}`,children:[(0,$.jsx)(Ve,{className:`h-4 w-4 shrink-0 text-blue-300`}),(0,$.jsxs)(`div`,{className:`min-w-0 flex-1`,children:[(0,$.jsx)(`p`,{className:`truncate text-sm font-medium text-zinc-100`,children:v.name.replace(/\\.[^.]+$/,``)}),(0,$.jsx)(`p`,{className:`truncate font-mono text-[11px] text-zinc-400 tabular-nums`,children:`${(v.extension||``).toUpperCase()} · ${t9(v.size||0)}${__vp>0?` · ${__vp}%`:``}`})]}),__vp>0&&(0,$.jsx)(`div`,{"aria-label":`${__vp}% watched`,className:`pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-white/25`,children:(0,$.jsx)(`div`,{className:`h-full`,style:{width:`${Math.max(2,__vp)}%`,backgroundColor:__vp>=100?`#4ade80`:`#ffffff`}})})]},v.id)})';
+  if (!html.includes(qi6VidOrig)) throw new Error('Missing Step 80 qi-6 directVideos progress hook');
+  html = html.replace(qi6VidOrig, qi6VidPatch);
+
+  // Step 81: Add Live Captions (CC) controls to the video player
+  // 81a. Track live captions active state inside video player & clean up mic on unmount
+  const liveCcStateOrig = '[Ft,It]=(0,L.useState)(()=>({w:typeof window<`u`?window.innerWidth:1280,h:typeof window<`u`?window.innerHeight:720}));';
+  const liveCcStatePatch =
+    '[Ft,It]=(0,L.useState)(()=>({w:typeof window<`u`?window.innerWidth:1280,h:typeof window<`u`?window.innerHeight:720})),[nxLiveCcOn,nxSetLiveCcOn]=(0,L.useState)(()=>!!(typeof window<`u`&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.isLiveCaptionsActive&&window.__NEXUS_HUB__.isLiveCaptionsActive()));' +
+    '(0,L.useEffect)(()=>{let onLc=ev=>{try{nxSetLiveCcOn(!!(ev&&ev.detail?ev.detail.active:(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.isLiveCaptionsActive&&window.__NEXUS_HUB__.isLiveCaptionsActive())))}catch{}};window.addEventListener(`nexus:live-captions-state`,onLc);return()=>{window.removeEventListener(`nexus:live-captions-state`,onLc);try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.closeLiveCaptionsPanel&&window.__NEXUS_HUB__.closeLiveCaptionsPanel();window.__NEXUS_HUB__&&window.__NEXUS_HUB__.stopLiveCaptions&&window.__NEXUS_HUB__.stopLiveCaptions(!0)}catch{}}},[]);';
+  if (!html.includes(liveCcStateOrig)) throw new Error('Missing Step 81 Live CC state hook');
+  html = html.replace(liveCcStateOrig, liveCcStatePatch);
+
+  // 81b. Add always-visible "Live CC" pill right before the collapsible tools in the video player quick row
+  const beforeUeOrig = '(0,$.jsx)(jt,{className:`h-4.5 w-4.5`})]}),ue&&(0,$.jsxs)($.Fragment,{children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>at(`subtitles`)';
+  const beforeUePatch =
+    '(0,$.jsx)(jt,{className:`h-4.5 w-4.5`})]}),' +
+    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{let h=window.__NEXUS_HUB__;h&&h.toggleLiveCaptions&&h.toggleLiveCaptions({getVideoElement:()=>l.current,getVideoTitle:()=>(e&&e.name)||`video`,onToast:Lt})},onContextMenu:ev=>{ev.preventDefault();let h=window.__NEXUS_HUB__;h&&h.openLiveCaptionsPanel&&h.openLiveCaptionsPanel({getVideoElement:()=>l.current,getVideoTitle:()=>(e&&e.name)||`video`,onToast:Lt})},"aria-pressed":nxLiveCcOn,"aria-label":nxLiveCcOn?`Stop Live Captions`:`Start Live Captions`,title:`Live Captions (Mic Speech) — tap to toggle, hold/right-click for style`,className:`flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${nxLiveCcOn?`border-sky-400/60 bg-sky-500/30 text-sky-100`:`border-white/15 bg-black/75 text-white hover:bg-white/20`}`,children:[(0,$.jsx)(`span`,{className:`h-2 w-2 rounded-full ${nxLiveCcOn?`bg-sky-300`:`bg-zinc-400`}`}),(0,$.jsx)(`span`,{children:nxLiveCcOn?`Live CC On`:`Live CC`})]}),' +
+    'ue&&(0,$.jsxs)($.Fragment,{children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>at(`subtitles`)';
+  if (!html.includes(beforeUeOrig)) throw new Error('Missing Step 81 Live CC quick button hook');
+  html = html.replace(beforeUeOrig, beforeUePatch);
+
+  // 81c. Mount Live Captions control card right at the top of the Subtitles modal
+  const subHeadOrig = 'children:`Subtitles`})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>at(null),"aria-label":`Close subtitles`,className:`flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-800 hover:text-white`,children:(0,$.jsx)(nn,{className:`h-5 w-5`})})]}),';
+  const subHeadPatch =
+    subHeadOrig +
+    '(0,$.jsx)(`div`,{className:`mt-3`,ref:el=>{el&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.mountLiveCaptionsModalSection&&window.__NEXUS_HUB__.mountLiveCaptionsModalSection(el,{getVideoElement:()=>l.current,getVideoTitle:()=>(e&&e.name)||`video`,onToast:Lt})}}),';
+  if (!html.includes(subHeadOrig)) throw new Error('Missing Step 81 Subtitles modal Live CC hook');
+  html = html.replace(subHeadOrig, subHeadPatch);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,

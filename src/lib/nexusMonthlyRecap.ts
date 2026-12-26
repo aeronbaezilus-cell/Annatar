@@ -269,6 +269,150 @@ export function getAvailableMonths(): string[] {
   return Array.from(keys).sort();
 }
 
+export interface MonthlyTimeStatEntry {
+  monthKey: string; // YYYY-MM
+  year: number;
+  monthIndex: number; // 0..11
+  shortLabel: string; // Jan..Dec
+  monthYearLabel: string; // Jan 2026
+  fullLabel: string; // January 2026
+  isCurrentMonth: boolean;
+  appSeconds: number;
+  songSeconds: number;
+  totalSeconds: number;
+  addedCount: number;
+  topFolder: { name: string; seconds: number; sharePct: number } | null;
+  topFolders: Array<{ name: string; seconds: number; sharePct: number }>;
+  topTracks: Array<{ id: string; label: string; seconds: number }>;
+  sharePct: number;
+}
+
+export interface TwelveMonthTimeSummary {
+  mode: 'year' | 'rolling';
+  year: number;
+  rangeLabel: string;
+  months: MonthlyTimeStatEntry[];
+  totalAppSeconds: number;
+  totalSongSeconds: number;
+  totalSeconds: number;
+  averageMonthlySeconds: number;
+  totalAddedSongs: number;
+  activeMonthsCount: number;
+  peakMonth: MonthlyTimeStatEntry | null;
+  currentMonthKey: string;
+  availableYears: number[];
+}
+
+const SHORT_MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function getAvailableRecapYears(): number[] {
+  const store = getStore();
+  const curYear = new Date().getFullYear();
+  const years = new Set<number>([curYear]);
+  for (const key of Object.keys(store.months)) {
+    const m = /^(\d{4})-\d{2}$/.exec(key);
+    if (m) years.add(parseInt(m[1], 10));
+  }
+  return Array.from(years).sort((a, b) => a - b);
+}
+
+export function getTwelveMonthTimeStats(
+  mode: 'year' | 'rolling' = 'year',
+  targetYear?: number,
+  now: Date | number = new Date(),
+): TwelveMonthTimeSummary {
+  const store = getStore();
+  const d = now instanceof Date ? new Date(now.getTime()) : new Date(now);
+  const currentMonthKey = getMonthKey(d);
+  const currentYear = d.getFullYear();
+  const availableYears = getAvailableRecapYears();
+  const resolvedYear = typeof targetYear === 'number' && Number.isFinite(targetYear) ? Math.floor(targetYear) : currentYear;
+
+  const monthKeys: string[] = [];
+  if (mode === 'rolling') {
+    const cursor = new Date(d.getFullYear(), d.getMonth() - 11, 1);
+    for (let i = 0; i < 12; i++) {
+      monthKeys.push(getMonthKey(cursor));
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+  } else {
+    for (let m = 1; m <= 12; m++) {
+      monthKeys.push(`${resolvedYear}-${String(m).padStart(2, '0')}`);
+    }
+  }
+
+  let totalAppSeconds = 0;
+  let totalSongSeconds = 0;
+  let totalSeconds = 0;
+  let totalAddedSongs = 0;
+  let activeMonthsCount = 0;
+
+  const months: MonthlyTimeStatEntry[] = monthKeys.map((monthKey) => {
+    const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
+    const yr = match ? parseInt(match[1], 10) : resolvedYear;
+    const monthIndex = match ? Math.max(0, Math.min(11, parseInt(match[2], 10) - 1)) : 0;
+    const shortLabel = SHORT_MONTH_NAMES[monthIndex];
+    const bucket = store.months[monthKey] || emptyBucket(monthKey);
+    const appSeconds = Math.max(0, Math.floor(bucket.appSeconds || 0));
+    const songSeconds = Math.max(0, Math.floor(bucket.songSeconds || 0));
+    const mTotal = Math.max(appSeconds, songSeconds);
+    const addedCount = Array.isArray(bucket.addedSongIds) ? bucket.addedSongIds.length : 0;
+
+    totalAppSeconds += appSeconds;
+    totalSongSeconds += songSeconds;
+    totalSeconds += mTotal;
+    totalAddedSongs += addedCount;
+    if (mTotal > 0 || addedCount > 0) activeMonthsCount++;
+
+    return {
+      monthKey,
+      year: yr,
+      monthIndex,
+      shortLabel,
+      monthYearLabel: `${shortLabel} ${yr}`,
+      fullLabel: formatMonthLabel(monthKey),
+      isCurrentMonth: monthKey === currentMonthKey,
+      appSeconds,
+      songSeconds,
+      totalSeconds: mTotal,
+      addedCount,
+      topFolder: getTopFolder(bucket),
+      topFolders: getTopFolders(bucket, 4),
+      topTracks: getTopTracks(bucket, 4),
+      sharePct: 0,
+    };
+  });
+
+  let peakMonth: MonthlyTimeStatEntry | null = null;
+  for (const m of months) {
+    m.sharePct = totalSeconds > 0 ? Math.round((m.totalSeconds / totalSeconds) * 100) : 0;
+    if (m.totalSeconds > 0 && (!peakMonth || m.totalSeconds > peakMonth.totalSeconds)) {
+      peakMonth = m;
+    }
+  }
+
+  const rangeLabel =
+    mode === 'rolling' && months.length === 12
+      ? `${months[0].monthYearLabel} – ${months[11].monthYearLabel}`
+      : String(resolvedYear);
+
+  return {
+    mode,
+    year: resolvedYear,
+    rangeLabel,
+    months,
+    totalAppSeconds,
+    totalSongSeconds,
+    totalSeconds,
+    averageMonthlySeconds: Math.round(totalSeconds / 12),
+    totalAddedSongs,
+    activeMonthsCount,
+    peakMonth,
+    currentMonthKey,
+    availableYears,
+  };
+}
+
 export function getMonthlyRecapEnabled(): boolean {
   return getStore().enabled;
 }

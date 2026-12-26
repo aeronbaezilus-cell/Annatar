@@ -36,12 +36,14 @@ import {
   getMediaProgressEntry,
   getSavedResumeSec,
   getSongResumePref,
+  getVideoWatchProgress,
   hydrateTrackMetaMap,
   mountSongResumeSettingsCard,
   reloadMediaProgressCache,
   saveMediaProgress,
   setSongResumePref,
   shouldResumeSong,
+  type VideoWatchProgress,
 } from './nexusMediaProgress';
 import {
   addSongsToClock,
@@ -124,6 +126,17 @@ import {
   openLibraryStatsPage,
   setLibraryStatsProvider,
 } from './nexusLibraryStats';
+import {
+  closeLiveCaptionsPanel,
+  exportLiveCaptionsSrt,
+  isLiveCaptionsActive,
+  isLiveCaptionsSupported,
+  mountLiveCaptionsModalSection,
+  openLiveCaptionsPanel,
+  startLiveCaptions,
+  stopLiveCaptions,
+  toggleLiveCaptions,
+} from './nexusLiveCaptions';
 import {
   closeVideoBatchModal,
   enqueueVideoBatch,
@@ -2789,12 +2802,35 @@ function renderModalBodyInto(body: HTMLElement): void {
       return;
     }
 
+    const appendProgressBar = (row: HTMLElement, wp: VideoWatchProgress): HTMLElement => {
+      if (!wp.hasProgress || wp.percent <= 0) return row;
+      row.style.position = 'relative';
+      row.style.overflow = 'hidden';
+      const track = document.createElement('div');
+      track.setAttribute('aria-label', `${wp.percent}% watched`);
+      track.style.position = 'absolute';
+      track.style.left = '0';
+      track.style.right = '0';
+      track.style.bottom = '0';
+      track.style.height = '3px';
+      track.style.background = 'rgba(255, 255, 255, 0.22)';
+      track.style.pointerEvents = 'none';
+      const fill = document.createElement('div');
+      fill.style.height = '100%';
+      fill.style.width = `${Math.max(2, Math.min(100, wp.percent))}%`;
+      fill.style.background = wp.completed ? '#4ade80' : '#ffffff';
+      track.appendChild(fill);
+      row.appendChild(track);
+      return row;
+    };
+
     for (const v of videos) {
       const vm = appState.videoMetaMap[v.id];
       const res = vm?.videoHeight ? `${Math.min(vm.videoWidth || vm.videoHeight, vm.videoHeight)}p` : '';
       const dur = vm?.duration ? formatDuration(vm.duration) : '';
       const ext = (v.extension || v.name.split('.').pop() || '').toUpperCase();
-      const sub = [res, dur, ext, formatBytes(v.size)].filter(Boolean).join(' · ');
+      const wp = getVideoWatchProgress(v.id, vm?.duration || 0, `video:${v.name}:${v.size}`);
+      const sub = [res, dur, ext, wp.hasProgress ? `${wp.percent}%` : formatBytes(v.size)].filter(Boolean).join(' · ');
       const isFav = isVideoFavoriteEntry(v);
 
       const mp3Btn = document.createElement('button');
@@ -2822,9 +2858,8 @@ function renderModalBodyInto(body: HTMLElement): void {
         toggleVideoFavorite(v);
       });
 
-      body.appendChild(
-        createMediaRow('video', stripExt(v.name), sub, () => playOrOpenEntry(v), [mp3Btn, favBtn])
-      );
+      const row = createMediaRow('video', stripExt(v.name), sub, () => playOrOpenEntry(v), [mp3Btn, favBtn]);
+      body.appendChild(appendProgressBar(row, wp));
     }
     return;
   }
@@ -3091,7 +3126,8 @@ function renderModalBodyInto(body: HTMLElement): void {
           const res = vm?.videoHeight ? `${Math.min(vm.videoWidth || vm.videoHeight, vm.videoHeight)}p` : '';
           const dur = vm?.duration ? formatDuration(vm.duration) : '';
           const ext = (v.extension || v.name.split('.').pop() || '').toUpperCase();
-          const sub = [res, dur, ext, formatBytes(v.size)].filter(Boolean).join(' · ');
+          const wp = getVideoWatchProgress(v.id, vm?.duration || 0, `video:${v.name}:${v.size}`);
+          const sub = [res, dur, ext, wp.hasProgress ? `${wp.percent}%` : formatBytes(v.size)].filter(Boolean).join(' · ');
           const isFav = isVideoFavoriteEntry(v);
 
           const mp3Btn = document.createElement('button');
@@ -3118,9 +3154,27 @@ function renderModalBodyInto(body: HTMLElement): void {
             toggleVideoFavorite(v);
           });
 
-          body.appendChild(
-            createMediaRow('video', stripExt(v.name), sub, () => playOrOpenEntry(v), [mp3Btn, favBtn]),
-          );
+          const row = createMediaRow('video', stripExt(v.name), sub, () => playOrOpenEntry(v), [mp3Btn, favBtn]);
+          if (wp.hasProgress && wp.percent > 0) {
+            row.style.position = 'relative';
+            row.style.overflow = 'hidden';
+            const track = document.createElement('div');
+            track.setAttribute('aria-label', `${wp.percent}% watched`);
+            track.style.position = 'absolute';
+            track.style.left = '0';
+            track.style.right = '0';
+            track.style.bottom = '0';
+            track.style.height = '3px';
+            track.style.background = 'rgba(255, 255, 255, 0.22)';
+            track.style.pointerEvents = 'none';
+            const fill = document.createElement('div');
+            fill.style.height = '100%';
+            fill.style.width = `${Math.max(2, Math.min(100, wp.percent))}%`;
+            fill.style.background = wp.completed ? '#4ade80' : '#ffffff';
+            track.appendChild(fill);
+            row.appendChild(track);
+          }
+          body.appendChild(row);
         }
       }
 
@@ -4961,6 +5015,7 @@ export function initNexusQuickHub(): void {
     mountVideoMp3Button,
     saveMediaProgress,
     getSavedResumeSec,
+    getVideoWatchProgress,
     getSongResumePref,
     setSongResumePref,
     shouldResumeSong,
@@ -5009,6 +5064,15 @@ export function initNexusQuickHub(): void {
     openLibraryStatsPage,
     closeLibraryStatsPage,
     mountLibraryStatsSettingsCard,
+    startLiveCaptions,
+    stopLiveCaptions,
+    toggleLiveCaptions,
+    isLiveCaptionsActive,
+    isLiveCaptionsSupported,
+    openLiveCaptionsPanel,
+    closeLiveCaptionsPanel,
+    exportLiveCaptionsSrt,
+    mountLiveCaptionsModalSection,
     openVideoBatchModal,
     closeVideoBatchModal,
     enqueueVideoBatch,

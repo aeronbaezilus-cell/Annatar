@@ -259,6 +259,14 @@ export function saveMediaProgress(
   }
   persistStore(map);
 
+  if (kind === 'video' && (isDone || prev?.completed !== isDone)) {
+    try {
+      window.dispatchEvent(new CustomEvent('nexus:video-progress'));
+    } catch {
+      // ignore
+    }
+  }
+
   try {
     const lastSnap: LastMediaSnapshot = {
       kind,
@@ -289,6 +297,41 @@ export function getSavedResumeSec(
   if (entry.positionSec < 2) return 0;
   if (dur > 6 && entry.positionSec >= dur - 2.5) return 0;
   return entry.positionSec;
+}
+
+export interface VideoWatchProgress {
+  positionSec: number;
+  durationSec: number;
+  percent: number; // 0..100 integer
+  completed: boolean;
+  hasProgress: boolean;
+}
+
+export function getVideoWatchProgress(
+  id: string,
+  durationSec = 0,
+  altKey?: string,
+): VideoWatchProgress {
+  const entry = getMediaProgressEntry(id, altKey);
+  const safeDur = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 0;
+  if (!entry) {
+    return { positionSec: 0, durationSec: safeDur, percent: 0, completed: false, hasProgress: false };
+  }
+  const dur = safeDur > 0 ? safeDur : entry.durationSec;
+  if (entry.completed) {
+    return { positionSec: dur, durationSec: dur, percent: 100, completed: true, hasProgress: true };
+  }
+  if (entry.positionSec < 2 || dur <= 1) {
+    return { positionSec: entry.positionSec, durationSec: dur, percent: 0, completed: false, hasProgress: false };
+  }
+  const pct = Math.min(99, Math.max(1, Math.round((entry.positionSec / dur) * 100)));
+  return {
+    positionSec: entry.positionSec,
+    durationSec: dur,
+    percent: pct,
+    completed: false,
+    hasProgress: true,
+  };
 }
 
 export function clearAllSavedSongPositions(): number {
@@ -486,6 +529,13 @@ export function clearMediaProgress(id: string, altKey?: string): void {
     map[prev.id] = { ...map[prev.id], positionSec: 0, completed: false, updatedAt: Date.now() };
   }
   persistStore(map);
+  if (typeof window !== 'undefined' && (prev?.kind === 'video' || (id && map[id]?.kind === 'video'))) {
+    try {
+      window.dispatchEvent(new CustomEvent('nexus:video-progress'));
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export function hydrateTrackMetaMap<
