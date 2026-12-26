@@ -126,6 +126,209 @@ let overlayNodes: {
   interimSpan: HTMLSpanElement;
 } | null = null;
 
+export type VoicePermissionStatus = 'granted' | 'prompt' | 'denied' | 'unsupported';
+
+interface MediaNotificationVoicePlugin {
+  checkVoicePermission?: () => Promise<{ granted?: boolean; state?: string; speechAvailable?: boolean }>;
+  requestVoicePermission?: () => Promise<{ granted?: boolean; state?: string; speechAvailable?: boolean }>;
+  openVoiceAppSettings?: () => Promise<{ opened?: boolean }>;
+  startNativeSpeech?: (opts: { lang?: string }) => Promise<{ started?: boolean; reason?: string }>;
+  stopNativeSpeech?: () => Promise<{ stopped?: boolean }>;
+  addListener?: (
+    event: string,
+    cb: (ev: Record<string, unknown>) => void,
+  ) => Promise<{ remove?: () => void }> | { remove?: () => void };
+}
+
+const VOICE_PERM_KEY = 'nexus_voice_perm_state_v1';
+export const VOICE_PERM_EVENT = 'nexus:voice-perm-updated';
+
+let voicePermCache: VoicePermissionStatus = (() => {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const s = localStorage.getItem(VOICE_PERM_KEY);
+      if (s === 'granted' || s === 'prompt' || s === 'denied' || s === 'unsupported') return s;
+    }
+  } catch {
+    // ignore
+  }
+  return 'prompt';
+})();
+
+let nativeSpeechListeners: Array<{ remove?: () => void }> = [];
+let usingNativeSpeech = false;
+
+function getVoicePlugin(): MediaNotificationVoicePlugin | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const cap = (window as unknown as {
+      Capacitor?: {
+        isNativePlatform?: () => boolean;
+        Plugins?: { MediaNotification?: MediaNotificationVoicePlugin };
+      };
+    }).Capacitor;
+    if (!cap?.Plugins?.MediaNotification) return null;
+    if (typeof cap.isNativePlatform === 'function' && !cap.isNativePlatform()) return null;
+    return cap.Plugins.MediaNotification;
+  } catch {
+    return null;
+  }
+}
+
+function hasNativeAndroidSpeech(): boolean {
+  const p = getVoicePlugin();
+  return Boolean(p && typeof p.startNativeSpeech === 'function');
+}
+
+function normalizeVoiceState(raw?: string | null, granted?: boolean): VoicePermissionStatus {
+  if (granted) return 'granted';
+  const s = String(raw || '').toLowerCase().trim();
+  if (s === 'granted') return 'granted';
+  if (s === 'denied') return 'denied';
+  if (s === 'unsupported') return 'unsupported';
+  return 'prompt';
+}
+
+function setCachedVoicePerm(next: VoicePermissionStatus): void {
+  const changed = voicePermCache !== next;
+  voicePermCache = next;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(VOICE_PERM_KEY, next);
+    }
+  } catch {
+    // ignore
+  }
+  if (changed && typeof window !== 'undefined') {
+    try {
+      window.dispatchEvent(new CustomEvent(VOICE_PERM_EVENT, { detail: { state: next } }));
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function getCachedVoicePermission(): VoicePermissionStatus {
+  return voicePermCache;
+}
+
+export function getVoicePermissionLabel(state: VoicePermissionStatus = voicePermCache): string {
+  if (state === 'granted') return 'Allowed';
+  if (state === 'denied') return 'Blocked';
+  if (state === 'unsupported') return 'Unavailable';
+  return 'Ask';
+}
+
+export async function checkVoicePermission(): Promise<VoicePermissionStatus> {
+  const nativePlugin = getVoicePlugin();
+  if (nativePlugin && typeof nativePlugin.checkVoicePermission === 'function') {
+    try {
+      const res = await nativePlugin.checkVoicePermission();
+      const st = normalizeVoiceState(res?.state, Boolean(res?.granted));
+      setCachedVoicePerm(st);
+      return st;
+    } catch {
+      // fallback below
+    }
+  }
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.permissions?.query === 'function') {
+      const status = await navigator.permissions.query({ name: 'microphone' as PermissionName });
+      const st = normalizeVoiceState(status.state, status.state === 'granted');
+      setCachedVoicePerm(st);
+      return st;
+    }
+  } catch {
+    // some WebViews/browsers don't support querying 'microphone'
+  }
+  if (typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function') {
+    return voicePermCache;
+  }
+  if (!getSpeechCtor() && !hasNativeAndroidSpeech()) {
+    setCachedVoicePerm('unsupported');
+    return 'unsupported';
+  }
+  return voicePermCache;
+}
+
+export async function openVoiceAppSettings(): Promise<boolean> {
+  const nativePlugin = getVoicePlugin();
+  if (nativePlugin && typeof nativePlugin.openVoiceAppSettings === 'function') {
+    try {
+      const res = await nativePlugin.openVoiceAppSettings();
+      return Boolean(res?.opened);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+export async function requestVoicePermission(opts?: {
+  silent?: boolean;
+  onToast?: (msg: string) => void;
+}): Promise<{ granted: boolean; state: VoicePermissionStatus }> {
+  const toast = opts?.onToast || activeOpts.onToast;
+  const nativePlugin = getVoicePlugin();
+
+  // 1) Android Capacitor APK runtime permission dialog
+  if (nativePlugin && typeof nativePlugin.requestVoicePermission === 'function') {
+    try {
+      const res = await nativePlugin.requestVoicePermission();
+      const st = normalizeVoiceState(res?.state, Boolean(res?.granted));
+      setCachedVoicePerm(st);
+      if (st === 'granted') {
+        if (!opts?.silent) toast?.('Voice & microphone permission allowed');
+        return { granted: true, state: 'granted' };
+      }
+      if (!opts?.silent) {
+        toast?.(
+          st === 'denied'
+            ? 'Microphone blocked in Android settings — open App Settings > Permissions to allow'
+            : 'Voice & microphone permission is required for Live Captions',
+        );
+      }
+      return { granted: false, state: st };
+    } catch {
+      // fall through to getUserMedia fallback
+    }
+  }
+
+  // 2) Web / Electron / Preview iframe explicit getUserMedia prompt
+  if (typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function') {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      try {
+        stream.getTracks().forEach((t) => t.stop());
+      } catch {
+        // ignore
+      }
+      setCachedVoicePerm('granted');
+      if (!opts?.silent) toast?.('Voice & microphone permission allowed');
+      return { granted: true, state: 'granted' };
+    } catch (err) {
+      const name = String((err as { name?: string })?.name || '');
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+        setCachedVoicePerm('denied');
+        if (!opts?.silent) {
+          toast?.('Microphone blocked by browser/app permissions — allow Microphone in site or system settings');
+        }
+        return { granted: false, state: 'denied' };
+      }
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        // Still allow SpeechRecognition attempt on devices with virtual/system speech input
+        setCachedVoicePerm('prompt');
+        if (!opts?.silent) toast?.('No microphone input detected on this device');
+        return { granted: false, state: 'prompt' };
+      }
+    }
+  }
+
+  // 3) Fallback check if SpeechRecognition exists without navigator.mediaDevices
+  const probed = await checkVoicePermission();
+  return { granted: probed === 'granted', state: probed };
+}
+
 function getSpeechCtor(): SpeechRecognitionCtor | null {
   if (typeof window === 'undefined') return null;
   const w = window as unknown as {
@@ -136,7 +339,7 @@ function getSpeechCtor(): SpeechRecognitionCtor | null {
 }
 
 export function isLiveCaptionsSupported(): boolean {
-  return getSpeechCtor() !== null;
+  return getSpeechCtor() !== null || hasNativeAndroidSpeech();
 }
 
 export function isLiveCaptionsActive(): boolean {
@@ -283,6 +486,7 @@ function emitState(): void {
           supported: isLiveCaptionsSupported(),
           cueCount: cues.length,
           status: lastStatusText,
+          voicePermission: voicePermCache,
         },
       }),
     );
@@ -594,6 +798,41 @@ function injectStyles(): void {
       background: rgba(56, 189, 248, 0.25);
       color: #ffffff;
     }
+    .nxlc-perm-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      padding: 10px 12px;
+    }
+    .nxlc-perm-badge {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.06);
+      color: #e4e4e7;
+    }
+    .nxlc-perm-badge[data-state="granted"] {
+      border-color: rgba(52, 211, 153, 0.45);
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+    }
+    .nxlc-perm-badge[data-state="denied"] {
+      border-color: rgba(248, 113, 113, 0.45);
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+    }
+    .nxlc-perm-badge[data-state="prompt"] {
+      border-color: rgba(251, 191, 36, 0.45);
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+    }
   `;
   document.head.appendChild(st);
 }
@@ -718,9 +957,182 @@ function destroyRecognitionInstance(): void {
   isListening = false;
 }
 
+async function clearNativeSpeechListeners(): Promise<void> {
+  const old = nativeSpeechListeners;
+  nativeSpeechListeners = [];
+  for (const h of old) {
+    try {
+      h?.remove?.();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+async function stopNativeSpeechSession(): Promise<void> {
+  usingNativeSpeech = false;
+  await clearNativeSpeechListeners();
+  const plugin = getVoicePlugin();
+  if (plugin && typeof plugin.stopNativeSpeech === 'function') {
+    try {
+      await plugin.stopNativeSpeech();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+function handleRecognizedPhrase(txtRaw: string, isFinal: boolean): void {
+  const txt = String(txtRaw || '').trim();
+  if (!txt) return;
+  if (isFinal) {
+    sessionFinalCount++;
+    const nowSec = getCurrentVideoTime();
+    const cueStart = activeCueStartSec !== null ? activeCueStartSec : Math.max(0, nowSec - 1.5);
+    cues.push({
+      startSec: cueStart,
+      endSec: Math.max(cueStart + 0.8, nowSec),
+      text: txt,
+    });
+    if (cues.length > 5000) cues = cues.slice(-5000);
+    activeCueStartSec = null;
+    lastFinalText = txt;
+    lastInterimText = '';
+    scheduleFadeClear();
+    updateOverlay();
+    emitState();
+  } else {
+    if (activeCueStartSec === null) {
+      activeCueStartSec = getCurrentVideoTime();
+    }
+    if (clearFadeTimer !== null) {
+      window.clearTimeout(clearFadeTimer);
+      clearFadeTimer = null;
+    }
+    lastInterimText = txt;
+    updateOverlay();
+  }
+}
+
+async function beginNativeSpeechSession(): Promise<void> {
+  const plugin = getVoicePlugin();
+  if (!plugin || typeof plugin.startNativeSpeech !== 'function') {
+    isDesiredOn = false;
+    isListening = false;
+    lastStatusText = 'Live Captions not supported here';
+    updateOverlay();
+    emitState();
+    return;
+  }
+
+  destroyRecognitionInstance();
+  await clearNativeSpeechListeners();
+  usingNativeSpeech = true;
+
+  if (typeof plugin.addListener === 'function') {
+    try {
+      const h1 = await Promise.resolve(
+        plugin.addListener('liveCaptionResult', (ev) => {
+          if (!isDesiredOn) return;
+          const text = typeof ev?.text === 'string' ? ev.text : '';
+          const isFinal = Boolean(ev?.isFinal);
+          handleRecognizedPhrase(text, isFinal);
+        }),
+      );
+      if (h1) nativeSpeechListeners.push(h1);
+
+      const h2 = await Promise.resolve(
+        plugin.addListener('liveCaptionError', (ev) => {
+          const err = String(ev?.error || '');
+          if (err === 'not-allowed') {
+            setCachedVoicePerm('denied');
+            isDesiredOn = false;
+            isListening = false;
+            lastStatusText = 'Microphone permission denied';
+            activeOpts.onToast?.(lastStatusText);
+            void stopNativeSpeechSession();
+            updateOverlay();
+            emitState();
+            return;
+          }
+          if (err === 'not-available') {
+            isDesiredOn = false;
+            isListening = false;
+            lastStatusText = 'Speech recognition service unavailable on device';
+            activeOpts.onToast?.('Enable Google / Android Speech Services for Live Captions');
+            void stopNativeSpeechSession();
+            updateOverlay();
+            emitState();
+            return;
+          }
+          isDesiredOn = false;
+          isListening = false;
+          lastStatusText = 'Live CC paused (speech service error)';
+          activeOpts.onToast?.(lastStatusText);
+          void stopNativeSpeechSession();
+          updateOverlay();
+          emitState();
+        }),
+      );
+      if (h2) nativeSpeechListeners.push(h2);
+    } catch {
+      // ignore listener registration error
+    }
+  }
+
+  try {
+    const prefs = getLiveCaptionPrefs();
+    const res = await plugin.startNativeSpeech({ lang: prefs.lang || 'auto' });
+    if (res?.started) {
+      isListening = true;
+      consecutiveErrors = 0;
+      cachedVideoEl = activeOpts.getVideoElement?.() || cachedVideoEl;
+      lastStatusText = 'Live CC listening…';
+      updateOverlay();
+      emitState();
+      return;
+    }
+    const reason = String(res?.reason || '');
+    if (reason === 'not-allowed') {
+      setCachedVoicePerm('denied');
+      lastStatusText = 'Microphone permission denied';
+    } else if (reason === 'not-available') {
+      lastStatusText = 'Android Speech Service not available on this device';
+    } else {
+      lastStatusText = 'Could not start Live Captions';
+    }
+    isDesiredOn = false;
+    isListening = false;
+    activeOpts.onToast?.(lastStatusText);
+    await clearNativeSpeechListeners();
+    usingNativeSpeech = false;
+    updateOverlay();
+    emitState();
+  } catch {
+    isDesiredOn = false;
+    isListening = false;
+    usingNativeSpeech = false;
+    lastStatusText = 'Could not start Live Captions';
+    activeOpts.onToast?.(lastStatusText);
+    updateOverlay();
+    emitState();
+  }
+}
+
 function restartRecognitionSoon(delayMs = 250, forceReset = false): void {
   clearRestartTimer();
   if (!isDesiredOn) return;
+  if (usingNativeSpeech) {
+    restartTimer = window.setTimeout(() => {
+      restartTimer = null;
+      if (isDesiredOn) {
+        void stopNativeSpeechSession().then(() => {
+          if (isDesiredOn) void beginNativeSpeechSession();
+        });
+      }
+    }, delayMs);
+    return;
+  }
   if (forceReset) destroyRecognitionInstance();
   restartTimer = window.setTimeout(() => {
     restartTimer = null;
@@ -816,6 +1228,9 @@ function beginRecognitionSession(): void {
         return;
       }
       if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') {
+        if (err === 'not-allowed' || err === 'service-not-allowed') {
+          setCachedVoicePerm('denied');
+        }
         isDesiredOn = false;
         isListening = false;
         lastStatusText = err === 'audio-capture' ? 'No microphone found' : 'Microphone permission denied';
@@ -865,22 +1280,45 @@ function beginRecognitionSession(): void {
   }
 }
 
-export function startLiveCaptions(opts: LiveCaptionOptions = {}): boolean {
+export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<boolean> {
   activeOpts = { ...activeOpts, ...opts };
   if (!isLiveCaptionsSupported()) {
     activeOpts.onToast?.('Live Captions are not supported in this browser/WebView');
     emitState();
     return false;
   }
+
+  // Trigger the OS / browser voice permission prompt directly on user tap before SpeechRecognition starts
+  if (voicePermCache !== 'granted') {
+    const req = await requestVoicePermission({ onToast: activeOpts.onToast });
+    if (!req.granted) {
+      isDesiredOn = false;
+      isListening = false;
+      lastStatusText =
+        req.state === 'denied' ? 'Microphone permission blocked' : 'Allow voice permission to start';
+      updateOverlay();
+      emitState();
+      return false;
+    }
+  }
+
   injectStyles();
   isDesiredOn = true;
   consecutiveErrors = 0;
   lastStatusText = 'Starting Live CC…';
   updateOverlay();
   emitState();
-  beginRecognitionSession();
-  activeOpts.onToast?.('Live Captions On (listening via mic)');
-  return true;
+
+  // Prefer native Android SpeechRecognizer on Android APK (WebView lacks Web Speech API)
+  if (!getSpeechCtor() && hasNativeAndroidSpeech()) {
+    await beginNativeSpeechSession();
+  } else {
+    beginRecognitionSession();
+  }
+  if (isDesiredOn) {
+    activeOpts.onToast?.('Live Captions On (listening via mic)');
+  }
+  return isDesiredOn;
 }
 
 export function stopLiveCaptions(silent = false): void {
@@ -893,6 +1331,9 @@ export function stopLiveCaptions(silent = false): void {
     clearFadeTimer = null;
   }
   destroyRecognitionInstance();
+  if (usingNativeSpeech || hasNativeAndroidSpeech()) {
+    void stopNativeSpeechSession();
+  }
   lastFinalText = '';
   lastInterimText = '';
   activeCueStartSec = null;
@@ -903,7 +1344,7 @@ export function stopLiveCaptions(silent = false): void {
   }
 }
 
-export function toggleLiveCaptions(opts: LiveCaptionOptions = {}): boolean {
+export async function toggleLiveCaptions(opts: LiveCaptionOptions = {}): Promise<boolean> {
   if (opts && Object.keys(opts).length > 0) {
     activeOpts = { ...activeOpts, ...opts };
   }
@@ -968,15 +1409,67 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
         ? 'Stop Live Captions'
         : 'Start Live Captions';
     toggleBtn.onclick = () => {
-      toggleLiveCaptions();
-      renderSheet();
+      void toggleLiveCaptions().then(() => renderSheet());
     };
     sheet.appendChild(toggleBtn);
+
+    // Voice / Microphone permission status + action row
+    const permState = getCachedVoicePermission();
+    const permCard = document.createElement('div');
+    permCard.className = 'nxlc-perm-card';
+    const permLeft = document.createElement('div');
+    const permTitleRow = document.createElement('div');
+    permTitleRow.style.display = 'flex';
+    permTitleRow.style.alignItems = 'center';
+    permTitleRow.style.gap = '8px';
+    const permTitle = document.createElement('span');
+    permTitle.className = 'nxlc-inline-title';
+    permTitle.textContent = 'Voice Permission';
+    const permBadge = document.createElement('span');
+    permBadge.className = 'nxlc-perm-badge';
+    permBadge.dataset.state = permState;
+    permBadge.textContent = getVoicePermissionLabel(permState);
+    permTitleRow.append(permTitle, permBadge);
+    const permSub = document.createElement('div');
+    permSub.className = 'nxlc-inline-sub';
+    permSub.textContent =
+      permState === 'granted'
+        ? 'Microphone ready for live speech captions'
+        : permState === 'denied'
+          ? 'Blocked — tap Allow or open App Settings'
+          : 'Required before speech recognition starts';
+    permLeft.append(permTitleRow, permSub);
+
+    const permActions = document.createElement('div');
+    permActions.className = 'nxlc-inline-btns';
+    if (permState !== 'granted') {
+      const allowBtn = document.createElement('button');
+      allowBtn.type = 'button';
+      allowBtn.className = 'nxlc-inline-btn';
+      allowBtn.dataset.active = 'true';
+      allowBtn.textContent = 'Allow Voice';
+      allowBtn.onclick = () => {
+        void requestVoicePermission({ onToast: activeOpts.onToast }).then(() => renderSheet());
+      };
+      permActions.appendChild(allowBtn);
+    }
+    if (permState === 'denied' && getVoicePlugin()?.openVoiceAppSettings) {
+      const appSetBtn = document.createElement('button');
+      appSetBtn.type = 'button';
+      appSetBtn.className = 'nxlc-inline-btn';
+      appSetBtn.textContent = 'App Settings';
+      appSetBtn.onclick = () => {
+        void openVoiceAppSettings();
+      };
+      permActions.appendChild(appSetBtn);
+    }
+    permCard.append(permLeft, permActions);
+    sheet.appendChild(permCard);
 
     const note = document.createElement('div');
     note.className = 'nxlc-note';
     note.textContent =
-      'Uses browser speech recognition via the microphone, which sends audio to the speech server and can have a ~0.5–2s delay. For instant offline captions (even with headphones), turn on Windows 11 Live Captions (Win+Ctrl+L), Chrome Live Caption, or Android Live Caption.';
+      'Uses device speech recognition via voice/microphone permission (~0.5–2s delay). For instant offline captions (even with headphones), turn on Windows 11 Live Captions (Win+Ctrl+L), Chrome Live Caption, or Android Live Caption.';
     sheet.appendChild(note);
 
     // Language
@@ -1113,15 +1606,18 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
   renderSheet();
   backdrop.appendChild(sheet);
   document.body.appendChild(backdrop);
+  void checkVoicePermission();
 
   const onState = () => {
     if (!document.getElementById(PANEL_ID)) {
       window.removeEventListener(STATE_EVENT, onState);
+      window.removeEventListener(VOICE_PERM_EVENT, onState);
       return;
     }
     renderSheet();
   };
   window.addEventListener(STATE_EVENT, onState);
+  window.addEventListener(VOICE_PERM_EVENT, onState);
 }
 
 /**
@@ -1146,6 +1642,7 @@ export function mountLiveCaptionsModalSection(
     const row = document.createElement('div');
     row.className = 'nxlc-inline-row';
 
+    const permState = getCachedVoicePermission();
     const info = document.createElement('div');
     const title = document.createElement('div');
     title.className = 'nxlc-inline-title';
@@ -1156,11 +1653,31 @@ export function mountLiveCaptionsModalSection(
       ? 'Not supported in this browser'
       : isDesiredOn
         ? `On · ${cues.length} line${cues.length === 1 ? '' : 's'} captured`
-        : 'Real-time captions & .SRT export';
+        : permState === 'granted'
+          ? 'Voice allowed · Ready for real-time captions'
+          : permState === 'denied'
+            ? 'Voice permission blocked — tap Allow Voice'
+            : 'Real-time captions & .SRT export';
     info.append(title, sub);
 
     const btns = document.createElement('div');
     btns.className = 'nxlc-inline-btns';
+
+    if (permState !== 'granted') {
+      const pBtn = document.createElement('button');
+      pBtn.type = 'button';
+      pBtn.className = 'nxlc-inline-btn';
+      pBtn.dataset.active = 'true';
+      pBtn.textContent = permState === 'denied' && getVoicePlugin()?.openVoiceAppSettings ? 'App Settings' : 'Allow Voice Permission';
+      pBtn.onclick = () => {
+        if (permState === 'denied' && getVoicePlugin()?.openVoiceAppSettings) {
+          void openVoiceAppSettings();
+        } else {
+          void requestVoicePermission({ onToast: activeOpts.onToast }).then(() => render());
+        }
+      };
+      btns.appendChild(pBtn);
+    }
 
     const tBtn = document.createElement('button');
     tBtn.type = 'button';
@@ -1169,8 +1686,7 @@ export function mountLiveCaptionsModalSection(
     tBtn.disabled = !isLiveCaptionsSupported();
     tBtn.textContent = isDesiredOn ? 'Stop' : 'Start';
     tBtn.onclick = () => {
-      toggleLiveCaptions(opts);
-      render();
+      void toggleLiveCaptions(opts).then(() => render());
     };
 
     const sBtn = document.createElement('button');
@@ -1186,12 +1702,15 @@ export function mountLiveCaptionsModalSection(
   };
 
   render();
+  void checkVoicePermission();
   const onState = () => {
     if (!host.isConnected) {
       window.removeEventListener(STATE_EVENT, onState);
+      window.removeEventListener(VOICE_PERM_EVENT, onState);
       return;
     }
     render();
   };
   window.addEventListener(STATE_EVENT, onState);
+  window.addEventListener(VOICE_PERM_EVENT, onState);
 }

@@ -30,6 +30,9 @@ export interface SettingsTabActions {
   openDataSaver: () => void;
   openPcWorkflow: () => void;
   openPermissions: () => void;
+  getVoicePermissionLabel?: () => string;
+  requestVoicePermission?: () => void;
+  openVoiceAppSettings?: () => void;
   openGestureSecurity: () => void;
   exportBackup: () => void;
   importBackupFile: (file: File) => void;
@@ -456,6 +459,7 @@ function updateDynamicValues(host: HTMLElement): void {
   setTxt('[data-nxset-badge-theme]', actions.getThemeLabel());
   setTxt('[data-nxset-badge-lock]', actions.getLockScreenEnabled() ? 'On' : 'Off');
   setTxt('[data-nxset-badge-vault]', actions.getGestureLockEnabled() ? 'On' : 'Off');
+  setTxt('[data-nxset-badge-voice]', actions.getVoicePermissionLabel ? actions.getVoicePermissionLabel() : 'Ask');
   setTxt('[data-nxset-badge-lib]', `${songs + vids + actions.getPdfCount()} files`);
   syncHwToggleUI(host);
   syncOledToggleUI(host);
@@ -1174,6 +1178,7 @@ const ICONS = {
   chip: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="2" x2="9" y2="6"/><line x1="15" y1="2" x2="15" y2="6"/><line x1="9" y1="18" x2="9" y2="22"/><line x1="15" y1="18" x2="15" y2="22"/><line x1="2" y1="9" x2="6" y2="9"/><line x1="2" y1="15" x2="6" y2="15"/><line x1="18" y1="9" x2="22" y2="9"/><line x1="18" y1="15" x2="22" y2="15"/></svg>`,
   camera: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>`,
   moon: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
+  mic: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>`,
   search: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
 };
 
@@ -1217,6 +1222,7 @@ const SETTING_ALIAS_RULES: SettingAliasRule[] = [
   { match: ['auto-backup'], aliases: 'auto backup notify reminder days schedule automatic save notification alert' },
   { match: ['lock-screen'], aliases: 'lock screen wallpaper swipe controls above lockscreen notification' },
   { match: ['permissions', 'all files'], aliases: 'storage permission all files access allow gallery downloads music photos videos display over other apps' },
+  { match: ['voice', 'microphone', 'live captions'], aliases: 'voice permission microphone audio speech recognition live captions cc record_audio allow' },
 ];
 
 function enhanceTextWithAliases(raw: string): string {
@@ -1387,6 +1393,26 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       icon: 'folder',
       keywords: 'permissions storage all files access gallery downloads music photos videos display over other apps',
       run: () => actions?.openPermissions(),
+    },
+    {
+      id: 'voice-permission-deep',
+      title: 'Voice & Microphone Permission',
+      sub: 'Allow microphone & voice access for Live Captions',
+      badge: actions?.getVoicePermissionLabel ? actions.getVoicePermissionLabel() : 'Voice',
+      icon: 'mic',
+      keywords: 'voice permission microphone speech live captions cc audio record allow',
+      modalOnly: true,
+      run: () => {
+        const cur = actions?.getVoicePermissionLabel?.();
+        const hub = openHub();
+        if (cur === 'Blocked' && hub?.openVoiceAppSettings) {
+          void Promise.resolve(hub.openVoiceAppSettings()).then((opened) => {
+            if (!opened) actions?.requestVoicePermission?.();
+          });
+        } else {
+          actions?.requestVoicePermission?.();
+        }
+      },
     },
     {
       id: 'vault-deep',
@@ -2083,6 +2109,17 @@ export function mountSettingsTab(host: HTMLElement | null): void {
           <span class="nxset-badge">Manage</span>
         </button>
 
+        <button type="button" class="nxset-row" data-act="voice-permission">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic">${ICONS.mic}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Voice &amp; Microphone Permission</span>
+              <span class="nxset-row-sub">Allow voice &amp; speech recognition for Live Captions</span>
+            </span>
+          </span>
+          <span class="nxset-badge" data-nxset-badge-voice>${actions?.getVoicePermissionLabel ? actions.getVoicePermissionLabel() : 'Ask'}</span>
+        </button>
+
         <button type="button" class="nxset-row" data-act="vault">
           <span class="nxset-row-left">
             <span class="nxset-row-ic amber">${ICONS.shield}</span>
@@ -2161,6 +2198,17 @@ export function mountSettingsTab(host: HTMLElement | null): void {
   bind('[data-act="data-saver"]', () => actions?.openDataSaver());
   bind('[data-act="pc-workflow"]', () => actions?.openPcWorkflow());
   bind('[data-act="permissions"]', () => actions?.openPermissions());
+  bind('[data-act="voice-permission"]', () => {
+    const cur = actions?.getVoicePermissionLabel?.();
+    const hub = (window as any).__NEXUS_HUB__;
+    if (cur === 'Blocked' && hub?.openVoiceAppSettings) {
+      void Promise.resolve(hub.openVoiceAppSettings()).then((opened) => {
+        if (!opened) actions?.requestVoicePermission?.();
+      });
+    } else {
+      actions?.requestVoicePermission?.();
+    }
+  });
   bind('[data-act="vault"]', () => actions?.openGestureSecurity());
   bind('[data-act="export-backup"]', () => actions?.exportBackup());
   bind('[data-act="restore-backup"]', () => {
@@ -2203,6 +2251,14 @@ export function mountSettingsTab(host: HTMLElement | null): void {
 
   bindHwEventsOnce();
   bindOledEventsOnce();
+  if (typeof window !== 'undefined' && !(host as any).__nxVoicePermBound) {
+    (host as any).__nxVoicePermBound = true;
+    window.addEventListener('nexus:voice-perm-updated', () => {
+      if (activeHost && document.body.contains(activeHost)) {
+        updateDynamicValues(activeHost);
+      }
+    });
+  }
   wireSettingsSearch(host, 'tab');
   updateDynamicValues(host);
   void fetchStorageQuota(host);

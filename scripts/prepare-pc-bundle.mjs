@@ -534,7 +534,14 @@ if (!gotLock) {
     try {
       try { session.defaultSession.setPermissionCheckHandler(() => true); } catch {}
       session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-        if (permission === 'persistent-storage' || permission === 'storage-access' || permission === 'media') {
+        if (
+          permission === 'persistent-storage' ||
+          permission === 'storage-access' ||
+          permission === 'media' ||
+          permission === 'audioCapture' ||
+          permission === 'microphone' ||
+          permission === 'speech-recognition'
+        ) {
           callback(true);
           return;
         }

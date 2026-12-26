@@ -127,12 +127,17 @@ import {
   setLibraryStatsProvider,
 } from './nexusLibraryStats';
 import {
+  checkVoicePermission,
   closeLiveCaptionsPanel,
   exportLiveCaptionsSrt,
+  getCachedVoicePermission,
+  getVoicePermissionLabel,
   isLiveCaptionsActive,
   isLiveCaptionsSupported,
   mountLiveCaptionsModalSection,
   openLiveCaptionsPanel,
+  openVoiceAppSettings,
+  requestVoicePermission,
   startLiveCaptions,
   stopLiveCaptions,
   toggleLiveCaptions,
@@ -4325,6 +4330,13 @@ function syncAppState(snapshot: HubAppSnapshot): void {
         onToast: (m: string) => appState?.showToast(m),
       }),
     openPermissions: () => appState?.openPermissions(),
+    getVoicePermissionLabel: () => getVoicePermissionLabel(getCachedVoicePermission()),
+    requestVoicePermission: () => {
+      void requestVoicePermission({ onToast: (msg: string) => appState?.showToast(msg) });
+    },
+    openVoiceAppSettings: () => {
+      void openVoiceAppSettings();
+    },
     openGestureSecurity: () => appState?.openGestureSecurity(),
     exportBackup: () => appState?.onExportBackup?.(),
     importBackupFile: (file: File) => appState?.onImportBackupFile?.(file),
@@ -5073,6 +5085,15 @@ export function initNexusQuickHub(): void {
     closeLiveCaptionsPanel,
     exportLiveCaptionsSrt,
     mountLiveCaptionsModalSection,
+    checkVoicePermission,
+    requestVoicePermission: (opts?: { silent?: boolean; onToast?: (m: string) => void }) =>
+      requestVoicePermission({
+        silent: opts?.silent,
+        onToast: opts?.onToast || ((m: string) => appState?.showToast(m)),
+      }),
+    getVoicePermissionState: () => getCachedVoicePermission(),
+    getVoicePermissionLabel: () => getVoicePermissionLabel(getCachedVoicePermission()),
+    openVoiceAppSettings,
     openVideoBatchModal,
     closeVideoBatchModal,
     enqueueVideoBatch,

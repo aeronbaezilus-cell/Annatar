@@ -4385,6 +4385,19 @@ async function main() {
   if (!html.includes(subHeadOrig)) throw new Error('Missing Step 81 Subtitles modal Live CC hook');
   html = html.replace(subHeadOrig, subHeadPatch);
 
+  // Step 82: Add Voice & microphone permission row inside THE RECONING OF ALL THINGS (vT) permissions modal
+  const vtStateOrig = 'let C=(0,L.useRef)(null),w=(0,L.useRef)(null),T=(0,L.useRef)(null);if(!e)return null;';
+  const vtStatePatch =
+    'let C=(0,L.useRef)(null),w=(0,L.useRef)(null),T=(0,L.useRef)(null),[nxVoicePerm,nxSetVoicePerm]=(0,L.useState)(()=>(typeof window<`u`&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.getVoicePermissionState)?window.__NEXUS_HUB__.getVoicePermissionState():`prompt`);(0,L.useEffect)(()=>{let onVp=ev=>{try{nxSetVoicePerm((ev&&ev.detail&&ev.detail.state)||((window.__NEXUS_HUB__&&window.__NEXUS_HUB__.getVoicePermissionState)?window.__NEXUS_HUB__.getVoicePermissionState():`prompt`))}catch{}};window.addEventListener(`nexus:voice-perm-updated`,onVp);if(e&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.checkVoicePermission){window.__NEXUS_HUB__.checkVoicePermission().then(st=>{if(st)nxSetVoicePerm(st)}).catch(()=>{})}return()=>window.removeEventListener(`nexus:voice-perm-updated`,onVp)},[e]);if(!e)return null;';
+  if (!html.includes(vtStateOrig)) throw new Error('Missing Step 82 vT state hook');
+  html = html.replace(vtStateOrig, vtStatePatch);
+
+  const vtOverlayOrig = 'Display over other apps`}),(0,$.jsx)(`p`,{className:`text-xs text-zinc-400`,children:n.displayOverOtherApps?`Floating mini-player overlay active across other apps`:`Tap to grant overlay access & float player controls`})]})]}),(0,$.jsx)(`span`,{className:`h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors ${n.displayOverOtherApps?`bg-amber-300`:`bg-zinc-700`}`,children:(0,$.jsx)(`span`,{className:`block h-5 w-5 rounded-full bg-zinc-950 transition-transform ${n.displayOverOtherApps?`translate-x-5`:`translate-x-0`}`})})]}),';
+  const vtVoiceRow =
+    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{let hub=window.__NEXUS_HUB__;if(!hub)return;if(nxVoicePerm===`denied`&&hub.openVoiceAppSettings){hub.openVoiceAppSettings().then(ok=>{if(!ok&&hub.requestVoicePermission)hub.requestVoicePermission()}).catch(()=>{hub.requestVoicePermission&&hub.requestVoicePermission()})}else if(hub.requestVoicePermission){hub.requestVoicePermission()}},className:`flex w-full min-h-[56px] items-center justify-between gap-4 rounded-xl px-2 py-2 text-left hover:bg-zinc-900/70`,children:[(0,$.jsxs)(`div`,{className:`flex items-center gap-4`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-5 w-5 shrink-0 text-zinc-300`,children:[(0,$.jsx)(`path`,{d:`M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z`}),(0,$.jsx)(`path`,{d:`M19 10v2a7 7 0 0 1-14 0v-2`}),(0,$.jsx)(`line`,{x1:12,y1:19,x2:12,y2:23}),(0,$.jsx)(`line`,{x1:8,y1:23,x2:16,y2:23})]}),(0,$.jsxs)(`div`,{children:[(0,$.jsx)(`p`,{className:`text-base text-zinc-100`,children:`Voice & microphone`}),(0,$.jsx)(`p`,{className:`text-xs text-zinc-400`,children:nxVoicePerm===`granted`?`Allowed for Live Captions & speech recognition`:nxVoicePerm===`denied`?`Blocked — tap to request or open app settings`:`Tap to allow microphone & voice access`})]})]}),(0,$.jsx)(`span`,{className:`h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors ${nxVoicePerm===`granted`?`bg-amber-300`:`bg-zinc-700`}`,children:(0,$.jsx)(`span`,{className:`block h-5 w-5 rounded-full bg-zinc-950 transition-transform ${nxVoicePerm===`granted`?`translate-x-5`:`translate-x-0`}`})})]}),';
+  if (!html.includes(vtOverlayOrig)) throw new Error('Missing Step 82 vT Display over other apps hook');
+  html = html.replace(vtOverlayOrig, vtOverlayOrig + vtVoiceRow);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
