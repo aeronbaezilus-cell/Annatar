@@ -4223,6 +4223,41 @@ async function main() {
   if (!html.includes(batchStateOrig)) throw new Error('Missing Step 77 importVideoBatchChunk state hook');
   html = html.replace(batchStateOrig, batchStatePatch);
 
+  // Step 78: Enforce duplicate-title deduplication across Android APK native scanner (A9) and all rescan paths ($n)
+  const dkAnchor = 'function __nxHasSrc(x){return!!(x&&(x.nativeUrl||x.nativePath||x.file||x.opfsName||x.handle))}';
+  const dkPatch =
+    'function __nxHasSrc(x){return!!(x&&(x.nativeUrl||x.nativePath||x.file||x.opfsName||x.handle))}function __nxDedupeByTitle(list){if(!Array.isArray(list)||list.length===0)return[];let m=new Map,bt=new Map;for(let x of list){if(!x||!x.id||m.has(x.id))continue;let tk=__nxTitleKey(x.name,x.category),pid=bt.get(tk);if(pid){let pv=m.get(pid);if(pv&&!__nxHasSrc(pv)&&__nxHasSrc(x))m.delete(pid);else continue}m.set(x.id,x),bt.set(tk,x.id)}return Array.from(m.values())}';
+  if (!html.includes(dkAnchor)) throw new Error('Missing Step 78 __nxDedupeByTitle anchor');
+  html = html.replace(dkAnchor, dkPatch);
+
+  // 78a. Deduplicate A9() native Android scan results
+  const a9DedupOrig = 'return{entries:e.files.map(e=>({id:`native:${e.relativePath}`,';
+  const a9DedupPatch = 'return{entries:__nxDedupeByTitle(e.files.map(e=>({id:`native:${e.relativePath}`,';
+  if (!html.includes(a9DedupOrig)) throw new Error('Missing Step 78 A9() entries hook');
+  html = html.replace(a9DedupOrig, a9DedupPatch);
+  const a9EndOrig = 'is4k:typeof e.is4k==`boolean`?e.is4k:void 0})).filter(e=>n||e.category!==`video`||!!e.filesManagerOnly)';
+  const a9EndPatch = 'is4k:typeof e.is4k==`boolean`?e.is4k:void 0}))).filter(e=>n||e.category!==`video`||!!e.filesManagerOnly)';
+  if (!html.includes(a9EndOrig)) throw new Error('Missing Step 78 A9() entries close hook');
+  html = html.replace(a9EndOrig, a9EndPatch);
+
+  // 78b. Deduplicate Android rescan path in $n
+  const rescanAndOrig = 'o=n.length>0?[...e.entries,...n]:e.entries,s=n.map(e=>e.folderPath).filter(Boolean);h(o),';
+  const rescanAndPatch = 'o=__nxDedupeByTitle(n.length>0?[...e.entries,...n]:e.entries),s=n.map(e=>e.folderPath).filter(Boolean);h(o),';
+  if (!html.includes(rescanAndOrig)) throw new Error('Missing Step 78 Android $n rescan hook');
+  html = html.replace(rescanAndOrig, rescanAndPatch);
+
+  // 78c. Deduplicate PC native dir rescan path in $n
+  const rescanPcOrig = '__d=__nonFs.length>0?[...__fe,...__nonFs]:__fe;h(__d),';
+  const rescanPcPatch = '__d=__nxDedupeByTitle(__nonFs.length>0?[...__fe,...__nonFs]:__fe);h(__d),';
+  if (!html.includes(rescanPcOrig)) throw new Error('Missing Step 78 PC $n rescan hook');
+  html = html.replace(rescanPcOrig, rescanPcPatch);
+
+  // 78d. Deduplicate DirectoryHandle rescan path in $n
+  const rescanFsOrig = 'd=s.length>0?[...n,...s]:n,f=s.map(e=>e.folderPath).filter(Boolean);';
+  const rescanFsPatch = 'd=__nxDedupeByTitle(s.length>0?[...n,...s]:n),f=s.map(e=>e.folderPath).filter(Boolean);';
+  if (!html.includes(rescanFsOrig)) throw new Error('Missing Step 78 FS $n rescan hook');
+  html = html.replace(rescanFsOrig, rescanFsPatch);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,

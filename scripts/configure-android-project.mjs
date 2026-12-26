@@ -3119,8 +3119,37 @@ public class InternalStoragePlugin extends Plugin {
                 queryMediaStore(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, false, rootPath, filesByPath, foldersSet);
             }
 
-            JSArray filesArr = new JSArray();
+            Map<String, JSObject> dedupedByTitle = new LinkedHashMap<>();
             for (JSObject item : filesByPath.values()) {
+                String iName = item.optString("name", "");
+                String iMime = item.optString("mimeType", "").toLowerCase();
+                String base = iName.trim().replaceFirst("\\\\.[a-zA-Z0-9]{1,8}$", "").trim().toLowerCase().replaceAll("\\\\s+", " ");
+                String cat = "other";
+                if (iMime.startsWith("video/") || iName.toLowerCase().matches(".*\\\\.(mp4|m4v|mkv|webm|mov|avi|wmv|flv|ogv|ts|m2ts|mts|mpg|mpeg|3gp)$")) {
+                    cat = "video";
+                } else if (iMime.startsWith("audio/") || iName.toLowerCase().matches(".*\\\\.(mp3|m4a|m4b|aac|ogg|opus|flac|wav|wma|amr|alac|aiff)$")) {
+                    cat = "audio";
+                } else if (iMime.equals("application/pdf") || iName.toLowerCase().endsWith(".pdf")) {
+                    cat = "pdf";
+                }
+                if (base.isEmpty() || "other".equals(cat)) {
+                    dedupedByTitle.put(item.optString("absolutePath", iName), item);
+                    continue;
+                }
+                String titleKey = cat + ":" + base;
+                JSObject existing = dedupedByTitle.get(titleKey);
+                if (existing == null) {
+                    dedupedByTitle.put(titleKey, item);
+                } else {
+                    boolean existingHasDur = existing.optDouble("durationSec", 0.0) > 0.0;
+                    boolean newHasDur = item.optDouble("durationSec", 0.0) > 0.0;
+                    if (!existingHasDur && newHasDur) {
+                        dedupedByTitle.put(titleKey, item);
+                    }
+                }
+            }
+            JSArray filesArr = new JSArray();
+            for (JSObject item : dedupedByTitle.values()) {
                 filesArr.put(item);
             }
             JSArray foldersArr = new JSArray();
