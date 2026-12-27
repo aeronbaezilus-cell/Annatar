@@ -1270,7 +1270,7 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       sub: '4K Photo, GIF, MP3, Batch Import, Slowed+Reverb & Stats',
       badge: 'Tools',
       icon: 'spark',
-      keywords: 'tools drawer hub converter mp3 gif 4k batch slowed reverb transcript stats recap free memory',
+      keywords: 'tools drawer hub converter mp3 gif 4k batch slowed reverb stats recap free memory',
       modalOnly: true,
       run: () => {
         const hub = openHub();

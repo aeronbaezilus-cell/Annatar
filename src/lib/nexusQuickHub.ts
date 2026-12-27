@@ -63,11 +63,6 @@ import {
   setSmartVideoQueue,
 } from './nexusSmartPick';
 import {
-  closeAudioTranscript,
-  openAudioTranscript,
-  syncTranscriptTrackState,
-} from './nexusAudioTranscript';
-import {
   addTrackIdToActiveYear,
   closeSongsOfYearModal,
   getSotyActiveYearSummary,
@@ -4618,7 +4613,6 @@ function openToolsDrawer(): void {
       return next;
     },
     openBatchVideoImport: () => openVideoBatchModal(),
-    openAudioTranscript: () => openAudioTranscript(),
     openSongsOfYear: () => openSongsOfYearModal(),
     openLibraryStats: () => openLibraryStatsPage(),
     openMonthlyRecap: () => openMonthlyRecapModal(),
@@ -5008,9 +5002,6 @@ export function initNexusQuickHub(): void {
     getSmartVideoQueuePrev,
     clearSmartVideoQueue,
     getSmartVideoQueueStatus,
-    syncTranscriptTrackState,
-    openAudioTranscript,
-    closeAudioTranscript,
     openSongsOfYearModal,
     closeSongsOfYearModal,
     addTrackToSongsOfYear: addTrackIdToActiveYear,

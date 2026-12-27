@@ -2997,31 +2997,6 @@ async function main() {
       'onSelectVideo:e=>ri(e),onClose:()=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.clearSmartVideoQueue&&window.__NEXUS_HUB__.clearSmartVideoQueue()}catch{}ri(null)}',
     ],
     [
-      'De live Audio Transcript state sync effect',
-      'ha=(0,L.useMemo)(()=>!rn||!Kn||Wr!==`lyrics`||Kr||!ma.hasTimestamps?-1:SE(ma.lines,f),[rn,Kn,Wr,Kr,ma,f]);(0,L.useEffect)(()=>{ha>=0&&ti.current&&ti.current.scrollIntoView({behavior:`smooth`,block:`center`})},[ha]);',
-      'ha=(0,L.useMemo)(()=>!rn||!Kn||Wr!==`lyrics`||Kr||!ma.hasTimestamps?-1:SE(ma.lines,f),[rn,Kn,Wr,Kr,ma,f]);(0,L.useEffect)(()=>{ha>=0&&ti.current&&ti.current.scrollIntoView({behavior:`smooth`,block:`center`})},[ha]),(0,L.useEffect)(()=>{let __nh=typeof window<`u`?window.__NEXUS_HUB__:null;__nh&&__nh.syncTranscriptTrackState&&__nh.syncTranscriptTrackState({trackId:u,title:oa?oa.title:``,artist:oa?oa.artist:``,entry:aa,existingText:pa,onSeek:B,onSaveLyrics:Ae,getAudioFile:m9,onToast:Nt})},[u,oa,aa,pa,B,Ae,Nt]);',
-    ],
-    [
-      'Mobile Now Playing Lyrics button opens Audio Transcript',
-      'onClick:()=>Fi(aa,!1),"aria-label":`Lyrics`,title:`Lyrics`,"data-hud-active":(Vt=oa.lyrics)!=null&&Vt.trim()?`true`:`false`,className:`nexus-hud-np-c2btn flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-black/10`,style:{color:(Vt=oa.lyrics)!=null&&Vt.trim()?X.accentLight:Z.mutedText},children:(0,$.jsx)(Be,{className:`h-4.5 w-4.5`})}),',
-      'onClick:()=>{let __nh=typeof window<`u`?window.__NEXUS_HUB__:null;__nh&&__nh.openAudioTranscript?__nh.openAudioTranscript():Fi(aa,!1)},"aria-label":`Audio Transcript`,title:`Audio Transcript`,"data-hud-active":(Vt=oa.lyrics)!=null&&Vt.trim()?`true`:`false`,className:`nexus-hud-np-c2btn flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-black/10`,style:{color:(Vt=oa.lyrics)!=null&&Vt.trim()?X.accentLight:Z.mutedText},children:(0,$.jsx)(Be,{className:`h-4.5 w-4.5`})}),',
-    ],
-    [
-      'PC player bar Transcript button beside Lyrics',
-      'onClick:()=>{Gr(`lyrics`),qn(!0)},"aria-label":`Open studio lyrics`,title:`Lyrics`,className:`flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-white/10`,style:{color:(Pt=oa.lyrics)!=null&&Pt.trim()?X.accentLight:Z.mutedText},children:(0,$.jsx)(Be,{className:`h-4 w-4`})}),',
-      'onClick:()=>{Gr(`lyrics`),qn(!0)},"aria-label":`Open studio lyrics`,title:`Lyrics`,className:`flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-white/10`,style:{color:(Pt=oa.lyrics)!=null&&Pt.trim()?X.accentLight:Z.mutedText},children:(0,$.jsx)(Be,{className:`h-4 w-4`})}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openAudioTranscript&&window.__NEXUS_HUB__.openAudioTranscript()}catch{}},"aria-label":`Audio Transcript`,title:`Transcribe exact audio`,className:`flex h-8 items-center justify-center rounded-lg border px-2 font-mono text-[10px] font-bold uppercase tracking-wide transition-colors hover:bg-white/10`,style:{borderColor:Z.subtleBorder,color:Z.mutedText},children:`Transcript`}),',
-    ],
-    [
-      'PC Studio Lyrics toolbar Transcript button',
-      'Wr===`lyrics`?(0,$.jsxs)(`div`,{className:`flex items-center gap-1.5`,children:[',
-      'Wr===`lyrics`?(0,$.jsxs)(`div`,{className:`flex items-center gap-1.5`,children:[(0,$.jsx)(`button`,{type:`button`,onClick:()=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openAudioTranscript&&window.__NEXUS_HUB__.openAudioTranscript()}catch{}},className:`flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-semibold hover:bg-white/10`,style:{borderColor:Z.subtleBorder,color:X.accentLight},title:`Transcribe exact audio`,children:`Transcript`}),',
-    ],
-    [
-      'Mobile Lyrics modal Transcript button',
-      'title:`Import .lrc or .txt lyrics file`,children:[(0,$.jsx)(Zt,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:`.lrc`})]}),',
-      'title:`Import .lrc or .txt lyrics file`,children:[(0,$.jsx)(Zt,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:`.lrc`})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openAudioTranscript&&window.__NEXUS_HUB__.openAudioTranscript()}catch{}},className:`flex h-9 items-center gap-1 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25`,title:`Transcribe exact audio`,children:`Transcript`}),',
-    ],
-    [
       'Song options menu Add to Songs of the Year button',
       '(0,$.jsx)(`span`,{children:(qt=Y(Ln).lyrics)!=null&&qt.trim()?`Lyrics (View / Edit)`:`Add Lyrics`})]}),',
       '(0,$.jsx)(`span`,{children:(qt=Y(Ln).lyrics)!=null&&qt.trim()?`Lyrics (View / Edit)`:`Add Lyrics`})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{let e=Ln.id;Rn(null);try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.addTrackToSongsOfYear&&window.__NEXUS_HUB__.addTrackToSongsOfYear(e)}catch{}},className:`flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-sm text-amber-200 hover:bg-zinc-800`,children:[(0,$.jsx)(`span`,{className:`inline-flex h-4 w-4 items-center justify-center text-amber-400`,children:`★`}),(0,$.jsx)(`span`,{children:`Add to Songs of the Year`})]}),',
@@ -4469,6 +4444,46 @@ async function main() {
   const npFsPatch = 'children:[oa.artist||`<unknown>`,__nxAudioFmtLabel(aa)].filter(Boolean).join(` · `)}),e&&(0,$.jsx)(`p`,{className:`nexus-hud-np-c3';
   if (!html.includes(npFsOrig)) throw new Error('Missing Step 83 Fullscreen NowPlaying format hook');
   html = html.replace(npFsOrig, npFsPatch);
+
+  // Step 84: Make Audiobooks tab match the Songs tab layout (same flat SongRow list, compact toolbar, folder sort & search filter)
+  const abViOrig =
+    'Vi=(0,L.useMemo)(()=>V7(e.filter(e=>!!Y(e).isAudiobook),Fn,{getLabel:e=>Y(e).title,getDateAdded:e=>Y(e).addedAt||e.lastModified,getYear:e=>L7(e,Y(e)).year,getSize:e=>e.size,getPlays:e=>Y(e).playCount,getFileName:e=>e.name}),[e,s,Fn])';
+  const abViPatch =
+    'Vi=(0,L.useMemo)(()=>{let list=e.filter(e=>!!Y(e).isAudiobook);if(Pn.trim()){let q=Pn.toLowerCase();list=list.filter(t=>{let m=Y(t);return m.title.toLowerCase().includes(q)||m.artist.toLowerCase().includes(q)||m.album.toLowerCase().includes(q)||(m.genre||``).toLowerCase().includes(q)||t.name.toLowerCase().includes(q)})}return V7(list,Fn,{getLabel:e=>Y(e).title,getDateAdded:e=>Y(e).addedAt||e.lastModified,getYear:e=>L7(e,Y(e)).year,getSize:e=>e.size,getPlays:e=>Y(e).playCount,getFolderPath:e=>e.folderPath,getFileName:e=>e.name})},[e,s,Fn,Pn])';
+  if (!html.includes(abViOrig)) throw new Error('Missing Step 84 Audiobooks Vi memo hook');
+  html = html.replace(abViOrig, abViPatch);
+
+  const abSlideStart =
+    'Math.abs(qi-2)<=1&&(0,$.jsxs)(`div`,{className:rn?`mx-auto max-w-6xl xl:max-w-7xl px-4`:`mx-auto max-w-3xl`,children:[(0,$.jsxs)(`div`,{className:`sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3 ${v?`bg-black/80`:`bg-[#0b0b0e]/95`}`,children:';
+  const abSlideEnd =
+    '},`book-${e.id}`)})})]})]})}),(0,$.jsx)(`div`,{className:`steady-scroll h-full w-full shrink-0 overflow-y-auto ${aa||Ca.pickMode?rn?`pb-28`:`pb-24`:`pb-6`}`,children:Math.abs(qi-3)<=1';
+  const abStartIdx = html.indexOf(abSlideStart);
+  const abEndIdx = abStartIdx !== -1 ? html.indexOf(abSlideEnd, abStartIdx) : -1;
+  if (abStartIdx === -1 || abEndIdx === -1) throw new Error('Missing Step 84 Audiobooks slide bounds');
+
+  const abSlideReplacement =
+    'Math.abs(qi-2)<=1&&(0,$.jsxs)(`div`,{className:rn?`mx-auto max-w-6xl xl:max-w-7xl px-4`:`mx-auto max-w-3xl`,children:[' +
+      '(0,$.jsxs)(`div`,{className:`flex items-center justify-between gap-2 border-b border-white/[0.06] px-3 py-2`,children:[' +
+        '(0,$.jsxs)(`span`,{className:`truncate font-mono text-[11px] text-zinc-400 tabular-nums`,children:[Vi.length,` `,Vi.length===1?`audiobook`:`audiobooks`]}),' +
+        '(0,$.jsxs)(`div`,{className:`flex shrink-0 items-center gap-1.5`,children:[' +
+          'R&&ae&&(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{jr(``),kr(!0)},title:`Background Ambience Song Mixer`,className:`flex min-h-[34px] max-w-[130px] items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${R.enabled&&R.trackId?`border-sky-400/50 bg-sky-500/15 text-sky-200`:`border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/10`}`,children:[(0,$.jsx)(_t,{className:`h-3 w-3 shrink-0`}),(0,$.jsx)(`span`,{className:`truncate`,children:R.enabled&&R.trackId&&Li[R.trackId]?Y(Li[R.trackId]).title:`Ambience`})]}),' +
+          '(0,$.jsxs)(`button`,{type:`button`,onClick:ga,title:`Default Audiobook Playback Speed`,className:`flex min-h-[34px] items-center rounded-lg border border-white/10 bg-white/[0.04] px-2.5 font-mono text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0 hover:bg-white/10`,style:{color:X.accentLight},children:[j,`×`]}),' +
+          'Ri.length>0&&P&&(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{Tr(``),Dr({}),Cr(!0)},title:`Add Audiobooks from Songs`,className:`flex min-h-[34px] items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-[11px] font-medium text-zinc-200 whitespace-nowrap shrink-0 hover:bg-white/10`,children:[(0,$.jsx)(Et,{className:`h-3 w-3 shrink-0`,style:{color:X.accentLight}}),(0,$.jsx)(`span`,{children:`From Songs`})]}),' +
+          '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{var e;return(e=ai.current)==null?void 0:e.click()},className:`flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 text-[11px] font-semibold whitespace-nowrap shrink-0 hover:opacity-95`,style:{backgroundImage:Fa,color:X.accentContrastText},children:[(0,$.jsx)(Zt,{className:`h-3 w-3 shrink-0`}),(0,$.jsx)(`span`,{children:`Upload`})]})' +
+        ']})' +
+      ']}),' +
+      'Vi.length===0?(0,$.jsxs)(`div`,{className:`px-6 py-16 text-center`,children:[' +
+        '(0,$.jsx)(ge,{className:`mx-auto h-10 w-10 text-zinc-600`}),' +
+        '(0,$.jsx)(`p`,{className:`mt-3 text-sm text-zinc-300`,children:Pn.trim()?`No audiobooks match your search.`:`No audiobooks loaded yet.`}),' +
+        '(0,$.jsx)(`p`,{className:`mx-auto mt-1 max-w-sm text-xs text-zinc-500`,children:`Upload an audiobook or move tracks here from Songs — they stay hidden from the Songs list.`}),' +
+        '!Pn.trim()&&(0,$.jsxs)(`div`,{className:`mt-4 flex flex-wrap items-center justify-center gap-2`,children:[' +
+          'Ri.length>0&&P&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>{Tr(``),Dr({}),Cr(!0)},className:`rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-zinc-100 hover:bg-white/10`,children:`Pick from Songs`}),' +
+          '(0,$.jsx)(`button`,{type:`button`,onClick:()=>{var e;return(e=ai.current)==null?void 0:e.click()},className:`rounded-xl px-4 py-2 text-xs font-semibold`,style:{backgroundImage:Fa,color:X.accentContrastText},children:`Upload Audiobook`})' +
+        ']})' +
+      ']}):(0,$.jsx)(`div`,{className:`divide-y divide-white/[0.06]`,children:Vi.map(e=>mo(e,Hi))})' +
+    ']})}),(0,$.jsx)(`div`,{className:`steady-scroll h-full w-full shrink-0 overflow-y-auto ${aa||Ca.pickMode?rn?`pb-28`:`pb-24`:`pb-6`}`,children:Math.abs(qi-3)<=1';
+
+  html = html.slice(0, abStartIdx) + abSlideReplacement + html.slice(abEndIdx + abSlideEnd.length);
 
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(

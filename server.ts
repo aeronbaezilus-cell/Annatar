@@ -21,7 +21,6 @@ import {
   handleUploadChunk,
 } from './server/videoEngine.ts';
 import { handleAiAnalyze, handleAiStatus } from './server/aiAnalyst.ts';
-import { handleTranscribeAudio } from './server/audioTranscribe.ts';
 import { handleTtsRequest } from './server/tts.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -217,11 +216,6 @@ async function startServer() {
 
   app.get('/api/ai/status', handleAiStatus);
   app.post('/api/ai/analyze', handleAiAnalyze);
-  app.post(
-    '/api/audio/transcribe',
-    express.raw({ limit: '26mb', type: '*/*' }),
-    handleTranscribeAudio,
-  );
 
   app.post(
     '/api/video/probe-header',

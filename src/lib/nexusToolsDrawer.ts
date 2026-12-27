@@ -15,7 +15,6 @@ export interface ToolsDrawerActions {
   getHwDecodeEnabled: () => boolean;
   toggleHwDecode: () => boolean;
   openBatchVideoImport: () => void;
-  openAudioTranscript: () => void;
   openSongsOfYear: () => void;
   openLibraryStats: () => void;
   openMonthlyRecap: () => void;
@@ -32,7 +31,6 @@ const ICONS = {
   music: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
   chip: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="2" x2="9" y2="6"/><line x1="15" y1="2" x2="15" y2="6"/><line x1="9" y1="18" x2="9" y2="22"/><line x1="15" y1="18" x2="15" y2="22"/></svg>`,
   upload: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
-  text: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>`,
   spark: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8H20l-4.9 3.6 1.9 5.8L12 14.6 7 18.2l1.9-5.8L4 8.8h6.1z"/></svg>`,
   stats: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>`,
   cal: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
@@ -414,15 +412,6 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
         <div>
           <div class="nxtd-sec-label">Library Insights</div>
           <div class="nxtd-list">
-            <button type="button" class="nxtd-row-btn" data-nxtd="transcript">
-              <span class="nxtd-row-left">
-                <span class="nxtd-ic-box nxtd-ic-sky">${ICONS.text}</span>
-                <span class="nxtd-row-text">
-                  <div class="nxtd-name">Audio Transcript</div>
-                  <div class="nxtd-desc">Read &amp; sync spoken transcripts</div>
-                </span>
-              </span>
-            </button>
             <button type="button" class="nxtd-row-btn" data-nxtd="soty">
               <span class="nxtd-row-left">
                 <span class="nxtd-ic-box nxtd-ic-amber">${ICONS.spark}</span>
@@ -480,7 +469,6 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
       render();
     }, true);
     run('[data-nxtd="freemem"]', () => actions.freeMemory());
-    run('[data-nxtd="transcript"]', () => actions.openAudioTranscript());
     run('[data-nxtd="soty"]', () => actions.openSongsOfYear());
     run('[data-nxtd="stats"]', () => actions.openLibraryStats());
     run('[data-nxtd="recap"]', () => actions.openMonthlyRecap());
