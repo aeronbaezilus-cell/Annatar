@@ -4485,7 +4485,7 @@ async function main() {
 
   html = html.slice(0, abStartIdx) + abSlideReplacement + html.slice(abEndIdx + abSlideEnd.length);
 
-  // Step 85: One-tap online lyrics search (LRCLIB synced/plain + Lyrics.ovh fallback) with auto-fill & auto-save
+  // Step 85: Exact-timing online lyrics search (LRCLIB duration-matched synced LRC + Versions picker + -0.5s/+0.5s/Sync Tap)
   const lyricsHelperCode = `
 function __nxCleanLyricToken(s){
   return String(s||'')
@@ -4502,6 +4502,68 @@ function __nxIsUnknownArtist(s){
   let v=String(s||'').trim().toLowerCase();
   return !v||v==='<unknown>'||v==='unknown'||v==='unknown artist'||v==='various artists';
 }
+function __nxFmtMmSs(sec){
+  let s=Math.max(0,Math.round(Number(sec)||0));
+  let m=Math.floor(s/60),r=s%60;
+  return m+':'+String(r).padStart(2,'0');
+}
+function __nxFmtDiff(d){
+  if(d===null||d===undefined||isNaN(d))return '';
+  let ad=Math.abs(d);
+  if(ad<=2)return 'Exact';
+  return (d>0?'+':'-')+ad+'s';
+}
+function __nxFmtLrcStamp(sec){
+  let clamped=Math.max(0,Number(sec)||0);
+  let totalCs=Math.round(clamped*100);
+  let cs=totalCs%100;
+  let totalSec=Math.floor(totalCs/100);
+  let s=totalSec%60;
+  let m=Math.floor(totalSec/60);
+  return '['+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')+'.'+String(cs).padStart(2,'0')+']';
+}
+function __nxShiftLrcText(text,deltaSec){
+  let raw=String(text||'').replace(/\\r\\n/g,'\\n').replace(/\\r/g,'\\n');
+  let lines=raw.split('\\n');
+  let existingOffsetSec=0;
+  let out=[];
+  let reOffset=/^\\[offset:\\s*([+-]?\\d+)\\s*\\]$/i;
+  let reStamp=/\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?\\]/g;
+  for(let i=0;i<lines.length;i++){
+    let ln=lines[i];
+    let mo=ln.trim().match(reOffset);
+    if(mo){existingOffsetSec=(parseInt(mo[1],10)||0)/1000;continue;}
+    let shifted=false;
+    let nextLn=ln.replace(reStamp,(_m,mm,ss,frac)=>{
+      shifted=true;
+      let f=frac||'';
+      let fs=f.length===3?parseInt(f,10)/1000:f.length===2?parseInt(f,10)/100:f.length===1?parseInt(f,10)/10:0;
+      let sec=(parseInt(mm,10)||0)*60+(parseInt(ss,10)||0)+fs+existingOffsetSec+(Number(deltaSec)||0);
+      return __nxFmtLrcStamp(sec);
+    });
+    out.push(shifted?nextLn:ln);
+  }
+  return out.join('\\n').trim();
+}
+function __nxLyricWordSet(text){
+  let cleaned=String(text||'')
+    .replace(/\\[[^\\]]*\\]/g,' ')
+    .toLowerCase()
+    .replace(/[^a-z0-9\\s]/g,' ');
+  let words=cleaned.split(/\\s+/).filter(w=>w.length>=3);
+  return new Set(words.slice(0,120));
+}
+function __nxGetLiveDurSec(entry,meta,activeId,activeDur){
+  if(entry&&activeId&&entry.id===activeId&&Number(activeDur)>0)return Math.round(Number(activeDur));
+  if(meta&&Number(meta.duration)>0)return Math.round(Number(meta.duration));
+  try{
+    if(entry&&activeId&&entry.id===activeId&&typeof document!='undefined'){
+      let aud=document.querySelector('audio');
+      if(aud&&isFinite(aud.duration)&&aud.duration>1)return Math.round(aud.duration);
+    }
+  }catch{}
+  return 0;
+}
 function __nxFetchJsonTimeout(url,ms){
   let ctrl=typeof AbortController!='undefined'?new AbortController():null;
   let tid=ctrl?setTimeout(()=>{try{ctrl.abort()}catch{}},ms||9000):0;
@@ -4511,35 +4573,45 @@ function __nxFetchJsonTimeout(url,ms){
     return r.json().catch(()=>null);
   }).catch(()=>{if(tid)clearTimeout(tid);return null});
 }
-function __nxScoreLrc(item,wantTitle,wantArtist,wantDur){
+function __nxScoreLrc(item,wantTitle,wantArtist,wantDur,wantWords){
   if(!item)return -999;
   let synced=(item.syncedLyrics||'').trim();
   let plain=(item.plainLyrics||'').trim();
   if(!synced&&!plain)return -999;
   if(item.instrumental&&!synced&&!plain)return -999;
-  let sc=synced?100:40;
-  let t1=String(item.trackName||'').toLowerCase();
-  let a1=String(item.artistName||'').toLowerCase();
+  let sc=synced?140:20;
+  let t1=String(item.trackName||'').toLowerCase().trim();
+  let a1=String(item.artistName||'').toLowerCase().trim();
   let wt=String(wantTitle||'').toLowerCase().trim();
   let wa=String(wantArtist||'').toLowerCase().trim();
   if(wt){
-    if(t1===wt)sc+=60;
-    else if(t1.includes(wt)||wt.includes(t1))sc+=32;
+    if(t1===wt)sc+=55;
+    else if(t1.includes(wt)||wt.includes(t1))sc+=30;
     else{
       let words=wt.split(/\\s+/).filter(w=>w.length>2);
       let hit=words.filter(w=>t1.includes(w)).length;
-      if(words.length)sc+=Math.round((hit/words.length)*28);
+      if(words.length)sc+=Math.round((hit/words.length)*25);
     }
   }
   if(wa&&!__nxIsUnknownArtist(wa)){
-    if(a1===wa)sc+=50;
-    else if(a1.includes(wa)||wa.includes(a1))sc+=28;
+    if(a1===wa)sc+=45;
+    else if(a1.includes(wa)||wa.includes(a1))sc+=25;
   }
   if(wantDur>0&&item.duration>0){
-    let d=Math.abs(item.duration-wantDur);
-    if(d<=4)sc+=25;
-    else if(d<=12)sc+=12;
-    else if(d>45)sc-=15;
+    let d=Math.abs(Math.round(item.duration)-wantDur);
+    if(d<=1)sc+=120;
+    else if(d<=3)sc+=95;
+    else if(d<=6)sc+=65;
+    else if(d<=12)sc+=25;
+    else if(d<=20)sc-=20;
+    else if(d<=40)sc-=60;
+    else sc-=120;
+  }
+  if(wantWords&&wantWords.size>=6){
+    let candWords=__nxLyricWordSet(synced||plain);
+    let hits=0;
+    wantWords.forEach(w=>{if(candWords.has(w))hits++;});
+    sc+=Math.round((hits/wantWords.size)*90);
   }
   return sc;
 }
@@ -4594,59 +4666,90 @@ function __nxBuildLyricCandidates(entry,meta,customQuery){
   }
   return cands;
 }
-async function __nxSearchLyricsOnline(entry,meta,customQuery){
+async function __nxSearchLyricsOnline(entry,meta,customQuery,liveDur,existingLyrics){
   if(typeof navigator!='undefined'&&navigator.onLine===false){
     throw new Error('You appear to be offline. Connect to the internet to search lyrics.');
   }
   let cands=__nxBuildLyricCandidates(entry,meta,customQuery);
   if(!cands.length)throw new Error('Enter a song title or artist to search.');
-  let dur=(meta&&Number(meta.duration)>0)?Math.round(Number(meta.duration)):0;
+  let dur=(Number(liveDur)>0)?Math.round(Number(liveDur)):((meta&&Number(meta.duration)>0)?Math.round(Number(meta.duration)):0);
   let album=(meta&&meta.album)||'';
-  let best=null,bestScore=-999;
-  for(let i=0;i<cands.length;i++){
+  let wantWords=existingLyrics?__nxLyricWordSet(existingLyrics):null;
+  let wantA=cands[0].artist||'';
+  let wantT=cands[0].title||cands[0].q;
+  let pool=[];
+  let seenIds=new Set();
+  let pushItem=(item)=>{
+    if(!item)return;
+    let s=(item.syncedLyrics||'').trim();
+    let p=(item.plainLyrics||'').trim();
+    if(!s&&!p)return;
+    let firstSig=s?s.slice(0,80):p.slice(0,80);
+    let key=String(item.id||'')+'|'+String(item.artistName||'').toLowerCase()+'|'+String(item.trackName||'').toLowerCase()+'|'+Math.round(Number(item.duration)||0)+'|'+firstSig;
+    if(seenIds.has(key))return;
+    seenIds.add(key);
+    pool.push(item);
+  };
+  let exactPerfect=!1;
+  for(let i=0;i<Math.min(cands.length,3);i++){
     let c=cands[i];
     if(c.artist&&c.title){
       let p=new URLSearchParams({track_name:c.title,artist_name:c.artist});
       if(dur>0)p.set('duration',String(dur));
       if(album)p.set('album_name',album);
       let exact=await __nxFetchJsonTimeout('https://lrclib.net/api/get?'+p.toString(),9000);
-      if(!exact&&(dur>0||album)){
-        let p2=new URLSearchParams({track_name:c.title,artist_name:c.artist});
-        exact=await __nxFetchJsonTimeout('https://lrclib.net/api/get?'+p2.toString(),9000);
+      if(exact){
+        pushItem(exact);
+        let dOk=dur>0&&exact.duration>0&&Math.abs(Math.round(exact.duration)-dur)<=2;
+        if((exact.syncedLyrics||'').trim()&&dOk)exactPerfect=!0;
       }
-      if(exact&&((exact.syncedLyrics||'').trim()||(exact.plainLyrics||'').trim())){
-        let sc=__nxScoreLrc(exact,c.title,c.artist,dur);
-        if(sc>bestScore){best=exact;bestScore=sc;}
-        if((exact.syncedLyrics||'').trim())break;
-      }
-    }
-  }
-  if(!best||!(best.syncedLyrics||'').trim()){
-    let wantA=cands[0].artist||'';
-    let wantT=cands[0].title||cands[0].q;
-    for(let i=0;i<Math.min(cands.length,4);i++){
-      let c=cands[i];
-      let arr=await __nxFetchJsonTimeout('https://lrclib.net/api/search?q='+encodeURIComponent(c.q),9000);
-      if(Array.isArray(arr)&&arr.length){
-        for(let j=0;j<arr.length;j++){
-          let sc=__nxScoreLrc(arr[j],c.title||wantT,c.artist||wantA,dur);
-          if(sc>bestScore){best=arr[j];bestScore=sc;}
-        }
-        if(best&&(best.syncedLyrics||'').trim()&&bestScore>=140)break;
+      if(!exactPerfect){
+        let ps=new URLSearchParams({track_name:c.title,artist_name:c.artist});
+        let sArr=await __nxFetchJsonTimeout('https://lrclib.net/api/search?'+ps.toString(),9000);
+        if(Array.isArray(sArr))sArr.forEach(pushItem);
       }
     }
   }
-  if(best){
-    let synced=(best.syncedLyrics||'').trim();
-    let plain=(best.plainLyrics||'').trim();
-    let txt=synced||plain;
+  for(let i=0;i<Math.min(cands.length,4);i++){
+    let c=cands[i];
+    let arr=await __nxFetchJsonTimeout('https://lrclib.net/api/search?q='+encodeURIComponent(c.q),9000);
+    if(Array.isArray(arr))arr.forEach(pushItem);
+  }
+  if(pool.length){
+    let scored=pool.map(item=>({
+      item,
+      score:__nxScoreLrc(item,wantT,wantA,dur,wantWords),
+      synced:!!(item.syncedLyrics||'').trim(),
+      durDiff:(dur>0&&Number(item.duration)>0)?Math.round(Number(item.duration)-dur):null,
+    })).sort((a,b)=>{
+      if(b.score!==a.score)return b.score-a.score;
+      let da=a.durDiff===null?9999:Math.abs(a.durDiff);
+      let db=b.durDiff===null?9999:Math.abs(b.durDiff);
+      return da-db;
+    });
+    let best=scored[0];
+    let syncedList=scored.filter(x=>x.synced);
+    let versions=syncedList.slice(0,8).map(x=>({
+      id:x.item.id||Math.random(),
+      lyrics:(x.item.syncedLyrics||'').trim(),
+      trackName:x.item.trackName||wantT,
+      artistName:x.item.artistName||wantA,
+      albumName:x.item.albumName||'',
+      duration:Number(x.item.duration)||0,
+      durDiff:x.durDiff,
+      source:'LRCLIB',
+    }));
+    let txt=((best.item.syncedLyrics||'').trim()||(best.item.plainLyrics||'').trim());
     if(txt){
       return {
         lyrics:txt,
-        synced:!!synced,
-        trackName:best.trackName||(cands[0].title||cands[0].q),
-        artistName:best.artistName||cands[0].artist||'',
-        source:'LRCLIB'
+        synced:best.synced,
+        trackName:best.item.trackName||wantT,
+        artistName:best.item.artistName||wantA,
+        duration:Number(best.item.duration)||0,
+        durDiff:best.durDiff,
+        source:'LRCLIB',
+        versions,
       };
     }
   }
@@ -4660,7 +4763,10 @@ async function __nxSearchLyricsOnline(entry,meta,customQuery){
         synced:!1,
         trackName:c.title,
         artistName:c.artist,
-        source:'Lyrics.ovh'
+        duration:0,
+        durDiff:null,
+        source:'Lyrics.ovh',
+        versions:[],
       };
     }
   }
@@ -4678,62 +4784,102 @@ function __nxDefaultLyricQuery(entry,meta){
 
   const lyrStateOrig = '[Qr,$r]=(0,L.useState)(null),ei=(0,L.useRef)(null)';
   const lyrStatePatch =
-    '[Qr,$r]=(0,L.useState)(null),[nxLyrBusy,nxSetLyrBusy]=(0,L.useState)(!1),[nxLyrMsg,nxSetLyrMsg]=(0,L.useState)(null),[nxLyrQuery,nxSetLyrQuery]=(0,L.useState)(``),[nxLyrShowQ,nxSetLyrShowQ]=(0,L.useState)(!1),ei=(0,L.useRef)(null)';
+    '[Qr,$r]=(0,L.useState)(null),[nxLyrBusy,nxSetLyrBusy]=(0,L.useState)(!1),[nxLyrMsg,nxSetLyrMsg]=(0,L.useState)(null),[nxLyrQuery,nxSetLyrQuery]=(0,L.useState)(``),[nxLyrShowQ,nxSetLyrShowQ]=(0,L.useState)(!1),[nxLyrVers,nxSetLyrVers]=(0,L.useState)([]),[nxLyrShowVers,nxSetLyrShowVers]=(0,L.useState)(!1),[nxLyrMeta,nxSetLyrMeta]=(0,L.useState)(null),[nxLyrSyncTap,nxSetLyrSyncTap]=(0,L.useState)(!1),ei=(0,L.useRef)(null)';
   if (!html.includes(lyrStateOrig)) throw new Error('Missing Step 85 DE lyrics state anchor');
   html = html.replace(lyrStateOrig, lyrStatePatch);
 
   const fiResetOrig = 'Nr(e),Lr(r),Fr(t),Vr(null),';
-  const fiResetPatch = 'Nr(e),Lr(r),Fr(t),Vr(null),nxSetLyrMsg(null),nxSetLyrShowQ(!1),nxSetLyrQuery(__nxDefaultLyricQuery(e,n||{title:e.name})),';
+  const fiResetPatch =
+    'Nr(e),Lr(r),Fr(t),Vr(null),nxSetLyrMsg(null),nxSetLyrShowQ(!1),nxSetLyrVers([]),nxSetLyrShowVers(!1),nxSetLyrMeta(null),nxSetLyrSyncTap(!1),nxSetLyrQuery(__nxDefaultLyricQuery(e,n||{title:e.name})),';
   if (!html.includes(fiResetOrig)) throw new Error('Missing Step 85 Fi reset anchor');
   html = html.replace(fiResetOrig, fiResetPatch);
 
   const fiEndOrig = 'Ii=(0,L.useCallback)(()=>{Zn.current&&';
   const fiEndPatch =
-    'nxRunLyricSearch=async(targetEntry,targetMeta,customQ,isPc)=>{if(!targetEntry||nxLyrBusy)return;let qUse=typeof customQ==`string`?customQ.trim():``;nxSetLyrBusy(!0),nxSetLyrMsg({kind:`info`,text:`Searching online lyrics...`}),isPc?$r(null):Vr(null);try{let res=await __nxSearchLyricsOnline(targetEntry,targetMeta,qUse);isPc?Yr(res.lyrics):Lr(res.lyrics),isPc?qr(!1):Fr(!1),nxSetLyrShowQ(!1);let lbl=(res.artistName?res.artistName+` – `:``)+res.trackName;if(Ae){await Ae(targetEntry.id,res.lyrics),nxSetLyrMsg({kind:`ok`,text:`Found ${res.synced?`synced`:`plain`} lyrics (${lbl}) via ${res.source} & saved.`})}else{nxSetLyrMsg({kind:`ok`,text:`Found ${res.synced?`synced`:`plain`} lyrics (${lbl}) via ${res.source}.`})}}catch(err){let msg=err&&err.message?err.message:`Could not find lyrics online.`;nxSetLyrMsg({kind:`err`,text:msg}),qUse||nxSetLyrQuery(__nxDefaultLyricQuery(targetEntry,targetMeta)),nxSetLyrShowQ(!0)}finally{nxSetLyrBusy(!1)}},Ii=(0,L.useCallback)(()=>{Zn.current&&';
+    'nxRunLyricSearch=async(targetEntry,targetMeta,customQ,isPc,existingTxt)=>{if(!targetEntry||nxLyrBusy)return;let qUse=typeof customQ==`string`?customQ.trim():``;let liveDur=__nxGetLiveDurSec(targetEntry,targetMeta,u,p);nxSetLyrBusy(!0),nxSetLyrSyncTap(!1),nxSetLyrMsg({kind:`info`,text:liveDur>0?`Matching synced timing for ${__nxFmtMmSs(liveDur)}...`:`Searching timed lyrics online...`}),isPc?$r(null):Vr(null);try{let res=await __nxSearchLyricsOnline(targetEntry,targetMeta,qUse,liveDur,existingTxt||``);isPc?Yr(res.lyrics):Lr(res.lyrics),isPc?qr(!1):Fr(!1),nxSetLyrShowQ(!1),nxSetLyrVers(res.versions||[]),nxSetLyrMeta({duration:res.duration||0,durDiff:res.durDiff,source:res.source||`LRCLIB`});let durInfo=res.duration>0?` · ${__nxFmtMmSs(res.duration)}`+(res.durDiff!==null?` (${__nxFmtDiff(res.durDiff)})`:``):``;let lbl=(res.artistName?res.artistName+` – `:``)+res.trackName+durInfo;let offWarn=res.synced&&res.durDiff!==null&&Math.abs(res.durDiff)>10;if(res.versions&&res.versions.length>1&&offWarn)nxSetLyrShowVers(!0);else nxSetLyrShowVers(!1);Ae&&await Ae(targetEntry.id,res.lyrics);let msgTxt=offWarn?`Matched ${lbl}, but length differs — try Versions or Sync Tap.`:`Matched ${res.synced?`synced`:`plain`} lyrics (${lbl}) via ${res.source}`+(Ae?` & saved.`:`.`);nxSetLyrMsg({kind:offWarn?`info`:`ok`,text:msgTxt})}catch(err){let msg=err&&err.message?err.message:`Could not find lyrics online.`;nxSetLyrMsg({kind:`err`,text:msg}),qUse||nxSetLyrQuery(__nxDefaultLyricQuery(targetEntry,targetMeta)),nxSetLyrShowQ(!0)}finally{nxSetLyrBusy(!1)}},' +
+    'nxApplyLyricVer=async(targetEntry,ver,isPc)=>{if(!targetEntry||!ver)return;isPc?Yr(ver.lyrics):Lr(ver.lyrics),isPc?qr(!1):Fr(!1),nxSetLyrMeta({duration:ver.duration||0,durDiff:ver.durDiff,source:ver.source||`LRCLIB`}),nxSetLyrShowVers(!1),nxSetLyrSyncTap(!1);Ae&&await Ae(targetEntry.id,ver.lyrics);let dInfo=ver.duration>0?` · ${__nxFmtMmSs(ver.duration)}`+(ver.durDiff!==null?` (${__nxFmtDiff(ver.durDiff)})`:``):``;nxSetLyrMsg({kind:`ok`,text:`Applied timing: ${ver.artistName?ver.artistName+` – `:``}${ver.trackName}${dInfo}`+(Ae?` & saved.`:`.`)})},' +
+    'nxShiftLyrics=async(targetEntry,rawTxt,deltaSec,isPc)=>{if(!targetEntry||!rawTxt)return;let next=__nxShiftLrcText(rawTxt,deltaSec);isPc?Yr(next):Lr(next);Ae&&await Ae(targetEntry.id,next);let sd=Math.round(deltaSec*10)/10;nxSetLyrMsg({kind:`ok`,text:`Timing shifted ${sd>0?`+`:``}${sd}s & saved.`})},' +
+    'nxSyncTapLine=async(targetEntry,rawTxt,lineSec,isPc)=>{if(!targetEntry||lineSec===null)return;if(targetEntry.id!==u){nxSetLyrMsg({kind:`err`,text:`Play this song first, then tap the line being sung.`});return}let delta=f-lineSec;let next=__nxShiftLrcText(rawTxt,delta);isPc?Yr(next):Lr(next),nxSetLyrSyncTap(!1);Ae&&await Ae(targetEntry.id,next);let sd=Math.round(delta*10)/10;nxSetLyrMsg({kind:`ok`,text:`Synced to current playback (${sd>0?`+`:``}${sd}s) & saved.`})},' +
+    'Ii=(0,L.useCallback)(()=>{Zn.current&&';
   if (!html.includes(fiEndOrig)) throw new Error('Missing Step 85 nxRunLyricSearch anchor');
   html = html.replace(fiEndOrig, fiEndPatch);
 
   const mHdrBtnOrig =
     'title:`Import .lrc or .txt lyrics file`,children:[(0,$.jsx)(Zt,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:`.lrc`})]}),';
   const mHdrBtnPatch =
-    'title:`Import .lrc or .txt lyrics file`,children:[(0,$.jsx)(Zt,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:`.lrc`})]}),(0,$.jsxs)(`button`,{type:`button`,disabled:nxLyrBusy,onClick:()=>nxRunLyricSearch(Mr,Y(Mr),``,!1),title:`Search & apply lyrics online`,className:`flex h-9 shrink-0 items-center gap-1 rounded-xl border border-cyan-500/45 bg-cyan-500/15 px-2.5 text-xs font-semibold text-cyan-200 whitespace-nowrap hover:bg-cyan-500/25 disabled:opacity-50`,children:[(0,$.jsx)(Ft,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:nxLyrBusy?`Searching...`:`Search`})]}),';
+    'title:`Import .lrc or .txt lyrics file`,children:[(0,$.jsx)(Zt,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:`.lrc`})]}),(0,$.jsxs)(`button`,{type:`button`,disabled:nxLyrBusy,onClick:()=>nxRunLyricSearch(Mr,Y(Mr),``,!1,ua),title:`Search & match timed lyrics online`,className:`flex h-9 shrink-0 items-center gap-1 rounded-xl border border-cyan-500/45 bg-cyan-500/15 px-2.5 text-xs font-semibold text-cyan-200 whitespace-nowrap hover:bg-cyan-500/25 disabled:opacity-50`,children:[(0,$.jsx)(Ft,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:nxLyrBusy?`Matching...`:`Search`})]}),';
   if (!html.includes(mHdrBtnOrig)) throw new Error('Missing Step 85 mobile header Search button anchor');
   html = html.replace(mHdrBtnOrig, mHdrBtnPatch);
 
   const mStripOrig =
     '})]}),(0,$.jsx)(`div`,{className:`steady-scroll flex-1 overflow-y-auto px-5 py-4`,children:Pr?';
   const mStripPatch =
-    '})]}),(nxLyrMsg||nxLyrShowQ)&&(0,$.jsxs)(`div`,{className:`border-b border-zinc-800/80 px-5 py-2.5 space-y-2`,children:[nxLyrMsg&&(0,$.jsx)(`p`,{className:`rounded-xl border px-3 py-2 text-xs ${nxLyrMsg.kind===`ok`?`border-emerald-500/35 bg-emerald-500/10 text-emerald-300`:nxLyrMsg.kind===`err`?`border-red-500/35 bg-red-500/10 text-red-300`:`border-cyan-500/35 bg-cyan-500/10 text-cyan-200`}`,children:nxLyrMsg.text}),nxLyrShowQ&&(0,$.jsxs)(`form`,{onSubmit:e=>{e.preventDefault(),nxRunLyricSearch(Mr,Y(Mr),nxLyrQuery,!1)},className:`flex items-center gap-2`,children:[(0,$.jsx)(`input`,{type:`text`,value:nxLyrQuery,onChange:e=>nxSetLyrQuery(e.target.value),placeholder:`Artist - Song title`,className:`min-h-[38px] min-w-0 flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none`}),(0,$.jsx)(`button`,{type:`submit`,disabled:nxLyrBusy||!nxLyrQuery.trim(),className:`min-h-[38px] shrink-0 rounded-xl bg-cyan-500 px-3.5 text-xs font-semibold text-zinc-950 hover:bg-cyan-400 disabled:opacity-50`,children:nxLyrBusy?`...`:`Search`})]})]}),(0,$.jsx)(`div`,{className:`steady-scroll flex-1 overflow-y-auto px-5 py-4`,children:Pr?';
+    '})]}),' +
+    '((!Pr&&da.hasTimestamps)||nxLyrMsg||nxLyrShowQ||nxLyrShowVers)&&(0,$.jsxs)(`div`,{className:`border-b border-zinc-800/80 px-4 py-2 space-y-2`,children:[' +
+      '!Pr&&da.hasTimestamps&&(0,$.jsxs)(`div`,{className:`flex flex-wrap items-center gap-1.5`,children:[' +
+        'nxLyrMeta&&nxLyrMeta.duration>0&&(0,$.jsxs)(`span`,{className:`rounded-lg border px-2 py-1 font-mono text-[10px] tabular-nums ${nxLyrMeta.durDiff!==null&&Math.abs(nxLyrMeta.durDiff)>10?`border-amber-500/40 bg-amber-500/10 text-amber-200`:`border-emerald-500/35 bg-emerald-500/10 text-emerald-300`}`,children:[__nxFmtMmSs(nxLyrMeta.duration),nxLyrMeta.durDiff!==null?` · `+__nxFmtDiff(nxLyrMeta.durDiff):``]}),' +
+        '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxShiftLyrics(Mr,ua,-0.5,!1),className:`min-h-[30px] rounded-lg border border-zinc-700 bg-zinc-900 px-2 font-mono text-[11px] text-zinc-200 hover:bg-zinc-800`,children:`-0.5s`}),' +
+        '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxShiftLyrics(Mr,ua,0.5,!1),className:`min-h-[30px] rounded-lg border border-zinc-700 bg-zinc-900 px-2 font-mono text-[11px] text-zinc-200 hover:bg-zinc-800`,children:`+0.5s`}),' +
+        '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetLyrSyncTap(e=>!e),className:`min-h-[30px] rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${nxLyrSyncTap?`border-amber-400 bg-amber-500/25 text-amber-100`:`border-zinc-700 bg-zinc-900 text-zinc-200 hover:bg-zinc-800`}`,children:nxLyrSyncTap?`Tap Line Now`:`Sync Tap`}),' +
+        'nxLyrVers.length>1&&(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxSetLyrShowVers(e=>!e),className:`min-h-[30px] rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/20`,children:[`Versions (`,nxLyrVers.length,`)`]}),' +
+        '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetLyrShowQ(e=>!e),className:`min-h-[30px] rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-[11px] text-zinc-300 hover:bg-zinc-800`,children:`Fix Query`})' +
+      ']}),' +
+      'nxLyrMsg&&(0,$.jsx)(`p`,{className:`rounded-xl border px-3 py-1.5 text-xs ${nxLyrMsg.kind===`ok`?`border-emerald-500/35 bg-emerald-500/10 text-emerald-300`:nxLyrMsg.kind===`err`?`border-red-500/35 bg-red-500/10 text-red-300`:`border-cyan-500/35 bg-cyan-500/10 text-cyan-200`}`,children:nxLyrMsg.text}),' +
+      'nxLyrShowVers&&nxLyrVers.length>0&&(0,$.jsx)(`div`,{className:`max-h-40 overflow-y-auto divide-y divide-zinc-800/80 rounded-xl border border-zinc-800 bg-zinc-950/90`,children:nxLyrVers.map((v,vi)=>(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxApplyLyricVer(Mr,v,!1),className:`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-zinc-800/80`,children:[(0,$.jsxs)(`div`,{className:`min-w-0 flex-1`,children:[(0,$.jsxs)(`p`,{className:`truncate font-medium text-zinc-100`,children:[v.artistName?v.artistName+` – `:``,v.trackName]}),v.albumName&&(0,$.jsx)(`p`,{className:`truncate text-[10px] text-zinc-400`,children:v.albumName})]}),(0,$.jsxs)(`span`,{className:`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${v.durDiff!==null&&Math.abs(v.durDiff)<=3?`border-emerald-500/40 text-emerald-300`:v.durDiff!==null&&Math.abs(v.durDiff)>10?`border-amber-500/40 text-amber-200`:`border-zinc-700 text-zinc-300`}`,children:[v.duration>0?__nxFmtMmSs(v.duration):`--:--`,v.durDiff!==null?` `+__nxFmtDiff(v.durDiff):``]})]},`mv-${v.id}-${vi}`))}),' +
+      'nxLyrShowQ&&(0,$.jsxs)(`form`,{onSubmit:e=>{e.preventDefault(),nxRunLyricSearch(Mr,Y(Mr),nxLyrQuery,!1,ua)},className:`flex items-center gap-2`,children:[(0,$.jsx)(`input`,{type:`text`,value:nxLyrQuery,onChange:e=>nxSetLyrQuery(e.target.value),placeholder:`Artist - Song title`,className:`min-h-[38px] min-w-0 flex-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none`}),(0,$.jsx)(`button`,{type:`submit`,disabled:nxLyrBusy||!nxLyrQuery.trim(),className:`min-h-[38px] shrink-0 rounded-xl bg-cyan-500 px-3.5 text-xs font-semibold text-zinc-950 hover:bg-cyan-400 disabled:opacity-50`,children:nxLyrBusy?`...`:`Match`})]})' +
+    ']}),(0,$.jsx)(`div`,{className:`steady-scroll flex-1 overflow-y-auto px-5 py-4`,children:Pr?';
   if (!html.includes(mStripOrig)) throw new Error('Missing Step 85 mobile status/retry strip anchor');
   html = html.replace(mStripOrig, mStripPatch);
 
   const mEmptyBtnsOrig =
     'className:`mt-5 flex items-center gap-2.5`,children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>Fr(!0),className:`flex min-h-[42px] items-center gap-1.5 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500`,children:[(0,$.jsx)(St,{className:`h-4 w-4`}),(0,$.jsx)(`span`,{children:`Add Lyrics`})]}),';
   const mEmptyBtnsPatch =
-    'className:`mt-5 flex flex-wrap items-center justify-center gap-2.5`,children:[(0,$.jsxs)(`button`,{type:`button`,disabled:nxLyrBusy,onClick:()=>nxRunLyricSearch(Mr,Y(Mr),``,!1),className:`flex min-h-[42px] items-center gap-1.5 rounded-xl bg-cyan-500 px-4 text-sm font-semibold text-zinc-950 hover:bg-cyan-400 disabled:opacity-50`,children:[(0,$.jsx)(Ft,{className:`h-4 w-4`}),(0,$.jsx)(`span`,{children:nxLyrBusy?`Searching...`:`Search Online`})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>Fr(!0),className:`flex min-h-[42px] items-center gap-1.5 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500`,children:[(0,$.jsx)(St,{className:`h-4 w-4`}),(0,$.jsx)(`span`,{children:`Add Lyrics`})]}),';
+    'className:`mt-5 flex flex-wrap items-center justify-center gap-2.5`,children:[(0,$.jsxs)(`button`,{type:`button`,disabled:nxLyrBusy,onClick:()=>nxRunLyricSearch(Mr,Y(Mr),``,!1,ua),className:`flex min-h-[42px] items-center gap-1.5 rounded-xl bg-cyan-500 px-4 text-sm font-semibold text-zinc-950 hover:bg-cyan-400 disabled:opacity-50`,children:[(0,$.jsx)(Ft,{className:`h-4 w-4`}),(0,$.jsx)(`span`,{children:nxLyrBusy?`Matching...`:`Search Online`})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>Fr(!0),className:`flex min-h-[42px] items-center gap-1.5 rounded-xl bg-violet-600 px-4 text-sm font-semibold text-white hover:bg-violet-500`,children:[(0,$.jsx)(St,{className:`h-4 w-4`}),(0,$.jsx)(`span`,{children:`Add Lyrics`})]}),';
   if (!html.includes(mEmptyBtnsOrig)) throw new Error('Missing Step 85 mobile empty Search Online button anchor');
   html = html.replace(mEmptyBtnsOrig, mEmptyBtnsPatch);
+
+  const mLineClickOrig = 'onClick:()=>{e.timeSec!==null&&(r?B(e.timeSec):A(Mr.id,void 0,{startAtSec:e.timeSec}))}';
+  const mLineClickPatch = 'onClick:()=>{e.timeSec!==null&&(nxLyrSyncTap?nxSyncTapLine(Mr,ua,e.timeSec,!1):r?B(e.timeSec):A(Mr.id,void 0,{startAtSec:e.timeSec}))}';
+  if (!html.includes(mLineClickOrig)) throw new Error('Missing Step 85 mobile line click anchor');
+  html = html.replace(mLineClickOrig, mLineClickPatch);
 
   const pHdrBtnOrig =
     'title:`Import .lrc or .txt`,children:[(0,$.jsx)(Zt,{className:`h-3 w-3`}),(0,$.jsx)(`span`,{children:`.lrc`})]}),';
   const pHdrBtnPatch =
-    'title:`Import .lrc or .txt`,children:[(0,$.jsx)(Zt,{className:`h-3 w-3`}),(0,$.jsx)(`span`,{children:`.lrc`})]}),(0,$.jsxs)(`button`,{type:`button`,disabled:nxLyrBusy||!aa,onClick:()=>nxRunLyricSearch(aa,oa,``,!0),title:`Search & apply lyrics online`,className:`flex h-8 shrink-0 items-center gap-1 rounded-lg border border-cyan-500/45 bg-cyan-500/15 px-2 text-xs font-semibold text-cyan-200 whitespace-nowrap hover:bg-cyan-500/25 disabled:opacity-50`,children:[(0,$.jsx)(Ft,{className:`h-3 w-3`}),(0,$.jsx)(`span`,{children:nxLyrBusy?`...`:`Search`})]}),';
+    'title:`Import .lrc or .txt`,children:[(0,$.jsx)(Zt,{className:`h-3 w-3`}),(0,$.jsx)(`span`,{children:`.lrc`})]}),(0,$.jsxs)(`button`,{type:`button`,disabled:nxLyrBusy||!aa,onClick:()=>nxRunLyricSearch(aa,oa,``,!0,pa),title:`Search & match timed lyrics online`,className:`flex h-8 shrink-0 items-center gap-1 rounded-lg border border-cyan-500/45 bg-cyan-500/15 px-2 text-xs font-semibold text-cyan-200 whitespace-nowrap hover:bg-cyan-500/25 disabled:opacity-50`,children:[(0,$.jsx)(Ft,{className:`h-3 w-3`}),(0,$.jsx)(`span`,{children:nxLyrBusy?`...`:`Search`})]}),';
   if (!html.includes(pHdrBtnOrig)) throw new Error('Missing Step 85 PC header Search button anchor');
   html = html.replace(pHdrBtnOrig, pHdrBtnPatch);
 
   const pStripOrig =
     '(0,$.jsx)(`div`,{className:`steady-scroll min-h-0 flex-1 overflow-y-auto p-5`,children:Wr===`lyrics`?';
   const pStripPatch =
-    'Wr===`lyrics`&&(nxLyrMsg||nxLyrShowQ)&&(0,$.jsxs)(`div`,{className:`border-b px-5 py-2.5 space-y-2`,style:{borderColor:Z.subtleBorder},children:[nxLyrMsg&&(0,$.jsx)(`p`,{className:`rounded-xl border px-3 py-2 text-xs ${nxLyrMsg.kind===`ok`?`border-emerald-500/35 bg-emerald-500/10 text-emerald-300`:nxLyrMsg.kind===`err`?`border-red-500/35 bg-red-500/10 text-red-300`:`border-cyan-500/35 bg-cyan-500/10 text-cyan-200`}`,children:nxLyrMsg.text}),nxLyrShowQ&&(0,$.jsxs)(`form`,{onSubmit:e=>{e.preventDefault(),nxRunLyricSearch(aa,oa,nxLyrQuery,!0)},className:`flex items-center gap-2`,children:[(0,$.jsx)(`input`,{type:`text`,value:nxLyrQuery,onChange:e=>nxSetLyrQuery(e.target.value),placeholder:`Artist - Song title`,className:`min-h-[36px] min-w-0 flex-1 rounded-xl border border-zinc-700 bg-black/40 px-3 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none`}),(0,$.jsx)(`button`,{type:`submit`,disabled:nxLyrBusy||!nxLyrQuery.trim(),className:`min-h-[36px] shrink-0 rounded-xl bg-cyan-500 px-3 text-xs font-semibold text-zinc-950 hover:bg-cyan-400 disabled:opacity-50`,children:nxLyrBusy?`...`:`Search`})]})]}),(0,$.jsx)(`div`,{className:`steady-scroll min-h-0 flex-1 overflow-y-auto p-5`,children:Wr===`lyrics`?';
+    'Wr===`lyrics`&&((!Kr&&ma.hasTimestamps)||nxLyrMsg||nxLyrShowQ||nxLyrShowVers)&&(0,$.jsxs)(`div`,{className:`border-b px-5 py-2 space-y-2`,style:{borderColor:Z.subtleBorder},children:[' +
+      '!Kr&&ma.hasTimestamps&&(0,$.jsxs)(`div`,{className:`flex flex-wrap items-center gap-1.5`,children:[' +
+        'nxLyrMeta&&nxLyrMeta.duration>0&&(0,$.jsxs)(`span`,{className:`rounded-lg border px-2 py-1 font-mono text-[10px] tabular-nums ${nxLyrMeta.durDiff!==null&&Math.abs(nxLyrMeta.durDiff)>10?`border-amber-500/40 bg-amber-500/10 text-amber-200`:`border-emerald-500/35 bg-emerald-500/10 text-emerald-300`}`,children:[__nxFmtMmSs(nxLyrMeta.duration),nxLyrMeta.durDiff!==null?` · `+__nxFmtDiff(nxLyrMeta.durDiff):``]}),' +
+        '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxShiftLyrics(aa,pa,-0.5,!0),className:`min-h-[28px] rounded-lg border border-zinc-700 bg-black/40 px-2 font-mono text-[11px] text-zinc-200 hover:bg-white/10`,children:`-0.5s`}),' +
+        '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxShiftLyrics(aa,pa,0.5,!0),className:`min-h-[28px] rounded-lg border border-zinc-700 bg-black/40 px-2 font-mono text-[11px] text-zinc-200 hover:bg-white/10`,children:`+0.5s`}),' +
+        '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetLyrSyncTap(e=>!e),className:`min-h-[28px] rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${nxLyrSyncTap?`border-amber-400 bg-amber-500/25 text-amber-100`:`border-zinc-700 bg-black/40 text-zinc-200 hover:bg-white/10`}`,children:nxLyrSyncTap?`Click Line Now`:`Sync Tap`}),' +
+        'nxLyrVers.length>1&&(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxSetLyrShowVers(e=>!e),className:`min-h-[28px] rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/20`,children:[`Versions (`,nxLyrVers.length,`)`]}),' +
+        '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetLyrShowQ(e=>!e),className:`min-h-[28px] rounded-lg border border-zinc-700 bg-black/40 px-2 text-[11px] text-zinc-300 hover:bg-white/10`,children:`Fix Query`})' +
+      ']}),' +
+      'nxLyrMsg&&(0,$.jsx)(`p`,{className:`rounded-xl border px-3 py-1.5 text-xs ${nxLyrMsg.kind===`ok`?`border-emerald-500/35 bg-emerald-500/10 text-emerald-300`:nxLyrMsg.kind===`err`?`border-red-500/35 bg-red-500/10 text-red-300`:`border-cyan-500/35 bg-cyan-500/10 text-cyan-200`}`,children:nxLyrMsg.text}),' +
+      'nxLyrShowVers&&nxLyrVers.length>0&&(0,$.jsx)(`div`,{className:`max-h-40 overflow-y-auto divide-y divide-white/[0.08] rounded-xl border border-white/10 bg-black/50`,children:nxLyrVers.map((v,vi)=>(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxApplyLyricVer(aa,v,!0),className:`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-white/10`,children:[(0,$.jsxs)(`div`,{className:`min-w-0 flex-1`,children:[(0,$.jsxs)(`p`,{className:`truncate font-medium text-zinc-100`,children:[v.artistName?v.artistName+` – `:``,v.trackName]}),v.albumName&&(0,$.jsx)(`p`,{className:`truncate text-[10px] text-zinc-400`,children:v.albumName})]}),(0,$.jsxs)(`span`,{className:`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${v.durDiff!==null&&Math.abs(v.durDiff)<=3?`border-emerald-500/40 text-emerald-300`:v.durDiff!==null&&Math.abs(v.durDiff)>10?`border-amber-500/40 text-amber-200`:`border-zinc-700 text-zinc-300`}`,children:[v.duration>0?__nxFmtMmSs(v.duration):`--:--`,v.durDiff!==null?` `+__nxFmtDiff(v.durDiff):``]})]},`pv-${v.id}-${vi}`))}),' +
+      'nxLyrShowQ&&(0,$.jsxs)(`form`,{onSubmit:e=>{e.preventDefault(),nxRunLyricSearch(aa,oa,nxLyrQuery,!0,pa)},className:`flex items-center gap-2`,children:[(0,$.jsx)(`input`,{type:`text`,value:nxLyrQuery,onChange:e=>nxSetLyrQuery(e.target.value),placeholder:`Artist - Song title`,className:`min-h-[36px] min-w-0 flex-1 rounded-xl border border-zinc-700 bg-black/40 px-3 text-xs text-zinc-100 focus:border-cyan-400 focus:outline-none`}),(0,$.jsx)(`button`,{type:`submit`,disabled:nxLyrBusy||!nxLyrQuery.trim(),className:`min-h-[36px] shrink-0 rounded-xl bg-cyan-500 px-3 text-xs font-semibold text-zinc-950 hover:bg-cyan-400 disabled:opacity-50`,children:nxLyrBusy?`...`:`Match`})]})' +
+    ']}),(0,$.jsx)(`div`,{className:`steady-scroll min-h-0 flex-1 overflow-y-auto p-5`,children:Wr===`lyrics`?';
   if (!html.includes(pStripOrig)) throw new Error('Missing Step 85 PC status/retry strip anchor');
   html = html.replace(pStripOrig, pStripPatch);
 
   const pEmptyBtnsOrig =
     'className:`mt-5 flex items-center gap-2`,children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>qr(!0),className:`flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold`,style:{backgroundColor:X.accent,color:X.accentContrastText},children:[(0,$.jsx)(St,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:`Add Lyrics`})]}),';
   const pEmptyBtnsPatch =
-    'className:`mt-5 flex flex-wrap items-center justify-center gap-2`,children:[(0,$.jsxs)(`button`,{type:`button`,disabled:nxLyrBusy||!aa,onClick:()=>nxRunLyricSearch(aa,oa,``,!0),className:`flex min-h-[38px] items-center gap-1.5 rounded-xl bg-cyan-500 px-4 text-xs font-semibold text-zinc-950 hover:bg-cyan-400 disabled:opacity-50`,children:[(0,$.jsx)(Ft,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:nxLyrBusy?`Searching...`:`Search Online`})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>qr(!0),className:`flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold`,style:{backgroundColor:X.accent,color:X.accentContrastText},children:[(0,$.jsx)(St,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:`Add Lyrics`})]}),';
+    'className:`mt-5 flex flex-wrap items-center justify-center gap-2`,children:[(0,$.jsxs)(`button`,{type:`button`,disabled:nxLyrBusy||!aa,onClick:()=>nxRunLyricSearch(aa,oa,``,!0,pa),className:`flex min-h-[38px] items-center gap-1.5 rounded-xl bg-cyan-500 px-4 text-xs font-semibold text-zinc-950 hover:bg-cyan-400 disabled:opacity-50`,children:[(0,$.jsx)(Ft,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:nxLyrBusy?`Matching...`:`Search Online`})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>qr(!0),className:`flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 text-xs font-semibold`,style:{backgroundColor:X.accent,color:X.accentContrastText},children:[(0,$.jsx)(St,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:`Add Lyrics`})]}),';
   if (!html.includes(pEmptyBtnsOrig)) throw new Error('Missing Step 85 PC empty Search Online button anchor');
   html = html.replace(pEmptyBtnsOrig, pEmptyBtnsPatch);
+
+  const pLineClickOrig = 'onClick:()=>{e.timeSec!==null&&B(e.timeSec)}';
+  const pLineClickPatch = 'onClick:()=>{e.timeSec!==null&&(nxLyrSyncTap?nxSyncTapLine(aa,pa,e.timeSec,!0):B(e.timeSec))}';
+  if (!html.includes(pLineClickOrig)) throw new Error('Missing Step 85 PC line click anchor');
+  html = html.replace(pLineClickOrig, pLineClickPatch);
 
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
