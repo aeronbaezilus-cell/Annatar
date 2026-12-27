@@ -4881,6 +4881,145 @@ function __nxDefaultLyricQuery(entry,meta){
   if (!html.includes(pLineClickOrig)) throw new Error('Missing Step 85 PC line click anchor');
   html = html.replace(pLineClickOrig, pLineClickPatch);
 
+  // Step 86: Frame-accurate steady lyric sync (eliminates ~300ms timeupdate lag with rAF clock reading live audio.currentTime + steady scroll)
+  const steadyLyricHelpers = `
+function __nxReadLiveAudioSec(fallbackSec,tickRef,isPlaying){
+  try{
+    if(typeof document!='undefined'){
+      let aud=document.querySelector('audio');
+      if(aud&&aud.readyState>=2&&isFinite(aud.currentTime)&&aud.getAttribute('src')){
+        if(!aud.paused||!isPlaying)return aud.currentTime;
+      }
+    }
+  }catch{}
+  let base=tickRef&&typeof tickRef.t==='number'?tickRef.t:(Number(fallbackSec)||0);
+  if(!isPlaying)return base;
+  let now=typeof performance!='undefined'?performance.now():Date.now();
+  let refMs=tickRef&&tickRef.ms?tickRef.ms:now;
+  let elapsed=Math.min(0.45,Math.max(0,(now-refMs)/1000));
+  let rate=1;
+  try{
+    if(typeof document!='undefined'){
+      let aud=document.querySelector('audio');
+      if(aud&&isFinite(aud.playbackRate)&&aud.playbackRate>0)rate=aud.playbackRate;
+    }
+  }catch{}
+  return base+elapsed*rate;
+}
+function __nxCenterLyricLine(el){
+  if(!el)return;
+  try{
+    let box=el.closest('.steady-scroll');
+    if(!box||box.scrollHeight<=box.clientHeight+4){el.scrollIntoView({behavior:'smooth',block:'center'});return;}
+    let er=el.getBoundingClientRect();
+    let br=box.getBoundingClientRect();
+    let target=box.scrollTop+(er.top-br.top)-(br.height/2)+(er.height/2);
+    let maxTop=Math.max(0,box.scrollHeight-box.clientHeight);
+    let clamped=Math.min(maxTop,Math.max(0,target));
+    let dist=Math.abs(clamped-box.scrollTop);
+    if(dist<4)return;
+    box.scrollTo({top:clamped,behavior:dist>260?'auto':'smooth'});
+  }catch{
+    try{el.scrollIntoView({behavior:'smooth',block:'center'})}catch{}
+  }
+}
+`;
+  const steadyHelperAnchor = 'function __nxAudioFmtLabel(';
+  if (!html.includes(steadyHelperAnchor)) throw new Error('Missing Step 86 helper anchor');
+  html = html.replace(steadyHelperAnchor, steadyLyricHelpers + steadyHelperAnchor);
+
+  const seOrig = 'function SE(e,t){let n=-1;for(let r=0;r<e.length;r++){let i=e[r].timeSec;i!==null&&t+.15>=i&&(n=r)}return n}';
+  const sePatch = 'function SE(e,t){let n=-1;for(let r=0;r<e.length;r++){let i=e[r].timeSec;i!==null&&t+.04>=i&&(n=r)}return n}';
+  if (!html.includes(seOrig)) throw new Error('Missing Step 86 SE anchor');
+  html = html.replace(seOrig, sePatch);
+
+  const syncStateOrig = '[nxLyrSyncTap,nxSetLyrSyncTap]=(0,L.useState)(!1),ei=(0,L.useRef)(null)';
+  const syncStatePatch = '[nxLyrSyncTap,nxSetLyrSyncTap]=(0,L.useState)(!1),[nxLiveIdx,nxSetLiveIdx]=(0,L.useState)({m:-1,p:-1}),nxTickRef=(0,L.useRef)({t:0,ms:0}),ei=(0,L.useRef)(null)';
+  if (!html.includes(syncStateOrig)) throw new Error('Missing Step 86 state anchor');
+  html = html.replace(syncStateOrig, syncStatePatch);
+
+  const syncTapDeltaOrig = 'let delta=f-lineSec;let next=__nxShiftLrcText(rawTxt,delta);';
+  const syncTapDeltaPatch = 'let delta=__nxReadLiveAudioSec(f,nxTickRef.current,d)-lineSec;let next=__nxShiftLrcText(rawTxt,delta);';
+  if (!html.includes(syncTapDeltaOrig)) throw new Error('Missing Step 86 Sync Tap delta anchor');
+  html = html.replace(syncTapDeltaOrig, syncTapDeltaPatch);
+
+  const mobFaOrig = 'fa=(0,L.useMemo)(()=>!Mr||Pr||Mr.id!==u||!da.hasTimestamps?-1:SE(da.lines,f),[Mr,Pr,u,da,f]);(0,L.useEffect)(()=>{fa>=0&&Ur.current&&Ur.current.scrollIntoView({behavior:`smooth`,block:`center`})},[fa]),';
+  const mobFaPatch =
+    'nxMobSyncOn=!!(Mr&&!Pr&&Mr.id===u&&da.hasTimestamps),' +
+    'fa=nxMobSyncOn?nxLiveIdx.m:-1;' +
+    '(0,L.useEffect)(()=>{nxTickRef.current={t:Number(f)||0,ms:typeof performance<`u`?performance.now():Date.now()}},[f]),' +
+    '(0,L.useEffect)(()=>{fa>=0&&Ur.current&&__nxCenterLyricLine(Ur.current)},[fa]),';
+  if (!html.includes(mobFaOrig)) throw new Error('Missing Step 86 mobile fa anchor');
+  html = html.replace(mobFaOrig, mobFaPatch);
+
+  const pcHaOrig = 'ha=(0,L.useMemo)(()=>!rn||!Kn||Wr!==`lyrics`||Kr||!ma.hasTimestamps?-1:SE(ma.lines,f),[rn,Kn,Wr,Kr,ma,f]);(0,L.useEffect)(()=>{ha>=0&&ti.current&&ti.current.scrollIntoView({behavior:`smooth`,block:`center`})},[ha]);';
+  const pcHaPatch =
+    'nxPcSyncOn=!!((rn&&Kn&&Wr===`lyrics`&&!Kr&&ma.hasTimestamps)||(Kn&&nxArtLyrics&&ma.hasTimestamps)),' +
+    'ha=nxPcSyncOn?nxLiveIdx.p:-1;' +
+    '(0,L.useEffect)(()=>{ha>=0&&ti.current&&__nxCenterLyricLine(ti.current)},[ha]),' +
+    '(0,L.useEffect)(()=>{if(!nxMobSyncOn&&!nxPcSyncOn)return;let alive=!0,rafId=0,lastM=-2,lastP=-2;let tick=()=>{if(!alive)return;let cur=__nxReadLiveAudioSec(f,nxTickRef.current,d);let nm=nxMobSyncOn?SE(da.lines,cur):-1;let np=nxPcSyncOn?SE(ma.lines,cur):-1;if(nm!==lastM||np!==lastP){lastM=nm,lastP=np,nxSetLiveIdx(prev=>prev.m===nm&&prev.p===np?prev:{m:nm,p:np})}if(d)rafId=requestAnimationFrame(tick)};tick();return()=>{alive=!1,rafId&&cancelAnimationFrame(rafId)}},[d,nxMobSyncOn,nxPcSyncOn,da,ma]),' +
+    '(0,L.useEffect)(()=>{if(d||(!nxMobSyncOn&&!nxPcSyncOn))return;let cur=__nxReadLiveAudioSec(f,nxTickRef.current,!1);let nm=nxMobSyncOn?SE(da.lines,cur):-1;let np=nxPcSyncOn?SE(ma.lines,cur):-1;nxSetLiveIdx(prev=>prev.m===nm&&prev.p===np?prev:{m:nm,p:np})},[f,d,nxMobSyncOn,nxPcSyncOn,da,ma]);';
+  if (!html.includes(pcHaOrig)) throw new Error('Missing Step 86 PC ha anchor');
+  html = html.replace(pcHaOrig, pcHaPatch);
+
+  const mobBtnTransOrig = 'className:`flex w-full items-baseline gap-2.5 rounded-xl px-3 py-2 text-left transition-colors ${n?`bg-amber-500/20 text-white`:';
+  const mobBtnTransPatch = 'className:`flex w-full items-baseline gap-2.5 rounded-xl px-3 py-2 text-left transition-colors duration-75 ${n?`bg-amber-500/20 text-white`:';
+  if (!html.includes(mobBtnTransOrig)) throw new Error('Missing Step 86 mobile row transition anchor');
+  html = html.replace(mobBtnTransOrig, mobBtnTransPatch);
+
+  const pcBtnTransOrig = 'className:`flex w-full items-baseline gap-3 rounded-xl px-3 py-2 text-left transition-colors ${n?`bg-white/15`:';
+  const pcBtnTransPatch = 'className:`flex w-full items-baseline gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-75 ${n?`bg-white/15`:';
+  if (!html.includes(pcBtnTransOrig)) throw new Error('Missing Step 86 PC row transition anchor');
+  html = html.replace(pcBtnTransOrig, pcBtnTransPatch);
+
+  // Step 87: Live synced lyrics overlay inside the Now Playing album artwork (mobile & desktop studio) with 1-tap toggle
+  const artStateOrig = '[nxLiveIdx,nxSetLiveIdx]=(0,L.useState)({m:-1,p:-1}),';
+  const artStatePatch =
+    '[nxLiveIdx,nxSetLiveIdx]=(0,L.useState)({m:-1,p:-1}),[nxArtLyrics,nxSetArtLyrics]=(0,L.useState)(()=>{try{return localStorage.getItem(`nexus_artwork_lyrics_v1`)!==`0`}catch{return!0}}),';
+  if (!html.includes(artStateOrig)) throw new Error('Missing Step 87 artState anchor');
+  html = html.replace(artStateOrig, artStatePatch);
+
+  const artHelperAnchor = 'let ga=()=>{ee(';
+  const artHelperPatch =
+    'let nxToggleArtLyrics=()=>nxSetArtLyrics(prev=>{let next=!prev;try{localStorage.setItem(`nexus_artwork_lyrics_v1`,next?`1`:`0`)}catch{}return next}),' +
+    'nxRenderArtLyrics=isPc=>{if(!aa||!ma||!ma.lines||ma.lines.length===0)return null;' +
+      'let openLyr=()=>isPc?Gr(`lyrics`):Fi(aa,!1);' +
+      'if(!nxArtLyrics)return(0,$.jsxs)(`button`,{type:`button`,onClick:e=>{e.stopPropagation(),nxToggleArtLyrics()},title:`Show lyrics on artwork`,className:`absolute right-2.5 bottom-2.5 z-20 flex items-center gap-1 rounded-full border border-white/20 bg-black/75 px-2.5 py-1 text-[10px] font-semibold text-white/90 hover:bg-black/90`,children:[(0,$.jsx)(Be,{className:`h-3 w-3`,style:{color:X.accentLight}}),(0,$.jsx)(`span`,{children:`Lyrics`})]});' +
+      'let nonEmpty=ma.lines.map((ln,i)=>({ln,i})).filter(x=>x.ln&&x.ln.text&&x.ln.text.trim());' +
+      'if(!nonEmpty.length)return null;' +
+      'let curPos=-1,prevTxt=``,curTxt=``,nextTxt=``;' +
+      'if(ma.hasTimestamps){' +
+        'let actIdx=nxLiveIdx.p;' +
+        'curPos=nonEmpty.findIndex(x=>x.i===actIdx);' +
+        'if(curPos>=0){prevTxt=curPos>0?nonEmpty[curPos-1].ln.text:``;curTxt=nonEmpty[curPos].ln.text;nextTxt=curPos+1<nonEmpty.length?nonEmpty[curPos+1].ln.text:``;}' +
+        'else{curTxt=``;nextTxt=nonEmpty[0].ln.text;}' +
+      '}' +
+      'return(0,$.jsxs)(`div`,{onClick:openLyr,role:`button`,tabIndex:0,"aria-label":`Open full lyrics`,onKeyDown:e=>{(e.key===`Enter`||e.key===` `)&&(e.preventDefault(),openLyr())},className:`absolute inset-0 z-10 flex cursor-pointer flex-col justify-end bg-gradient-to-t from-black/90 via-black/55 to-black/15 p-4 text-center select-none`,children:[' +
+        '(0,$.jsxs)(`button`,{type:`button`,onClick:e=>{e.stopPropagation(),nxToggleArtLyrics()},title:`Hide lyrics on artwork`,className:`absolute right-2.5 top-2.5 z-20 flex items-center gap-1 rounded-full border border-white/20 bg-black/70 px-2.5 py-1 text-[10px] font-semibold text-white/85 hover:bg-black/90`,children:[(0,$.jsx)(`span`,{children:`Hide`})]}),' +
+        'ma.hasTimestamps?(0,$.jsxs)(`div`,{className:`flex flex-col items-center justify-end gap-1.5 pb-1`,children:[' +
+          'prevTxt&&(0,$.jsx)(`p`,{className:`max-w-full truncate text-[12px] font-medium text-white/55`,children:prevTxt}),' +
+          'curTxt?(0,$.jsx)(`p`,{className:`max-w-full text-[17px] sm:text-[18px] font-bold leading-snug text-white transition-colors duration-75`,style:{textShadow:`0 2px 10px rgba(0,0,0,0.95), 0 0 18px rgba(0,0,0,0.65)`},children:curTxt}):(0,$.jsx)(`p`,{className:`font-mono text-[11px] uppercase tracking-widest text-white/60`,style:{color:X.accentLight},children:`♪`}),' +
+          'nextTxt&&(0,$.jsx)(`p`,{className:`max-w-full line-clamp-2 text-[12px] font-medium text-white/65`,style:{textShadow:`0 1px 6px rgba(0,0,0,0.85)`},children:nextTxt})' +
+        ']}):(0,$.jsx)(`div`,{className:`flex flex-col items-center justify-end pb-1`,children:(0,$.jsx)(`p`,{className:`max-w-full line-clamp-4 whitespace-pre-line text-[13px] font-medium leading-relaxed text-white/90`,style:{textShadow:`0 2px 8px rgba(0,0,0,0.9)`},children:nonEmpty.slice(0,4).map(x=>x.ln.text).join(`\\n`)})})' +
+      ']})};' +
+    'let ga=()=>{ee(';
+  if (!html.includes(artHelperAnchor)) throw new Error('Missing Step 87 artHelper anchor');
+  html = html.replace(artHelperAnchor, artHelperPatch);
+
+  const pcArtOrig =
+    '(0,$.jsx)(`div`,{className:`nexus-hud-np-art aspect-square w-full max-w-[300px] xl:max-w-[340px] overflow-hidden rounded-2xl shadow-2xl`,style:{backgroundColor:Z.bgSecondary,border:`1px solid ${Z.subtleBorder}`},children:!ir&&oa.coverUrl?(0,$.jsx)(`img`,{src:oa.coverUrl,alt:oa.title,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`}):(0,$.jsxs)(`div`,{className:`flex h-full w-full flex-col items-center justify-center`,children:[(0,$.jsx)(_t,{className:`nexus-hud-np-c2 h-20 w-20 opacity-40`}),ir&&(0,$.jsx)(`span`,{className:`nexus-hud-np-c2 mt-2 font-mono text-[11px]`,style:{color:Z.mutedText},children:`Art hidden by settings`})]})}),';
+  const pcArtPatch =
+    '(0,$.jsxs)(`div`,{className:`nexus-hud-np-art relative aspect-square w-full max-w-[300px] xl:max-w-[340px] overflow-hidden rounded-2xl shadow-2xl`,style:{backgroundColor:Z.bgSecondary,border:`1px solid ${Z.subtleBorder}`},children:[!ir&&oa.coverUrl?(0,$.jsx)(`img`,{src:oa.coverUrl,alt:oa.title,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`}):(0,$.jsxs)(`div`,{className:`flex h-full w-full flex-col items-center justify-center`,children:[(0,$.jsx)(_t,{className:`nexus-hud-np-c2 h-20 w-20 opacity-40`}),ir&&(0,$.jsx)(`span`,{className:`nexus-hud-np-c2 mt-2 font-mono text-[11px]`,style:{color:Z.mutedText},children:`Art hidden by settings`})]}),nxRenderArtLyrics(!0)]}),';
+  if (!html.includes(pcArtOrig)) throw new Error('Missing Step 87 PC artwork anchor');
+  html = html.replace(pcArtOrig, pcArtPatch);
+
+  const mobArtOrig =
+    '(0,$.jsx)(`div`,{className:`nexus-hud-np-art aspect-square w-full max-w-[300px] sm:max-w-[330px] overflow-hidden rounded-2xl shadow-2xl`,style:{backgroundColor:Z.bgSecondary,border:`1px solid ${Z.subtleBorder}`},children:!ir&&oa.coverUrl?(0,$.jsx)(`img`,{src:oa.coverUrl,alt:oa.title,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`}):(0,$.jsxs)(`div`,{className:`flex h-full w-full flex-col items-center justify-center`,children:[(0,$.jsx)(_t,{className:`nexus-hud-np-c2 h-20 w-20 opacity-40`}),ir&&(0,$.jsx)(`span`,{className:`nexus-hud-np-c2 mt-2 font-mono text-[11px]`,style:{color:Z.mutedText},children:`Art hidden by settings`})]})}),';
+  const mobArtPatch =
+    '(0,$.jsxs)(`div`,{className:`nexus-hud-np-art relative aspect-square w-full max-w-[300px] sm:max-w-[330px] overflow-hidden rounded-2xl shadow-2xl`,style:{backgroundColor:Z.bgSecondary,border:`1px solid ${Z.subtleBorder}`},children:[!ir&&oa.coverUrl?(0,$.jsx)(`img`,{src:oa.coverUrl,alt:oa.title,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`}):(0,$.jsxs)(`div`,{className:`flex h-full w-full flex-col items-center justify-center`,children:[(0,$.jsx)(_t,{className:`nexus-hud-np-c2 h-20 w-20 opacity-40`}),ir&&(0,$.jsx)(`span`,{className:`nexus-hud-np-c2 mt-2 font-mono text-[11px]`,style:{color:Z.mutedText},children:`Art hidden by settings`})]}),nxRenderArtLyrics(!1)]}),';
+  if (!html.includes(mobArtOrig)) throw new Error('Missing Step 87 mobile artwork anchor');
+  html = html.replace(mobArtOrig, mobArtPatch);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
