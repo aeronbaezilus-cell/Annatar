@@ -2882,7 +2882,7 @@ public class MediaNotificationPlugin extends Plugin {
                             return;
                         }
                         if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                            speechMainHandler.postDelayed(() -> startRecognizerCycle(), 40L);
+                            speechMainHandler.postDelayed(() -> startRecognizerCycle(), 1200L);
                             return;
                         }
                         speechErrors++;
@@ -2893,7 +2893,7 @@ public class MediaNotificationPlugin extends Plugin {
                             notifyListeners("liveCaptionError", errObj);
                             return;
                         }
-                        speechMainHandler.postDelayed(() -> startRecognizerCycle(), 250L * speechErrors);
+                        speechMainHandler.postDelayed(() -> startRecognizerCycle(), 400L * speechErrors);
                     }
                     @Override
                     public void onResults(Bundle results) {
@@ -2911,7 +2911,7 @@ public class MediaNotificationPlugin extends Plugin {
                             }
                         }
                         if (speechDesired) {
-                            speechMainHandler.postDelayed(() -> startRecognizerCycle(), 40L);
+                            speechMainHandler.postDelayed(() -> startRecognizerCycle(), 600L);
                         }
                     }
                     @Override
@@ -2935,6 +2935,8 @@ public class MediaNotificationPlugin extends Plugin {
                 intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
                 intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 10000L);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 10000L);
                 if (speechLang != null && !speechLang.isEmpty() && !"auto".equalsIgnoreCase(speechLang)) {
                     intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLang);
                 }

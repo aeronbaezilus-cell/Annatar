@@ -145,6 +145,8 @@ let cachedVideoEl: HTMLVideoElement | null = null;
 // AI Live WebSocket state
 let aiWs: WebSocket | null = null;
 let aiAudioCtx: AudioContext | null = null;
+let aiOwnsAudioCtx = true;
+let aiSharedTapNode: AudioNode | null = null;
 let aiSourceNode: MediaStreamAudioSourceNode | null = null;
 let aiProcessorNode: ScriptProcessorNode | null = null;
 let aiSilentGain: GainNode | null = null;
@@ -154,6 +156,19 @@ let aiReady = false;
 let aiPingTimer: number | null = null;
 let serverStatusCache: { available: boolean; baseUrl: string; checkedAt: number } | null = null;
 let activeLiveCaptionsBaseHttp = '';
+
+type VideoAudioTapApi = {
+  getTap?: (ensure?: boolean) => {
+    ctx?: AudioContext | null;
+    node?: AudioNode | null;
+    swAudio?: boolean;
+    video?: HTMLVideoElement | null;
+  } | null;
+};
+
+type CapturedVideoAudioSource =
+  | { kind: 'stream'; stream: MediaStream; stopOnCleanup: boolean }
+  | { kind: 'node'; ctx: AudioContext; node: AudioNode };
 
 // Overlay DOM refs
 let overlayNodes: {
@@ -392,6 +407,8 @@ function getActiveVideoElement(): HTMLVideoElement | null {
 }
 
 function canCaptureVideoAudio(video: HTMLVideoElement | null): boolean {
+  const tapApi = (window as unknown as { __NX_VIDEO_AUDIO_TAP__?: VideoAudioTapApi }).__NX_VIDEO_AUDIO_TAP__;
+  if (tapApi && typeof tapApi.getTap === 'function') return true;
   if (!video) return false;
   const v = video as CaptureableVideoElement;
   return (
@@ -1404,6 +1421,14 @@ function stopAiLiveSession(): void {
     window.clearInterval(aiPingTimer);
     aiPingTimer = null;
   }
+  if (aiSharedTapNode && aiProcessorNode) {
+    try {
+      aiSharedTapNode.disconnect(aiProcessorNode);
+    } catch {
+      // ignore if already disconnected
+    }
+  }
+  aiSharedTapNode = null;
   if (aiProcessorNode) {
     try {
       aiProcessorNode.onaudioprocess = null;
@@ -1430,13 +1455,16 @@ function stopAiLiveSession(): void {
     aiSilentGain = null;
   }
   if (aiAudioCtx) {
-    try {
-      void aiAudioCtx.close();
-    } catch {
-      // ignore
+    if (aiOwnsAudioCtx) {
+      try {
+        void aiAudioCtx.close();
+      } catch {
+        // ignore
+      }
     }
     aiAudioCtx = null;
   }
+  aiOwnsAudioCtx = true;
   if (aiCapturedStream && aiStopStreamTracks) {
     try {
       aiCapturedStream.getTracks().forEach((t) => t.stop());
@@ -1460,21 +1488,80 @@ function stopAiLiveSession(): void {
   }
 }
 
-async function acquireVideoAudioStream(): Promise<{ stream: MediaStream; stopOnCleanup: boolean } | null> {
-  const video = getActiveVideoElement() as CaptureableVideoElement | null;
-  if (!video) return null;
+function getTapApi(): VideoAudioTapApi | null {
+  if (typeof window === 'undefined') return null;
+  return (window as unknown as { __NX_VIDEO_AUDIO_TAP__?: VideoAudioTapApi }).__NX_VIDEO_AUDIO_TAP__ || null;
+}
+
+function isSameOriginOrCorsVideo(video: HTMLVideoElement | null): boolean {
+  if (!video) return false;
+  const src = String(video.currentSrc || video.src || '').trim();
+  if (!src) return true;
+  if (/^(blob:|data:|file:)/i.test(src)) return true;
+  if (video.crossOrigin === 'anonymous' || video.crossOrigin === 'use-credentials') return true;
   try {
-    const fn = video.captureStream || video.mozCaptureStream || video.webkitCaptureStream;
-    if (typeof fn !== 'function') return null;
-    const raw = fn.call(video);
-    if (!raw) return null;
-    const audioTracks = raw.getAudioTracks();
-    if (!audioTracks || audioTracks.length === 0) return null;
-    // Wrap ONLY the audio tracks so we never touch or disrupt the video track
-    return { stream: new MediaStream(audioTracks), stopOnCleanup: false };
+    return new URL(src, window.location.href).origin === window.location.origin;
   } catch {
-    return null;
+    return false;
   }
+}
+
+async function acquireVideoAudioSource(): Promise<CapturedVideoAudioSource | null> {
+  const video = getActiveVideoElement() as CaptureableVideoElement | null;
+  const tapApi = getTapApi();
+
+  // 1) If software MKV audio (E-AC3 / DTS) or WebAudio EQ is active, tap that AudioNode directly
+  const existingTap = tapApi?.getTap?.(false);
+  if (existingTap?.ctx && existingTap?.node && (existingTap.swAudio || video?.muted)) {
+    return { kind: 'node', ctx: existingTap.ctx, node: existingTap.node };
+  }
+
+  // 2) Non-intrusive captureStream() from playing <video> (zero disruption, works with headphones)
+  if (video) {
+    try {
+      const fn = video.captureStream || video.mozCaptureStream || video.webkitCaptureStream;
+      if (typeof fn === 'function') {
+        const raw = fn.call(video);
+        if (raw) {
+          let audioTracks = raw.getAudioTracks().filter((t) => t.readyState !== 'ended');
+          if (audioTracks.length === 0 && !video.paused) {
+            await new Promise<void>((resolve) => {
+              let done = false;
+              const finish = () => {
+                if (done) return;
+                done = true;
+                raw.removeEventListener?.('addtrack', onAdd);
+                window.clearTimeout(timer);
+                resolve();
+              };
+              const onAdd = () => finish();
+              const timer = window.setTimeout(finish, 350);
+              raw.addEventListener?.('addtrack', onAdd);
+            });
+            audioTracks = raw.getAudioTracks().filter((t) => t.readyState !== 'ended');
+          }
+          if (audioTracks.length > 0) {
+            return { kind: 'stream', stream: new MediaStream(audioTracks), stopOnCleanup: false };
+          }
+        }
+      }
+    } catch {
+      // fall through to WebAudio tap
+    }
+  }
+
+  // 3) Fallback: passive WebAudio node tap on player output (routes sound normally to headphones too)
+  if (existingTap?.ctx && existingTap?.node) {
+    return { kind: 'node', ctx: existingTap.ctx, node: existingTap.node };
+  }
+  if (tapApi && typeof tapApi.getTap === 'function' && isSameOriginOrCorsVideo(video)) {
+    const ensured = tapApi.getTap(true);
+    if (ensured?.ctx && ensured?.node) {
+      return { kind: 'node', ctx: ensured.ctx, node: ensured.node };
+    }
+  }
+
+  return null;
 }
 
 async function startAiLiveSession(
@@ -1485,9 +1572,9 @@ async function startAiLiveSession(
   const wsUrl = resolveLiveCaptionsWsUrl(prefs.lang);
   if (!wsUrl) return false;
 
-  let captured: { stream: MediaStream; stopOnCleanup: boolean } | null = null;
+  let captured: CapturedVideoAudioSource | null = null;
   if (mode === 'video-ai') {
-    captured = await acquireVideoAudioStream();
+    captured = await acquireVideoAudioSource();
     if (!captured) {
       return false;
     }
@@ -1533,10 +1620,8 @@ async function startAiLiveSession(
       const hasNative = Boolean(getVoicePlugin());
       const nativeStatus = hasNative ? await checkVoicePermission() : null;
       if (nativeStatus === 'granted') {
-        // Android granted RECORD_AUDIO, so WebView rejected audio capture (e.g. older APK missing MODIFY_AUDIO_SETTINGS).
-        // Do NOT falsely mark mic permission denied; let Auto mode fall through to native SpeechRecognizer.
         if (!allowFallbackToDevice) {
-          lastStatusText = 'WebView mic capture unavailable — switch to Auto or Offline Device';
+          lastStatusText = 'WebView mic capture unavailable — use Video Audio (headphones OK) or Offline Mic';
           activeOpts.onToast?.(lastStatusText);
         }
         return false;
@@ -1558,12 +1643,21 @@ async function startAiLiveSession(
       }
       return false;
     }
-    captured = { stream: micStream, stopOnCleanup: true };
+    captured = { kind: 'stream', stream: micStream, stopOnCleanup: true };
   }
 
   stopAiLiveSession();
-  aiCapturedStream = captured.stream;
-  aiStopStreamTracks = captured.stopOnCleanup;
+  if (captured.kind === 'stream') {
+    aiCapturedStream = captured.stream;
+    aiStopStreamTracks = captured.stopOnCleanup;
+    aiOwnsAudioCtx = true;
+  } else {
+    aiCapturedStream = null;
+    aiStopStreamTracks = false;
+    aiOwnsAudioCtx = false;
+    aiAudioCtx = captured.ctx;
+    aiSharedTapNode = captured.node;
+  }
   isStarting = false;
   activeEngine = mode;
   lastStatusText = mode === 'video-ai' ? 'Connecting video audio…' : 'Connecting AI captions…';
@@ -1598,21 +1692,36 @@ async function startAiLiveSession(
 
     const startAudioPump = () => {
       try {
-        const AudioCtxCtor =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (!AudioCtxCtor || !aiCapturedStream) {
-          stopAiLiveSession();
-          finish(false);
-          return;
+        let ctx: AudioContext | null = null;
+        let inputNode: AudioNode | null = null;
+
+        if (captured?.kind === 'node') {
+          ctx = captured.ctx;
+          inputNode = captured.node;
+          aiAudioCtx = ctx;
+          aiOwnsAudioCtx = false;
+          aiSharedTapNode = inputNode;
+        } else {
+          const AudioCtxCtor =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+          if (!AudioCtxCtor || !aiCapturedStream) {
+            stopAiLiveSession();
+            finish(false);
+            return;
+          }
+          ctx = new AudioCtxCtor();
+          aiAudioCtx = ctx;
+          aiOwnsAudioCtx = true;
+          const src = ctx.createMediaStreamSource(aiCapturedStream);
+          aiSourceNode = src;
+          inputNode = src;
         }
-        const ctx = new AudioCtxCtor();
-        aiAudioCtx = ctx;
+
         if (ctx.state === 'suspended') {
           void ctx.resume().catch(() => {});
         }
-        const src = ctx.createMediaStreamSource(aiCapturedStream);
-        aiSourceNode = src;
+
         // 2048 frames = ~42ms @ 48kHz -> responsive live words with low CPU overhead
         const proc = ctx.createScriptProcessor(2048, 1, 1);
         aiProcessorNode = proc;
@@ -1624,13 +1733,13 @@ async function startAiLiveSession(
           if (!isDesiredOn || !aiReady || !aiWs || aiWs.readyState !== WebSocket.OPEN) return;
           const ch = ev.inputBuffer.getChannelData(0);
           if (!ch || ch.length === 0) return;
-          // Skip near-silent chunks to save quota and bandwidth
+          // Skip near-silent chunks to save quota and bandwidth (keep threshold low for soft headphone volume)
           let energy = 0;
           for (let i = 0; i < ch.length; i += 8) {
             energy += Math.abs(ch[i]);
           }
-          if (energy / (ch.length / 8) < 0.0005) return;
-          const pcm = downsampleToInt16Pcm(ch, ctx.sampleRate, 16000);
+          if (energy / (ch.length / 8) < 0.0002) return;
+          const pcm = downsampleToInt16Pcm(ch, ctx!.sampleRate, 16000);
           try {
             aiWs.send(pcm);
           } catch {
@@ -1638,7 +1747,7 @@ async function startAiLiveSession(
           }
         };
 
-        src.connect(proc);
+        inputNode.connect(proc);
         proc.connect(silent);
         silent.connect(ctx.destination);
 
@@ -1695,11 +1804,12 @@ async function startAiLiveSession(
             finish(false);
             return;
           }
-          if (isDesiredOn && allowFallbackToDevice && (getSpeechCtor() || hasNativeAndroidSpeech())) {
+          if (isDesiredOn && allowFallbackToDevice && !getActiveVideoElement() && (getSpeechCtor() || hasNativeAndroidSpeech())) {
             activeOpts.onToast?.(errMsg);
             void fallbackToDeviceSpeech();
           } else {
             isDesiredOn = false;
+            isStarting = false;
             isListening = false;
             activeEngine = 'none';
             lastStatusText = errMsg;
@@ -1719,7 +1829,7 @@ async function startAiLiveSession(
       stopAiLiveSession();
       if (!settled) {
         finish(false);
-      } else if (isDesiredOn && allowFallbackToDevice) {
+      } else if (isDesiredOn && allowFallbackToDevice && !getActiveVideoElement()) {
         void fallbackToDeviceSpeech();
       }
     };
@@ -1735,10 +1845,11 @@ async function startAiLiveSession(
       }
       if (isDesiredOn && wasReady) {
         isListening = false;
-        if (allowFallbackToDevice && (getSpeechCtor() || hasNativeAndroidSpeech())) {
+        if (allowFallbackToDevice && !getActiveVideoElement() && (getSpeechCtor() || hasNativeAndroidSpeech())) {
           void fallbackToDeviceSpeech();
         } else {
           isDesiredOn = false;
+          isStarting = false;
           activeEngine = 'none';
           lastStatusText = 'Live CC disconnected';
           updateOverlay();
@@ -2157,29 +2268,29 @@ export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<
   const aiAvailable = await checkAiLiveCaptionsAvailable();
   const videoEl = getActiveVideoElement();
 
-  // 1) Try Direct Video Audio -> Gemini Live (Windows Live Captions style!)
+  // 1) Try Direct Video Audio -> Gemini Live (internal player audio: works with headphones, zero mic, zero interruption)
   if (aiAvailable && (prefs.source === 'auto' || prefs.source === 'video-ai')) {
     if (canCaptureVideoAudio(videoEl)) {
-      const ok = await startAiLiveSession('video-ai', prefs.source === 'auto');
+      const ok = await startAiLiveSession('video-ai', false);
       if (ok) {
-        activeOpts.onToast?.('Live Captions On · Direct Video Audio (AI)');
+        activeOpts.onToast?.('Live Captions On · Video Audio (Headphones OK, No Mic)');
         return true;
       }
-      if (prefs.source === 'video-ai') {
+      if (prefs.source === 'video-ai' || videoEl) {
         isDesiredOn = false;
         isStarting = false;
         activeEngine = 'none';
-        lastStatusText = 'Direct video audio capture unavailable on this video — switch source to Auto or AI Mic.';
+        lastStatusText = 'Could not tap internal video audio — make sure video is playing with sound, or pick Mic in Options.';
         activeOpts.onToast?.(lastStatusText);
         updateOverlay();
         emitState();
         return false;
       }
-    } else if (prefs.source === 'video-ai') {
+    } else if (prefs.source === 'video-ai' || videoEl) {
       isDesiredOn = false;
       isStarting = false;
       activeEngine = 'none';
-      lastStatusText = 'Direct video audio capture not supported here — switch source to Auto or AI Mic.';
+      lastStatusText = 'Direct video audio capture not supported on this video — pick Mic in Options.';
       activeOpts.onToast?.(lastStatusText);
       updateOverlay();
       emitState();
@@ -2187,7 +2298,22 @@ export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<
     }
   }
 
-  // 2) Try Mic -> Gemini Live (high-accuracy AI transcription)
+  // Never hijack microphone or noisy Android SpeechRecognizer automatically while a video is open!
+  if ((prefs.source === 'auto' || prefs.source === 'video-ai') && videoEl) {
+    isDesiredOn = false;
+    isStarting = false;
+    isListening = false;
+    activeEngine = 'none';
+    lastStatusText = !aiAvailable
+      ? 'Live AI server unreachable — connect live server URL for Video Audio captions (mic skipped so headphones & video keep working).'
+      : 'Could not start internal video audio captions.';
+    activeOpts.onToast?.(lastStatusText);
+    updateOverlay();
+    emitState();
+    return false;
+  }
+
+  // 2) Mic -> Gemini Live (only when user explicitly picked Mic · AI, or no video player is active)
   if (aiAvailable && (prefs.source === 'auto' || prefs.source === 'mic-ai')) {
     const ok = await startAiLiveSession('mic-ai', prefs.source === 'auto');
     if (ok) {
@@ -2207,12 +2333,12 @@ export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<
     }
   }
 
-  // 3) Seamless offline fallback to Device / Android Native SpeechRecognition
+  // 3) Seamless offline fallback to Device Speech (only when explicitly in Device mode or no video active)
   if (hasNativeAndroidSpeech() || getSpeechCtor()) {
     const ok = await fallbackToDeviceSpeech();
     if (ok) {
       activeOpts.onToast?.(
-        aiAvailable ? 'Live Captions On (device speech)' : 'Live Captions On (offline device fallback)',
+        aiAvailable ? 'Live Captions On (device speech)' : 'Live Captions On (offline device speech)',
       );
     }
     return ok;
@@ -2333,7 +2459,7 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
     const note = document.createElement('div');
     note.className = 'nxlc-note';
     note.textContent =
-      'Auto mode captures the video audio directly via AI (works with headphones, automatic punctuation, rolling 2–3 lines, drag bar anywhere). Falls back smoothly to AI Mic or offline device speech if needed.';
+      'Auto mode captures internal video audio directly (works even with headphones / audífonos, zero mic, never interrupts videos). Switch to Mic only if you want room audio.';
     sheet.appendChild(note);
 
     // Engine / Audio Source selector
@@ -2345,10 +2471,10 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
     const srcChips = document.createElement('div');
     srcChips.className = 'nxlc-chips';
     for (const [val, label] of [
-      ['auto', 'Auto (Best)'],
+      ['auto', 'Auto (Video Audio · No Mic)'],
       ['video-ai', 'Video Audio · AI'],
-      ['mic-ai', 'Mic · AI'],
-      ['device', 'Offline Device'],
+      ['mic-ai', 'Mic · AI (Room)'],
+      ['device', 'Mic · Offline'],
     ] as const) {
       const b = document.createElement('button');
       b.type = 'button';

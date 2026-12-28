@@ -119,10 +119,10 @@ async function main() {
   if (!html.includes(rtOrig)) throw new Error('Missing rt.current cleanup hook point');
   html = html.split(rtOrig).join(rtPatch);
 
-  // 6. Patch <video> ref in uE to attach MSE / stream listeners synchronously
+  // 6. Patch <video> ref in uE to attach MSE / stream listeners synchronously + CORS on local 127.0.0.1 range server for internal audio capture
   const vidRefOrig = 'ref:l,src:x,preload:`auto`,autoPlay:!0,playsInline:!0,';
   const vidRefPatch =
-    'ref:el=>{if(l.current&&l.current!==el&&l.current.__kdDetach){l.current.__kdDetach();l.current.__kdDetach=null}l.current=el;if(el&&window.__KD_ATTACH&&el.__kdSrc!==x){el.__kdSrc=x;el.__kdDetach&&el.__kdDetach();el.__kdDetach=window.__KD_ATTACH(el)}},src:x,preload:`auto`,autoPlay:!0,playsInline:!0,';
+    'ref:el=>{if(l.current&&l.current!==el&&l.current.__kdDetach){l.current.__kdDetach();l.current.__kdDetach=null}l.current=el;if(el&&window.__KD_ATTACH&&el.__kdSrc!==x){el.__kdSrc=x;el.__kdDetach&&el.__kdDetach();el.__kdDetach=window.__KD_ATTACH(el)}},src:x,crossOrigin:typeof x==`string`&&/^http:\\/\\/127\\.0\\.0\\.1:/i.test(x)?`anonymous`:void 0,preload:`auto`,autoPlay:!0,playsInline:!0,';
   if (!html.includes(vidRefOrig)) throw new Error('Missing <video> ref hook point');
   html = html.replace(vidRefOrig, vidRefPatch);
 
@@ -4336,11 +4336,11 @@ async function main() {
   html = html.replace(qi6VidOrig, qi6VidPatch);
 
   // Step 81: Add Live Captions (CC) controls to the video player
-  // 81a. Track live captions active state inside video player & clean up mic on unmount
+  // 81a. Track live captions active state inside video player, expose internal WebAudio tap, & clean up on unmount
   const liveCcStateOrig = '[Ft,It]=(0,L.useState)(()=>({w:typeof window<`u`?window.innerWidth:1280,h:typeof window<`u`?window.innerHeight:720}));';
   const liveCcStatePatch =
     '[Ft,It]=(0,L.useState)(()=>({w:typeof window<`u`?window.innerWidth:1280,h:typeof window<`u`?window.innerHeight:720})),[nxLiveCcOn,nxSetLiveCcOn]=(0,L.useState)(()=>!!(typeof window<`u`&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.isLiveCaptionsActive&&window.__NEXUS_HUB__.isLiveCaptionsActive()));' +
-    '(0,L.useEffect)(()=>{let onLc=ev=>{try{nxSetLiveCcOn(!!(ev&&ev.detail?ev.detail.active:(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.isLiveCaptionsActive&&window.__NEXUS_HUB__.isLiveCaptionsActive())))}catch{}};window.addEventListener(`nexus:live-captions-state`,onLc);return()=>{window.removeEventListener(`nexus:live-captions-state`,onLc);try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.closeLiveCaptionsPanel&&window.__NEXUS_HUB__.closeLiveCaptionsPanel();window.__NEXUS_HUB__&&window.__NEXUS_HUB__.stopLiveCaptions&&window.__NEXUS_HUB__.stopLiveCaptions(!0)}catch{}}},[]);';
+    '(0,L.useEffect)(()=>{window.__NX_VIDEO_AUDIO_TAP__={getTap:ensure=>{if(m.current&&h.current){try{m.current.state===`suspended`&&m.current.resume().catch(()=>{})}catch{}return{ctx:m.current,node:h.current,swAudio:Boolean(et.current),video:l.current}}if(ensure&&on.current){try{on.current()}catch{}try{m.current&&m.current.state===`suspended`&&m.current.resume().catch(()=>{})}catch{}}return{ctx:m.current,node:h.current,swAudio:Boolean(et.current),video:l.current}}};let onLc=ev=>{try{nxSetLiveCcOn(!!(ev&&ev.detail?ev.detail.active:(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.isLiveCaptionsActive&&window.__NEXUS_HUB__.isLiveCaptionsActive())))}catch{}};window.addEventListener(`nexus:live-captions-state`,onLc);return()=>{try{window.__NX_VIDEO_AUDIO_TAP__=null}catch{}window.removeEventListener(`nexus:live-captions-state`,onLc);try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.closeLiveCaptionsPanel&&window.__NEXUS_HUB__.closeLiveCaptionsPanel();window.__NEXUS_HUB__&&window.__NEXUS_HUB__.stopLiveCaptions&&window.__NEXUS_HUB__.stopLiveCaptions(!0)}catch{}}},[]);';
   if (!html.includes(liveCcStateOrig)) throw new Error('Missing Step 81 Live CC state hook');
   html = html.replace(liveCcStateOrig, liveCcStatePatch);
 
@@ -4348,7 +4348,7 @@ async function main() {
   const beforeUeOrig = '(0,$.jsx)(jt,{className:`h-4.5 w-4.5`})]}),ue&&(0,$.jsxs)($.Fragment,{children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>at(`subtitles`)';
   const beforeUePatch =
     '(0,$.jsx)(jt,{className:`h-4.5 w-4.5`})]}),' +
-    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{let h=window.__NEXUS_HUB__;h&&h.toggleLiveCaptions&&h.toggleLiveCaptions({getVideoElement:()=>l.current,getVideoTitle:()=>(e&&e.name)||`video`,onToast:Lt})},onContextMenu:ev=>{ev.preventDefault();let h=window.__NEXUS_HUB__;h&&h.openLiveCaptionsPanel&&h.openLiveCaptionsPanel({getVideoElement:()=>l.current,getVideoTitle:()=>(e&&e.name)||`video`,onToast:Lt})},"aria-pressed":nxLiveCcOn,"aria-label":nxLiveCcOn?`Stop Live Captions`:`Start Live Captions`,title:`Live Captions (Direct Video Audio AI + Offline) — tap to toggle, hold/right-click for options & transcript`,className:`flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${nxLiveCcOn?`border-sky-400/60 bg-sky-500/30 text-sky-100`:`border-white/15 bg-black/75 text-white hover:bg-white/20`}`,children:[(0,$.jsx)(`span`,{className:`h-2 w-2 rounded-full ${nxLiveCcOn?`bg-sky-300`:`bg-zinc-400`}`}),(0,$.jsx)(`span`,{children:nxLiveCcOn?`Live CC On`:`Live CC`})]}),' +
+    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{let h=window.__NEXUS_HUB__;h&&h.toggleLiveCaptions&&h.toggleLiveCaptions({getVideoElement:()=>l.current,getVideoTitle:()=>(e&&e.name)||`video`,onToast:Lt})},onContextMenu:ev=>{ev.preventDefault();let h=window.__NEXUS_HUB__;h&&h.openLiveCaptionsPanel&&h.openLiveCaptionsPanel({getVideoElement:()=>l.current,getVideoTitle:()=>(e&&e.name)||`video`,onToast:Lt})},"aria-pressed":nxLiveCcOn,"aria-label":nxLiveCcOn?`Stop Live Captions`:`Start Live Captions`,title:`Live Captions (Internal Video Audio · Headphones OK, No Mic) — tap to toggle, hold/right-click for options`,className:`flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors whitespace-nowrap ${nxLiveCcOn?`border-sky-400/60 bg-sky-500/30 text-sky-100`:`border-white/15 bg-black/75 text-white hover:bg-white/20`}`,children:[(0,$.jsx)(`span`,{className:`h-2 w-2 rounded-full ${nxLiveCcOn?`bg-sky-300`:`bg-zinc-400`}`}),(0,$.jsx)(`span`,{children:nxLiveCcOn?`Live CC On`:`Live CC`})]}),' +
     'ue&&(0,$.jsxs)($.Fragment,{children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>at(`subtitles`)';
   if (!html.includes(beforeUeOrig)) throw new Error('Missing Step 81 Live CC quick button hook');
   html = html.replace(beforeUeOrig, beforeUePatch);
