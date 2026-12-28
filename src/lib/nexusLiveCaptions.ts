@@ -2298,19 +2298,15 @@ export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<
     }
   }
 
-  // Never hijack microphone or noisy Android SpeechRecognizer automatically while a video is open!
-  if ((prefs.source === 'auto' || prefs.source === 'video-ai') && videoEl) {
-    isDesiredOn = false;
-    isStarting = false;
-    isListening = false;
-    activeEngine = 'none';
-    lastStatusText = !aiAvailable
-      ? 'Live AI server unreachable — connect live server URL for Video Audio captions (mic skipped so headphones & video keep working).'
-      : 'Could not start internal video audio captions.';
-    activeOpts.onToast?.(lastStatusText);
-    updateOverlay();
-    emitState();
-    return false;
+  // Never hijack microphone or noisy Android SpeechRecognizer automatically while a video is open! -> replaced with smart fallback to AI Mic or offline device speech
+  if ((prefs.source === 'auto' || prefs.source === 'video-ai') && videoEl && !aiAvailable) {
+    if (hasNativeAndroidSpeech() || getSpeechCtor()) {
+      const ok = await fallbackToDeviceSpeech();
+      if (ok) {
+        activeOpts.onToast?.('Live Captions On (offline device speech)');
+      }
+      return ok;
+    }
   }
 
   // 2) Mic -> Gemini Live (only when user explicitly picked Mic · AI, or no video player is active)
