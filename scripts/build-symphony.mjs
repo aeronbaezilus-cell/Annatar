@@ -1966,6 +1966,7 @@ async function main() {
     'html[data-nx-rows="on"] .nexus-hud-row{border-bottom:1px solid var(--nexus-line-soft,rgba(var(--nx-c2-rgb,34,211,238),0.12));border-radius:0!important;}' +
     'html[data-nx-rows="on"] .nexus-hud-row:hover{background-color:rgba(var(--nx-c2-rgb,34,211,238),0.06);}' +
     'html[data-nx-rows="on"] .nexus-hud-row.lightweight-row{contain:layout style;min-height:68px;}' +
+    'html[data-nx-rows="on"] .nexus-hud-row.lightweight-row:not([data-active="true"]){contain:layout style paint;content-visibility:auto;contain-intrinsic-size:68px;}' +
     'html[data-nx-rows="on"] .nexus-hud-row[data-active="true"]{background:linear-gradient(90deg,rgba(var(--nx-c1-rgb,255,230,0),0.22) 0%,rgba(var(--nx-c1-rgb,234,179,8),0.11) 62%,rgba(var(--nx-c2-rgb,34,211,238),0.15) 100%)!important;box-shadow:0 0 calc(18px * var(--nx-glow,1)) rgba(var(--nx-c1-rgb,255,230,0),0.16);}' +
     'html[data-nx-rows="on"] .nexus-hud-row-title{color:#f8fafc;letter-spacing:-0.01em;}' +
     'html[data-nx-rows="on"] .nexus-hud-row[data-active="true"] .nexus-hud-row-title{color:#ffffff!important;}' +
@@ -5148,6 +5149,369 @@ function __nxCenterLyricLine(el){
     'r>0&&t.muted&&(t.muted=!1),t.volume=a;try{await t.play()}catch(__pe){if(__pe instanceof DOMException&&(__pe.name===`NotAllowedError`||__pe.name===`AbortError`))throw __pe;let __ct=t.currentTime||0;t.src&&(t.load(),__ct>0&&(t.currentTime=__ct));await t.play()}i>0&&r>a?_r(a,r,i):t.volume=r';
   if (!html.includes(vrPlayOrig)) throw new Error('Missing Step 91 vr() play retry hook');
   html = html.replace(vrPlayOrig, vrPlayPatch);
+
+  // Step 92: Edge-docked circular ▲/▼ fast-scroll thumb handle + non-destructive scroll lag refinements
+  // 92a. Add loading:'lazy',decoding:'async' to scrollable list thumbnail <img> tags (leaving main Now Playing art eager)
+  const lazyImgTargets = [
+    'src:e.coverUrl,alt:e.label,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`',
+    'src:n,alt:e,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`',
+    'src:t.coverUrl,alt:t.title,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`',
+    'src:n.thumbnailUrl,alt:t.name,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`',
+    'src:t.thumbnailUrl,alt:e.name,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`',
+    'src:i.coverUrl,alt:s,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`',
+    'src:o.thumbnailUrl,alt:s,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`',
+    'src:n.coverUrl,alt:e.name,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`',
+    'src:s.thumbnailUrl,alt:e.name,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`',
+    'src:m.coverUrl,alt:m.title,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`',
+    'src:n.coverUrl,alt:n.title,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`',
+    'src:i,alt:e.name,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`',
+    'src:n,alt:e.name,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`',
+  ];
+  let lazyImgPatched = 0;
+  for (const target of lazyImgTargets) {
+    const withLazy = `loading:\`lazy\`,decoding:\`async\`,${target}`;
+    let idx = 0;
+    while ((idx = html.indexOf(target, idx)) !== -1) {
+      const before = html.slice(Math.max(0, idx - 32), idx);
+      if (!before.includes('decoding:')) {
+        html = html.slice(0, idx) + withLazy + html.slice(idx + target.length);
+        idx += withLazy.length;
+        lazyImgPatched++;
+      } else {
+        idx += target.length;
+      }
+    }
+  }
+  console.log(`Step 92a: added lazy/async decoding to ${lazyImgPatched} list thumbnail <img> tags`);
+
+  // 92b. Disconnect Vite's startup modulepreload MutationObserver after page load finishes
+  //      so it stops firing on every React DOM insertion across long scrollable lists forever.
+  const moOrig =
+    'new MutationObserver(e=>{for(let t of e)if(t.type===`childList`)for(let e of t.addedNodes)e.tagName===`LINK`&&e.rel===`modulepreload`&&n(e)}).observe(document,{childList:!0,subtree:!0});';
+  const moPatch =
+    'let __nxMpMo=new MutationObserver(e=>{for(let t of e)if(t.type===`childList`)for(let e of t.addedNodes)e.tagName===`LINK`&&e.rel===`modulepreload`&&n(e)});__nxMpMo.observe(document,{childList:!0,subtree:!0});let __nxMpStop=()=>{try{__nxMpMo.disconnect()}catch{}};document.readyState===`complete`?setTimeout(__nxMpStop,4e3):window.addEventListener(`load`,()=>setTimeout(__nxMpStop,4e3),{once:!0});';
+  if (!html.includes(moOrig)) throw new Error('Missing Step 92b modulepreload MutationObserver hook');
+  html = html.replace(moOrig, moPatch);
+
+  // 92c. Inject active-scroll compositor optimization CSS + edge-docked circular ▲/▼ fast-scroll handle styles
+  const fastScrollStyle = `<style id="nx-fast-scroll-style">
+.steady-scroll{overflow-anchor:auto}
+html.nx-scrolling .backdrop-blur,
+html.nx-scrolling .backdrop-blur-sm,
+html.nx-scrolling .backdrop-blur-md,
+html.nx-scrolling .backdrop-blur-xl,
+html.nx-scrolling .backdrop-filter{
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+}
+html.nx-scrolling .nexus-hud-mini{
+  filter:none!important;
+}
+html.nx-scrolling .nexus-hud-row,
+html.nx-scrolling .lightweight-row{
+  transition:none!important;
+}
+html.nx-scrolling .animate-pulse,
+html.nx-scrolling .animate-ping,
+html.nx-scrolling .animate-bounce,
+html.nx-scrolling .universe-ai-breathe{
+  animation-play-state:paused!important;
+}
+#nx-fast-scroll{
+  position:fixed;
+  top:0;
+  right:-11px;
+  z-index:46;
+  width:52px;
+  height:52px;
+  padding:0 11px 0 0;
+  margin:0;
+  border-radius:9999px;
+  border:1px solid rgba(255,255,255,0.12);
+  background:#2b2c30;
+  color:#c8c9ce;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  box-shadow:0 4px 16px rgba(0,0,0,0.48),inset 0 1px 0 rgba(255,255,255,0.06);
+  opacity:0;
+  pointer-events:none;
+  transform:translate3d(18px,0,0);
+  transition:opacity 180ms ease,right 140ms ease,background-color 120ms ease,border-color 120ms ease;
+  will-change:transform,opacity;
+  touch-action:none;
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-tap-highlight-color:transparent;
+  cursor:grab;
+}
+#nx-fast-scroll::before{
+  content:"";
+  position:absolute;
+  inset:-6px;
+  border-radius:9999px;
+}
+#nx-fast-scroll.nx-fs-visible{
+  opacity:0.96;
+  pointer-events:auto;
+}
+#nx-fast-scroll.nx-fs-dragging{
+  opacity:1;
+  pointer-events:auto;
+  right:-4px;
+  background:#37383e;
+  border-color:rgba(255,255,255,0.28);
+  color:#f4f4f6;
+  cursor:grabbing;
+  box-shadow:0 6px 22px rgba(0,0,0,0.62),0 0 0 2px rgba(255,255,255,0.10);
+}
+#nx-fast-scroll svg{
+  display:block;
+  width:13px;
+  height:18px;
+  pointer-events:none;
+  flex-shrink:0;
+}
+</style>`;
+
+  const fsHeadCloseIdx = html.lastIndexOf('</head>');
+  if (fsHeadCloseIdx === -1) throw new Error('Missing </head> for Step 92c style injection');
+  html = html.slice(0, fsHeadCloseIdx) + fastScrollStyle + html.slice(fsHeadCloseIdx);
+
+  // 92d. Inject lightweight passive fast-scroll thumb controller & html.nx-scrolling coordinator
+  const fastScrollScript = `<script id="nx-fast-scroll-script">
+(()=>{
+  if(window.__nxFastScrollInit)return;
+  window.__nxFastScrollInit=true;
+  var root=document.documentElement;
+  var HANDLE_H=52;
+  var MIN_OVERFLOW=140;
+  var MIN_CONTAINER_H=220;
+  var MIN_CONTAINER_W=220;
+  var HIDE_MS=1800;
+  var SCROLL_IDLE_MS=160;
+  var activeEl=null;
+  var btn=null;
+  var hideTimer=0;
+  var scrollIdleTimer=0;
+  var rafPos=0;
+  var rafScroll=0;
+  var pendingScrollTop=null;
+  var dragging=false;
+  var movedDuringDrag=false;
+  var activePointerId=null;
+  var dragStartY=0;
+  var dragStartTop=0;
+  var trackTop=0;
+  var trackBottom=0;
+  var lastTapTime=0;
+  var lastTapDir=0;
+
+  function isExcludedContainer(el){
+    if(!el||el.nodeType!==1)return true;
+    if(el===document.body||el===document.documentElement)return true;
+    if(el.closest&&el.closest('#nexus-vid-player,.nexus-vid-fs,[data-nx-no-fastscroll]'))return true;
+    return false;
+  }
+
+  function isScrollableCandidate(el){
+    if(isExcludedContainer(el))return false;
+    var sh=el.scrollHeight,ch=el.clientHeight,cw=el.clientWidth;
+    if(ch<MIN_CONTAINER_H||cw<MIN_CONTAINER_W)return false;
+    if(sh-ch<MIN_OVERFLOW)return false;
+    if(el.offsetParent===null&&getComputedStyle(el).position!=='fixed')return false;
+    if(el.classList&&el.classList.contains('steady-scroll'))return true;
+    var oy=getComputedStyle(el).overflowY;
+    return oy==='auto'||oy==='scroll'||oy==='overlay';
+  }
+
+  function ensureBtn(){
+    if(btn&&btn.isConnected)return btn;
+    btn=document.createElement('button');
+    btn.id='nx-fast-scroll';
+    btn.type='button';
+    btn.setAttribute('aria-label','Fast scroll handle');
+    btn.innerHTML='<svg viewBox="0 0 14 20" fill="currentColor" aria-hidden="true"><polygon points="7,1 13,8 1,8"/><polygon points="1,12 13,12 7,19"/></svg>';
+    bindHandleEvents(btn);
+    document.body.appendChild(btn);
+    return btn;
+  }
+
+  function computeTrackBounds(el){
+    var rect=el.getBoundingClientRect();
+    var vh=window.innerHeight||document.documentElement.clientHeight||640;
+    var top=Math.max(58,rect.top+12);
+    var bot=Math.min(vh-76,rect.bottom-12);
+    if(bot-top<HANDLE_H+24){
+      top=Math.max(16,rect.top+6);
+      bot=Math.min(vh-16,rect.bottom-6);
+    }
+    trackTop=top;
+    trackBottom=Math.max(top,bot-HANDLE_H);
+  }
+
+  function updateHandlePosition(){
+    rafPos=0;
+    if(!activeEl||!activeEl.isConnected||!isScrollableCandidate(activeEl)){
+      hideHandleImmediate();
+      return;
+    }
+    var b=ensureBtn();
+    computeTrackBounds(activeEl);
+    var maxScroll=Math.max(1,activeEl.scrollHeight-activeEl.clientHeight);
+    var pct=Math.max(0,Math.min(1,activeEl.scrollTop/maxScroll));
+    var y=trackTop+pct*(trackBottom-trackTop);
+    var x=b.classList.contains('nx-fs-visible')||dragging?0:18;
+    b.style.transform='translate3d('+x+'px,'+y.toFixed(1)+'px,0)';
+  }
+
+  function schedulePos(){
+    if(!rafPos)rafPos=requestAnimationFrame(updateHandlePosition);
+  }
+
+  function setScrollingActive(on){
+    if(on){
+      if(!root.classList.contains('nx-scrolling'))root.classList.add('nx-scrolling');
+      if(scrollIdleTimer)clearTimeout(scrollIdleTimer);
+      if(!dragging){
+        scrollIdleTimer=setTimeout(function(){
+          scrollIdleTimer=0;
+          if(!dragging)root.classList.remove('nx-scrolling');
+        },SCROLL_IDLE_MS);
+      }
+    }else{
+      if(scrollIdleTimer){clearTimeout(scrollIdleTimer);scrollIdleTimer=0;}
+      root.classList.remove('nx-scrolling');
+    }
+  }
+
+  function showHandle(el){
+    activeEl=el;
+    var b=ensureBtn();
+    if(!b.classList.contains('nx-fs-visible'))b.classList.add('nx-fs-visible');
+    schedulePos();
+    if(hideTimer)clearTimeout(hideTimer);
+    if(!dragging){
+      hideTimer=setTimeout(function(){
+        hideTimer=0;
+        if(!dragging&&btn){
+          btn.classList.remove('nx-fs-visible');
+          schedulePos();
+        }
+      },HIDE_MS);
+    }
+  }
+
+  function hideHandleImmediate(){
+    if(hideTimer){clearTimeout(hideTimer);hideTimer=0;}
+    if(btn){
+      btn.classList.remove('nx-fs-visible');
+      btn.classList.remove('nx-fs-dragging');
+    }
+    if(!dragging)activeEl=null;
+  }
+
+  function flushPendingScroll(){
+    rafScroll=0;
+    if(pendingScrollTop===null||!activeEl||!activeEl.isConnected)return;
+    activeEl.scrollTop=pendingScrollTop;
+    pendingScrollTop=null;
+    updateHandlePosition();
+  }
+
+  function applyDragAt(clientY){
+    if(!activeEl||!activeEl.isConnected)return;
+    var span=Math.max(1,trackBottom-trackTop);
+    var deltaY=clientY-dragStartY;
+    var maxScroll=Math.max(1,activeEl.scrollHeight-activeEl.clientHeight);
+    var startPct=Math.max(0,Math.min(1,dragStartTop/maxScroll));
+    var nextPct=Math.max(0,Math.min(1,startPct+deltaY/span));
+    pendingScrollTop=nextPct*maxScroll;
+    if(!rafScroll)rafScroll=requestAnimationFrame(flushPendingScroll);
+  }
+
+  function finishDrag(clientY){
+    if(!dragging)return;
+    dragging=false;
+    if(btn)btn.classList.remove('nx-fs-dragging');
+    if(!movedDuringDrag&&activeEl&&activeEl.isConnected&&typeof clientY==='number'){
+      var rect=btn.getBoundingClientRect();
+      var dir=clientY<rect.top+rect.height*0.5?-1:1;
+      var now=Date.now();
+      var isDouble=dir===lastTapDir&&now-lastTapTime<340;
+      lastTapTime=now;lastTapDir=dir;
+      var targetTop=isDouble?(dir<0?0:activeEl.scrollHeight):(activeEl.scrollTop+dir*Math.max(220,activeEl.clientHeight*0.82));
+      try{activeEl.scrollTo({top:targetTop,behavior:'smooth'})}catch(e){activeEl.scrollTop=targetTop}
+    }
+    setScrollingActive(true);
+    if(activeEl)showHandle(activeEl);
+  }
+
+  function bindHandleEvents(el){
+    el.addEventListener('pointerdown',function(e){
+      if(!activeEl||!activeEl.isConnected)return;
+      if(e.button!==undefined&&e.button!==0&&e.pointerType==='mouse')return;
+      e.preventDefault();
+      e.stopPropagation();
+      dragging=true;
+      movedDuringDrag=false;
+      activePointerId=e.pointerId;
+      dragStartY=e.clientY;
+      dragStartTop=activeEl.scrollTop;
+      computeTrackBounds(activeEl);
+      if(hideTimer){clearTimeout(hideTimer);hideTimer=0;}
+      el.classList.add('nx-fs-visible','nx-fs-dragging');
+      setScrollingActive(true);
+      try{el.setPointerCapture(e.pointerId)}catch(err){}
+    });
+    el.addEventListener('pointermove',function(e){
+      if(!dragging||(activePointerId!==null&&e.pointerId!==activePointerId))return;
+      if(Math.abs(e.clientY-dragStartY)>5)movedDuringDrag=true;
+      if(!movedDuringDrag)return;
+      e.preventDefault();
+      applyDragAt(e.clientY);
+    });
+    function onEnd(e){
+      if(!dragging||(activePointerId!==null&&e.pointerId!==activePointerId))return;
+      try{el.releasePointerCapture(e.pointerId)}catch(err){}
+      activePointerId=null;
+      finishDrag(e.clientY);
+    }
+    el.addEventListener('pointerup',onEnd);
+    el.addEventListener('pointercancel',onEnd);
+  }
+
+  document.addEventListener('scroll',function(e){
+    var target=e&&e.target;
+    if(!target||target.nodeType!==1)return;
+    setScrollingActive(true);
+    if(dragging&&target===activeEl){
+      schedulePos();
+      return;
+    }
+    if(isScrollableCandidate(target)){
+      showHandle(target);
+    }
+  },{passive:true,capture:true});
+
+  window.addEventListener('resize',function(){
+    if(activeEl&&btn&&btn.classList.contains('nx-fs-visible'))schedulePos();
+  },{passive:true});
+
+  document.addEventListener('click',function(e){
+    if(dragging)return;
+    if(activeEl&&(!activeEl.isConnected||activeEl.scrollHeight-activeEl.clientHeight<MIN_OVERFLOW)){
+      hideHandleImmediate();
+    }
+  },{passive:true,capture:true});
+})();
+</script>`;
+
+  const fsBodyCloseIdx = html.lastIndexOf('</body>');
+  if (fsBodyCloseIdx === -1) throw new Error('Missing </body> for Step 92d script injection');
+  html = html.slice(0, fsBodyCloseIdx) + fastScrollScript + html.slice(fsBodyCloseIdx);
 
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
