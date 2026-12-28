@@ -568,6 +568,9 @@ public class MediaNotificationService extends Service {
     private long currentPositionMs = 0L;
     private float currentRate = 1.0f;
     private long lastPausedAtMs = 0L;
+    private int errorRetryCount = 0;
+    private int stalePlayTicks = 0;
+    private int tickPersistCounter = 0;
     private volatile String currentLyricsText = "";
     private volatile String currentLyricsTrackId = "";
     private volatile byte[] currentArtRawBytes = null;
@@ -656,7 +659,7 @@ public class MediaNotificationService extends Service {
         }
     }
     public void lockTogglePlayPause() {
-        if (isNativeEngineActive) {
+        if (isNativeEngineActive || findActiveQueueEntry() != null) {
             if (currentPlaying) pauseNativePlayback();
             else resumeNativePlayback();
         } else {
@@ -664,11 +667,11 @@ public class MediaNotificationService extends Service {
         }
     }
     public void lockPrev() {
-        if (isNativeEngineActive) skipPreviousNative();
+        if (isNativeEngineActive || !queueItems.isEmpty()) skipPreviousNative();
         else MediaNotificationPlugin.emitMediaAction("previous", -1L);
     }
     public void lockNext() {
-        if (isNativeEngineActive) skipNextNative(false);
+        if (isNativeEngineActive || !queueItems.isEmpty()) skipNextNative(false);
         else MediaNotificationPlugin.emitMediaAction("next", -1L);
     }
     public void lockSeekTo(long posMs) {
@@ -745,14 +748,36 @@ public class MediaNotificationService extends Service {
         public void run() {
             if (!isNativeEngineActive || !currentPlaying) return;
             try {
-                if (nativePlayer != null && nativePrepared && nativePlayer.isPlaying()) {
-                    currentPositionMs = Math.max(0L, nativePlayer.getCurrentPosition());
-                    long dur = nativePlayer.getDuration();
-                    if (dur > 0L) currentDurationMs = dur;
-                    updatePlaybackStateOnly();
-                    emitState(false, false);
+                if (nativePlayer != null && nativePrepared) {
+                    if (nativePlayer.isPlaying()) {
+                        stalePlayTicks = 0;
+                        currentPositionMs = Math.max(0L, nativePlayer.getCurrentPosition());
+                        long dur = nativePlayer.getDuration();
+                        if (dur > 0L) currentDurationMs = dur;
+                        updatePlaybackStateOnly();
+                        emitState(false, false);
+                        if (++tickPersistCounter >= 10) {
+                            tickPersistCounter = 0;
+                            persistQueueToPrefs(null);
+                        }
+                    } else if (nativePlayingWanted) {
+                        stalePlayTicks++;
+                        if (stalePlayTicks >= 2 && errorRetryCount < 2) {
+                            stalePlayTicks = 0;
+                            errorRetryCount++;
+                            if (rebuildNativeFromCurrentPosition()) return;
+                        }
+                    }
+                } else if (nativePlayingWanted && nativePlayer == null && errorRetryCount < 2) {
+                    errorRetryCount++;
+                    if (rebuildNativeFromCurrentPosition()) return;
                 }
-            } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+                if (nativePlayingWanted && errorRetryCount < 2) {
+                    errorRetryCount++;
+                    if (rebuildNativeFromCurrentPosition()) return;
+                }
+            }
             mainHandler.postDelayed(this, 1000L);
         }
     };
@@ -778,7 +803,7 @@ public class MediaNotificationService extends Service {
         mediaSession.setCallback(new MediaSession.Callback() {
             @Override
             public void onPlay() {
-                if (isNativeEngineActive) resumeNativePlayback();
+                if (isNativeEngineActive || findActiveQueueEntry() != null) resumeNativePlayback();
                 else MediaNotificationPlugin.emitMediaAction("play", -1L);
             }
 
@@ -790,13 +815,13 @@ public class MediaNotificationService extends Service {
 
             @Override
             public void onSkipToPrevious() {
-                if (isNativeEngineActive) skipPreviousNative();
+                if (isNativeEngineActive || !queueItems.isEmpty()) skipPreviousNative();
                 else MediaNotificationPlugin.emitMediaAction("previous", -1L);
             }
 
             @Override
             public void onSkipToNext() {
-                if (isNativeEngineActive) skipNextNative(false);
+                if (isNativeEngineActive || !queueItems.isEmpty()) skipNextNative(false);
                 else MediaNotificationPlugin.emitMediaAction("next", -1L);
             }
 
@@ -1091,16 +1116,19 @@ public class MediaNotificationService extends Service {
         try {
             SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
             SharedPreferences.Editor ed = sp.edit()
-                .putString("trackId", currentTrackId)
-                .putString("title", currentTitle)
-                .putString("artist", currentArtist)
-                .putString("album", currentAlbum)
-                .putLong("durationMs", currentDurationMs)
-                .putLong("positionMs", currentPositionMs)
+                .putString("trackId", currentTrackId != null ? currentTrackId : "")
+                .putString("title", currentTitle != null ? currentTitle : "NEXUS #1")
+                .putString("artist", currentArtist != null ? currentArtist : "<unknown>")
+                .putString("album", currentAlbum != null ? currentAlbum : "NEXUS #1")
+                .putLong("durationMs", Math.max(0L, currentDurationMs))
+                .putLong("positionMs", Math.max(0L, currentPositionMs))
                 .putInt("queueIndex", queueIndex)
-                .putString("repeatMode", repeatMode)
+                .putString("repeatMode", repeatMode != null ? repeatMode : "off")
                 .putBoolean("shuffleMode", shuffleMode)
-                .putFloat("rate", currentRate);
+                .putBoolean("isFavorite", currentFavorite)
+                .putFloat("rate", currentRate)
+                .putFloat("volume", currentVolume)
+                .putBoolean("hasActiveTrack", isNativeEngineActive || (currentTrackId != null && !currentTrackId.isEmpty()));
             if (queueJson != null && !queueJson.isEmpty()) {
                 ed.putString("queueJson", queueJson);
             }
@@ -1116,8 +1144,67 @@ public class MediaNotificationService extends Service {
             queueIndex = Math.max(0, sp.getInt("queueIndex", 0));
             repeatMode = sp.getString("repeatMode", "off");
             shuffleMode = sp.getBoolean("shuffleMode", false);
-            currentRate = Math.max(0.25f, sp.getFloat("rate", 1.0f));
+            currentRate = Math.max(0.25f, Math.min(3.0f, sp.getFloat("rate", 1.0f)));
+            currentVolume = Math.max(0f, Math.min(1f, sp.getFloat("volume", 1.0f)));
+            currentFavorite = sp.getBoolean("isFavorite", false);
+            String savedId = sp.getString("trackId", "");
+            if (savedId != null && !savedId.isEmpty()) {
+                currentTrackId = savedId;
+                currentTitle = sp.getString("title", currentTitle);
+                currentArtist = sp.getString("artist", currentArtist);
+                currentAlbum = sp.getString("album", currentAlbum);
+                currentDurationMs = Math.max(0L, sp.getLong("durationMs", 0L));
+                currentPositionMs = Math.max(0L, sp.getLong("positionMs", 0L));
+            }
         } catch (Throwable ignored) {}
+    }
+
+    private QueueEntry findActiveQueueEntry() {
+        synchronized (queueItems) {
+            if (queueItems.isEmpty()) return null;
+            if (currentTrackId != null && !currentTrackId.isEmpty()) {
+                for (int i = 0; i < queueItems.size(); i++) {
+                    QueueEntry q = queueItems.get(i);
+                    if (q != null && currentTrackId.equals(q.id)) {
+                        queueIndex = i;
+                        return q;
+                    }
+                }
+            }
+            if (queueIndex >= 0 && queueIndex < queueItems.size()) {
+                return queueItems.get(queueIndex);
+            }
+            queueIndex = 0;
+            return queueItems.get(0);
+        }
+    }
+
+    private boolean rebuildNativeFromCurrentPosition() {
+        QueueEntry q = findActiveQueueEntry();
+        if (q == null) return false;
+        boolean hasPath = q.absolutePath != null && !q.absolutePath.isEmpty();
+        boolean hasUrl = q.url != null && !q.url.isEmpty();
+        if (!hasPath && !hasUrl) return false;
+        String title = (currentTitle != null && !currentTitle.isEmpty() && !"NEXUS #1".equals(currentTitle)) ? currentTitle : q.title;
+        String artist = (currentArtist != null && !currentArtist.isEmpty()) ? currentArtist : q.artist;
+        String album = (currentAlbum != null && !currentAlbum.isEmpty()) ? currentAlbum : q.album;
+        long dur = currentDurationMs > 0L ? currentDurationMs : q.durationMs;
+        long pos = Math.max(0L, currentPositionMs);
+        if (dur > 0L && pos >= dur - 1000L) pos = 0L;
+        return startNativeEntry(
+            q.id,
+            q.absolutePath,
+            q.url,
+            title,
+            artist,
+            album,
+            dur,
+            pos,
+            currentRate,
+            currentVolume,
+            currentFavorite || q.isFavorite,
+            null
+        );
     }
 
     private void releaseNativePlayerOnly() {
@@ -1176,6 +1263,8 @@ public class MediaNotificationService extends Service {
         nativePlayingWanted = true;
         currentPlaying = true;
         pausedByFocusLoss = false;
+        stalePlayTicks = 0;
+        tickPersistCounter = 0;
 
         if (artB64 != null && !artB64.isEmpty()) {
             currentArtBitmap = decodeArtwork(artB64);
@@ -1229,15 +1318,18 @@ public class MediaNotificationService extends Service {
             mp.setOnPreparedListener(player -> {
                 if (gen != playGeneration) return;
                 nativePrepared = true;
+                errorRetryCount = 0;
+                stalePlayTicks = 0;
                 long dur = 0L;
                 try { dur = player.getDuration(); } catch (Throwable ignored) {}
                 if (dur > 0L) currentDurationMs = dur;
-                if (pendingSeekMs >= 2000L && (currentDurationMs <= 0L || pendingSeekMs < currentDurationMs - 2500L)) {
+                if (pendingSeekMs >= 500L && (currentDurationMs <= 0L || pendingSeekMs < currentDurationMs - 1500L)) {
                     try { player.seekTo((int) Math.min(Integer.MAX_VALUE, pendingSeekMs)); } catch (Throwable ignored) {}
                 }
                 pendingSeekMs = 0L;
                 if (nativePlayingWanted) {
                     try {
+                        applyPlayerVolume(currentVolume);
                         player.start();
                         currentPlaying = true;
                         if (Math.abs(currentRate - 1.0f) > 0.01f) {
@@ -1257,16 +1349,32 @@ public class MediaNotificationService extends Service {
 
             mp.setOnCompletionListener(player -> {
                 if (gen != playGeneration) return;
+                errorRetryCount = 0;
                 emitState(true, false);
                 skipNextNative(true);
             });
 
             mp.setOnErrorListener((player, what, extra) -> {
                 if (gen != playGeneration) return true;
-                currentPlaying = false;
                 nativePrepared = false;
+                if (nativePlayingWanted && errorRetryCount < 1) {
+                    errorRetryCount++;
+                    mainHandler.postDelayed(() -> {
+                        if (gen == playGeneration && nativePlayingWanted) {
+                            if (!rebuildNativeFromCurrentPosition()) {
+                                currentPlaying = false;
+                                emitState(false, true);
+                                updatePlaybackStateOnly();
+                                postForegroundNotification();
+                            }
+                        }
+                    }, 250L);
+                    return true;
+                }
+                currentPlaying = false;
                 emitState(false, true);
                 updatePlaybackStateOnly();
+                postForegroundNotification();
                 return true;
             });
 
@@ -1284,14 +1392,21 @@ public class MediaNotificationService extends Service {
     private void pauseNativePlayback() {
         nativePlayingWanted = false;
         currentPlaying = false;
+        stalePlayTicks = 0;
         lastPausedAtMs = System.currentTimeMillis();
         mainHandler.removeCallbacks(progressTickRunnable);
         try {
-            if (nativePlayer != null && nativePrepared && nativePlayer.isPlaying()) {
-                currentPositionMs = Math.max(0L, nativePlayer.getCurrentPosition());
-                nativePlayer.pause();
+            if (nativePlayer != null && nativePrepared) {
+                try {
+                    long pos = nativePlayer.getCurrentPosition();
+                    if (pos >= 0L) currentPositionMs = pos;
+                } catch (Throwable ignored) {}
+                if (nativePlayer.isPlaying()) {
+                    nativePlayer.pause();
+                }
             }
         } catch (Throwable ignored) {}
+        persistQueueToPrefs(null);
         updateWakeLock(false);
         updatePlaybackStateOnly();
         postForegroundNotification();
@@ -1300,23 +1415,55 @@ public class MediaNotificationService extends Service {
 
     private void resumeNativePlayback() {
         nativePlayingWanted = true;
-        currentPlaying = true;
+        pausedByFocusLoss = false;
+        stalePlayTicks = 0;
+        lastPausedAtMs = 0L;
+        if (mediaSession != null && !mediaSession.isActive()) {
+            try { mediaSession.setActive(true); } catch (Throwable ignored) {}
+        }
         requestNativeAudioFocus();
         registerNoisyReceiver();
         updateWakeLock(true);
+        boolean resumedDirectly = false;
         try {
-            if (nativePlayer != null && nativePrepared && !nativePlayer.isPlaying()) {
-                nativePlayer.start();
-                if (Math.abs(currentRate - 1.0f) > 0.01f) {
-                    applyPlayerRate(currentRate, true);
+            if (nativePlayer != null && nativePrepared) {
+                applyPlayerVolume(currentVolume);
+                if (!nativePlayer.isPlaying()) {
+                    nativePlayer.start();
                 }
-                mainHandler.removeCallbacks(progressTickRunnable);
-                mainHandler.postDelayed(progressTickRunnable, 1000L);
+                resumedDirectly = nativePlayer.isPlaying();
+                if (resumedDirectly) {
+                    if (Math.abs(currentRate - 1.0f) > 0.01f) {
+                        applyPlayerRate(currentRate, true);
+                    }
+                    mainHandler.removeCallbacks(progressTickRunnable);
+                    mainHandler.postDelayed(progressTickRunnable, 1000L);
+                }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {
+            resumedDirectly = false;
+        }
+        if (resumedDirectly) {
+            errorRetryCount = 0;
+            currentPlaying = true;
+            updatePlaybackStateOnly();
+            postForegroundNotification();
+            emitState(false, false);
+            return;
+        }
+        // After long pauses (minutes, hours, or days), Android may reclaim the idle MediaPlayer,
+        // AudioTrack, file descriptor, or service process — rebuild and re-prepare at currentPositionMs.
+        errorRetryCount = 0;
+        if (rebuildNativeFromCurrentPosition()) {
+            return;
+        }
+        nativePlayingWanted = false;
+        currentPlaying = false;
+        updateWakeLock(false);
         updatePlaybackStateOnly();
         postForegroundNotification();
         emitState(false, false);
+        MediaNotificationPlugin.emitMediaAction("play", -1L);
     }
 
     private void seekNative(long posMs) {
@@ -1328,6 +1475,7 @@ public class MediaNotificationService extends Service {
                 pendingSeekMs = currentPositionMs;
             }
         } catch (Throwable ignored) {}
+        persistQueueToPrefs(null);
         updatePlaybackStateOnly();
         emitState(false, false);
     }
@@ -1424,12 +1572,12 @@ public class MediaNotificationService extends Service {
             return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
         }
         if (ACTION_PREV.equals(act)) {
-            if (isNativeEngineActive) skipPreviousNative();
+            if (isNativeEngineActive || !queueItems.isEmpty()) skipPreviousNative();
             else MediaNotificationPlugin.emitMediaAction("previous", -1L);
             return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
         }
         if (ACTION_PLAY_PAUSE.equals(act)) {
-            if (isNativeEngineActive) {
+            if (isNativeEngineActive || findActiveQueueEntry() != null) {
                 if (currentPlaying) pauseNativePlayback();
                 else resumeNativePlayback();
             } else {
@@ -1438,7 +1586,7 @@ public class MediaNotificationService extends Service {
             return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
         }
         if (ACTION_NEXT.equals(act)) {
-            if (isNativeEngineActive) skipNextNative(false);
+            if (isNativeEngineActive || !queueItems.isEmpty()) skipNextNative(false);
             else MediaNotificationPlugin.emitMediaAction("next", -1L);
             return isNativeEngineActive ? START_STICKY : START_NOT_STICKY;
         }
@@ -1593,11 +1741,14 @@ public class MediaNotificationService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        if (isNativeEngineActive && (currentPlaying || nativePrepared)) {
-            try {
-                postForegroundNotification();
-            } catch (Throwable ignored) {}
-            return;
+        if (isNativeEngineActive) {
+            persistQueueToPrefs(null);
+            if (currentPlaying || nativePrepared) {
+                try {
+                    postForegroundNotification();
+                } catch (Throwable ignored) {}
+                return;
+            }
         }
         super.onTaskRemoved(rootIntent);
     }
@@ -1805,6 +1956,15 @@ public class MediaNotificationService extends Service {
 
     @Override
     public void onDestroy() {
+        if (isNativeEngineActive) {
+            try {
+                if (nativePlayer != null && nativePrepared) {
+                    long pos = nativePlayer.getCurrentPosition();
+                    if (pos >= 0L) currentPositionMs = pos;
+                }
+            } catch (Throwable ignored) {}
+            persistQueueToPrefs(null);
+        }
         runningInstance = null;
         isServiceForeground = false;
         releaseNativePlayerOnly();

@@ -5134,6 +5134,21 @@ function __nxCenterLyricLine(el){
   if (!html.includes(orStateOrig)) throw new Error('Missing Step 90 or() state/toast hook');
   html = html.replace(orStateOrig, orStatePatch);
 
+  // Step 91: Harden web/WebView resume after long pauses (AudioContext 'interrupted' + stale HTML5 audio reload retry)
+  const bcOrig =
+    'function BC(e){if(!e)return;let t=IC.get(e);t&&t.ctx.state===`suspended`&&t.ctx.resume().catch(()=>{})}';
+  const bcPatch =
+    'function BC(e){if(!e)return;let t=IC.get(e);t&&t.ctx.state!==`running`&&t.ctx.resume().catch(()=>{})}';
+  if (!html.includes(bcOrig)) throw new Error('Missing Step 91 BC() hook');
+  html = html.replace(bcOrig, bcPatch);
+
+  const vrPlayOrig =
+    'r>0&&t.muted&&(t.muted=!1),t.volume=a,await t.play(),i>0&&r>a?_r(a,r,i):t.volume=r';
+  const vrPlayPatch =
+    'r>0&&t.muted&&(t.muted=!1),t.volume=a;try{await t.play()}catch(__pe){if(__pe instanceof DOMException&&(__pe.name===`NotAllowedError`||__pe.name===`AbortError`))throw __pe;let __ct=t.currentTime||0;t.src&&(t.load(),__ct>0&&(t.currentTime=__ct));await t.play()}i>0&&r>a?_r(a,r,i):t.volume=r';
+  if (!html.includes(vrPlayOrig)) throw new Error('Missing Step 91 vr() play retry hook');
+  html = html.replace(vrPlayOrig, vrPlayPatch);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
