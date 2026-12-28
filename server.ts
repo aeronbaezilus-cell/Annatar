@@ -22,6 +22,11 @@ import {
 } from './server/videoEngine.ts';
 import { handleAiAnalyze, handleAiStatus } from './server/aiAnalyst.ts';
 import { handleTtsRequest } from './server/tts.ts';
+import {
+  attachLiveCaptionsWebSocket,
+  getLiveCaptionsModel,
+  isLiveCaptionsServerAvailable,
+} from './server/liveCaptions.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -242,6 +247,14 @@ async function startServer() {
     void handleTtsRequest(req, res);
   });
 
+  app.get('/api/live-captions/status', (_req, res) => {
+    res.json({
+      ok: true,
+      available: isLiveCaptionsServerAvailable(),
+      model: getLiveCaptionsModel(),
+    });
+  });
+
   app.post('/api/universe-image', (_req, res) => {
     res.status(501).json({
       error: 'AI universe backdrop generation requires configuring an image-capable server key.',
@@ -447,6 +460,7 @@ async function startServer() {
   }
 
   const httpServer = http.createServer(app);
+  const liveCaptionsWs = attachLiveCaptionsWebSocket(httpServer);
   let viteServer: { middlewares: express.RequestHandler; close: () => Promise<void> } | null = null;
   let shuttingDown = false;
   let listenRetries = 0;
@@ -458,6 +472,12 @@ async function startServer() {
       process.exit(0);
     }, 2000);
     forceTimer.unref();
+
+    try {
+      liveCaptionsWs.closeAll();
+    } catch {
+      // ignore
+    }
 
     Promise.resolve(viteServer?.close())
       .catch(() => {})

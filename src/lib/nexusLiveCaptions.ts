@@ -1,24 +1,39 @@
 /**
- * Real-time Live Captions Engine for NEXUS #1 Video Player.
- * Uses the device/browser Web Speech API (SpeechRecognition / webkitSpeechRecognition)
- * to display live scrolling captions on top of the playing video, with:
- *   - Language selector, font size, position (top/bottom), background style
- *   - Automatic restart on silence while active (with backoff on errors)
- *   - Timestamped transcript capture synced to video playback time
- *   - One-tap export of captured live captions to a real .SRT subtitle file
- *   - Full theme awareness (Default Dark, OLED #000000, High Contrast, Cyber HUD)
- *   - ZERO CSS backdrop-filter (low-RAM mobile friendly)
+ * Windows-11-grade Live Captions Engine for NEXUS #1 Video Player.
+ *
+ * Capture priority in "Auto (Best)" mode:
+ *   1. Direct Video Audio -> Gemini Live (gemini-3.5-transcribe-live) over WebSocket
+ *      - Captures playing <video> audio directly via captureStream() (works with headphones,
+ *        zero mic permission needed, zero speaker echo, auto-punctuation & high accuracy)
+ *   2. Microphone -> Gemini Live (gemini-3.5-transcribe-live) over WebSocket
+ *      - Used when a video/WebView doesn't expose captureStream() audio tracks
+ *   3. Device / Android Native SpeechRecognition (Offline fallback, zero quota)
+ *
+ * Features:
+ *   - Smooth 2- or 3-line rolling caption bar (Windows 11 style)
+ *   - Finger/mouse vertical drag to place captions anywhere on screen
+ *   - Timestamped live transcript with tap-to-seek back in the video
+ *   - Copy transcript & one-tap .SRT export
+ *   - Full theme awareness (Dark, OLED #000000, Cyberpunk HUD)
+ *   - ZERO CSS backdrop-filter (low-RAM Android WebView friendly)
  */
+
+import { getConfiguredServerUrl, isExternalAppContext } from './apkBridge';
 
 export type LiveCaptionSize = 'sm' | 'md' | 'lg' | 'xl';
 export type LiveCaptionPosition = 'bottom' | 'top';
 export type LiveCaptionBg = 'box' | 'solid' | 'shadow';
+export type LiveCaptionSourcePref = 'auto' | 'video-ai' | 'mic-ai' | 'device';
+export type LiveCaptionActiveEngine = 'none' | 'video-ai' | 'mic-ai' | 'device';
 
 export interface LiveCaptionPrefs {
   lang: string; // 'auto' or BCP-47 like 'en-US'
   size: LiveCaptionSize;
   position: LiveCaptionPosition;
   bg: LiveCaptionBg;
+  source: LiveCaptionSourcePref;
+  lines: 2 | 3;
+  customTopPct: number | null; // vertical drag override (6..90)
 }
 
 export interface LiveCaptionCue {
@@ -70,6 +85,11 @@ interface SpeechRecognitionLike {
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
+type CaptureableVideoElement = HTMLVideoElement & {
+  mozCaptureStream?: () => MediaStream;
+  webkitCaptureStream?: () => MediaStream;
+};
+
 const PREFS_KEY = 'nexus_live_captions_v1';
 const STYLE_ID = 'nexus-live-captions-styles';
 const OVERLAY_ID = 'nexus-live-caption-overlay';
@@ -81,10 +101,13 @@ const DEFAULT_PREFS: LiveCaptionPrefs = {
   size: 'md',
   position: 'bottom',
   bg: 'box',
+  source: 'auto',
+  lines: 2,
+  customTopPct: null,
 };
 
 const LANG_OPTIONS: Array<{ code: string; label: string }> = [
-  { code: 'auto', label: 'Auto (Device Language)' },
+  { code: 'auto', label: 'Auto (Detect Language)' },
   { code: 'en-US', label: 'English (US)' },
   { code: 'en-GB', label: 'English (UK)' },
   { code: 'es-ES', label: 'Español (ES)' },
@@ -105,22 +128,38 @@ let stylesInjected = false;
 let recognition: SpeechRecognitionLike | null = null;
 let isDesiredOn = false;
 let isListening = false;
+let activeEngine: LiveCaptionActiveEngine = 'none';
 let restartTimer: number | null = null;
 let clearFadeTimer: number | null = null;
 let consecutiveErrors = 0;
 let sessionFinalCount = 0;
 let lastStatusText = '';
-let lastFinalText = '';
+let rollingFinalLines: string[] = [];
 let lastInterimText = '';
 let activeCueStartSec: number | null = null;
 let cues: LiveCaptionCue[] = [];
 let activeOpts: LiveCaptionOptions = {};
 let cachedVideoEl: HTMLVideoElement | null = null;
+
+// AI Live WebSocket state
+let aiWs: WebSocket | null = null;
+let aiAudioCtx: AudioContext | null = null;
+let aiSourceNode: MediaStreamAudioSourceNode | null = null;
+let aiProcessorNode: ScriptProcessorNode | null = null;
+let aiSilentGain: GainNode | null = null;
+let aiCapturedStream: MediaStream | null = null;
+let aiStopStreamTracks = false;
+let aiReady = false;
+let aiPingTimer: number | null = null;
+let serverStatusCache: { available: boolean; checkedAt: number } | null = null;
+
+// Overlay DOM refs
 let overlayNodes: {
   root: HTMLElement;
-  statusWrap: HTMLSpanElement;
-  statusText: Text;
-  bubble: HTMLDivElement;
+  bar: HTMLDivElement;
+  meta: HTMLDivElement;
+  badgeText: Text;
+  textWrap: HTMLDivElement;
   finalSpan: HTMLSpanElement;
   gapNode: Text;
   interimSpan: HTMLSpanElement;
@@ -271,7 +310,6 @@ export async function requestVoicePermission(opts?: {
   const toast = opts?.onToast || activeOpts.onToast;
   const nativePlugin = getVoicePlugin();
 
-  // 1) Android Capacitor APK runtime permission dialog
   if (nativePlugin && typeof nativePlugin.requestVoicePermission === 'function') {
     try {
       const res = await nativePlugin.requestVoicePermission();
@@ -285,16 +323,15 @@ export async function requestVoicePermission(opts?: {
         toast?.(
           st === 'denied'
             ? 'Microphone blocked in Android settings — open App Settings > Permissions to allow'
-            : 'Voice & microphone permission is required for Live Captions',
+            : 'Voice & microphone permission is required for mic captions',
         );
       }
       return { granted: false, state: st };
     } catch {
-      // fall through to getUserMedia fallback
+      // fall through
     }
   }
 
-  // 2) Web / Electron / Preview iframe explicit getUserMedia prompt
   if (typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function') {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -316,7 +353,6 @@ export async function requestVoicePermission(opts?: {
         return { granted: false, state: 'denied' };
       }
       if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-        // Still allow SpeechRecognition attempt on devices with virtual/system speech input
         setCachedVoicePerm('prompt');
         if (!opts?.silent) toast?.('No microphone input detected on this device');
         return { granted: false, state: 'prompt' };
@@ -324,7 +360,6 @@ export async function requestVoicePermission(opts?: {
     }
   }
 
-  // 3) Fallback check if SpeechRecognition exists without navigator.mediaDevices
   const probed = await checkVoicePermission();
   return { granted: probed === 'granted', state: probed };
 }
@@ -338,12 +373,113 @@ function getSpeechCtor(): SpeechRecognitionCtor | null {
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
+function getActiveVideoElement(): HTMLVideoElement | null {
+  try {
+    const provided = activeOpts.getVideoElement?.() || null;
+    if (provided && provided.isConnected) {
+      cachedVideoEl = provided;
+      return provided;
+    }
+    if (cachedVideoEl && cachedVideoEl.isConnected) return cachedVideoEl;
+    const found = document.querySelector('video');
+    if (found) cachedVideoEl = found;
+    return found || null;
+  } catch {
+    return null;
+  }
+}
+
+function canCaptureVideoAudio(video: HTMLVideoElement | null): boolean {
+  if (!video) return false;
+  const v = video as CaptureableVideoElement;
+  return (
+    typeof v.captureStream === 'function' ||
+    typeof v.mozCaptureStream === 'function' ||
+    typeof v.webkitCaptureStream === 'function'
+  );
+}
+
+function resolveLiveCaptionsBaseHttp(): string {
+  if (typeof window === 'undefined') return '';
+  if (isExternalAppContext()) {
+    try {
+      const saved = localStorage.getItem('nexus_server_url_v1') || '';
+      if (saved.trim()) return saved.trim().replace(/\/+$/, '');
+    } catch {
+      // ignore
+    }
+    return getConfiguredServerUrl().replace(/\/+$/, '');
+  }
+  return window.location.origin.replace(/\/+$/, '');
+}
+
+function resolveLiveCaptionsWsUrl(lang: string): string | null {
+  const baseHttp = resolveLiveCaptionsBaseHttp();
+  if (!baseHttp || !/^https?:\/\//i.test(baseHttp)) return null;
+  const wsBase = baseHttp.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
+  const qs = lang && lang !== 'auto' ? `?lang=${encodeURIComponent(lang)}` : '';
+  return `${wsBase}/ws/live-captions${qs}`;
+}
+
+async function checkAiLiveCaptionsAvailable(force = false): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  if (!force && serverStatusCache && Date.now() - serverStatusCache.checkedAt < (serverStatusCache.available ? 60_000 : 12_000)) {
+    return serverStatusCache.available;
+  }
+  const base = resolveLiveCaptionsBaseHttp();
+  if (!base) return false;
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = window.setTimeout(() => ctrl?.abort(), 3500);
+  try {
+    const res = await fetch(`${base}/api/live-captions/status`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+      signal: ctrl?.signal,
+    });
+    if (!res.ok) {
+      serverStatusCache = { available: false, checkedAt: Date.now() };
+      return false;
+    }
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (!ct.includes('application/json')) {
+      serverStatusCache = { available: false, checkedAt: Date.now() };
+      return false;
+    }
+    const data = (await res.json().catch(() => null)) as { ok?: boolean; available?: boolean } | null;
+    const avail = Boolean(data?.ok && data?.available);
+    serverStatusCache = { available: avail, checkedAt: Date.now() };
+    return avail;
+  } catch {
+    serverStatusCache = { available: false, checkedAt: Date.now() };
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export function isLiveCaptionsSupported(): boolean {
-  return getSpeechCtor() !== null || hasNativeAndroidSpeech();
+  if (typeof window === 'undefined') return false;
+  const hasWebSocket = typeof WebSocket === 'function';
+  const hasAudioCtx =
+    typeof AudioContext === 'function' ||
+    typeof (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext === 'function';
+  return (hasWebSocket && hasAudioCtx) || getSpeechCtor() !== null || hasNativeAndroidSpeech();
 }
 
 export function isLiveCaptionsActive(): boolean {
   return isDesiredOn;
+}
+
+export function getLiveCaptionActiveEngine(): LiveCaptionActiveEngine {
+  return activeEngine;
+}
+
+function getEngineLabel(engine: LiveCaptionActiveEngine): string {
+  if (engine === 'video-ai') return 'LIVE · VIDEO AI';
+  if (engine === 'mic-ai') return 'LIVE · MIC AI';
+  if (engine === 'device') return 'LIVE · DEVICE';
+  return 'LIVE CC';
 }
 
 export function getLiveCaptionPrefs(): LiveCaptionPrefs {
@@ -364,6 +500,15 @@ export function getLiveCaptionPrefs(): LiveCaptionPrefs {
       size: obj.size === 'sm' || obj.size === 'md' || obj.size === 'lg' || obj.size === 'xl' ? obj.size : 'md',
       position: obj.position === 'top' ? 'top' : 'bottom',
       bg: obj.bg === 'solid' || obj.bg === 'shadow' ? obj.bg : 'box',
+      source:
+        obj.source === 'video-ai' || obj.source === 'mic-ai' || obj.source === 'device'
+          ? obj.source
+          : 'auto',
+      lines: obj.lines === 3 ? 3 : 2,
+      customTopPct:
+        typeof obj.customTopPct === 'number' && Number.isFinite(obj.customTopPct)
+          ? Math.max(6, Math.min(88, obj.customTopPct))
+          : null,
     };
     return prefsCache;
   } catch {
@@ -379,38 +524,60 @@ export function setLiveCaptionPrefs(patch: Partial<LiveCaptionPrefs>): LiveCapti
     size: patch.size === 'sm' || patch.size === 'md' || patch.size === 'lg' || patch.size === 'xl' ? patch.size : prev.size,
     position: patch.position === 'top' || patch.position === 'bottom' ? patch.position : prev.position,
     bg: patch.bg === 'box' || patch.bg === 'solid' || patch.bg === 'shadow' ? patch.bg : prev.bg,
+    source:
+      patch.source === 'auto' || patch.source === 'video-ai' || patch.source === 'mic-ai' || patch.source === 'device'
+        ? patch.source
+        : prev.source,
+    lines: patch.lines === 2 || patch.lines === 3 ? patch.lines : prev.lines,
+    customTopPct:
+      patch.customTopPct === null
+        ? null
+        : typeof patch.customTopPct === 'number' && Number.isFinite(patch.customTopPct)
+          ? Math.max(6, Math.min(88, patch.customTopPct))
+          : prev.customTopPct,
   };
+  // Explicitly changing Top/Bottom clears any custom vertical drag offset
+  if ((patch.position === 'top' || patch.position === 'bottom') && !('customTopPct' in patch)) {
+    next.customTopPct = null;
+  }
   prefsCache = next;
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(PREFS_KEY, JSON.stringify(next));
     }
   } catch {
-    // ignore storage quota errors
+    // ignore
   }
   updateOverlay();
-  // Restart recognition quickly if language changed while active
-  if (isDesiredOn && patch.lang && patch.lang !== prev.lang) {
-    restartRecognitionSoon(50, true);
+
+  const needsRestart =
+    isDesiredOn &&
+    ((patch.lang !== undefined && patch.lang !== prev.lang) ||
+      (patch.source !== undefined && patch.source !== prev.source));
+  if (needsRestart) {
+    void startLiveCaptions(activeOpts);
+  } else {
+    emitState();
   }
-  emitState();
   return next;
 }
 
 function getCurrentVideoTime(): number {
-  try {
-    const provided = activeOpts.getVideoElement?.() || null;
-    if (provided) cachedVideoEl = provided;
-    else if (!cachedVideoEl || !cachedVideoEl.isConnected) {
-      cachedVideoEl = document.querySelector('video');
-    }
-    if (cachedVideoEl && Number.isFinite(cachedVideoEl.currentTime) && cachedVideoEl.currentTime >= 0) {
-      return cachedVideoEl.currentTime;
-    }
-  } catch {
-    // ignore
+  const v = getActiveVideoElement();
+  if (v && Number.isFinite(v.currentTime) && v.currentTime >= 0) {
+    return v.currentTime;
   }
   return 0;
+}
+
+function formatClockTime(sec: number): string {
+  const s = Math.max(0, Math.floor(Number.isFinite(sec) ? sec : 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return h > 0
+    ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+    : `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
 function formatSrtTime(sec: number): string {
@@ -428,7 +595,7 @@ export function getLiveCaptionCueCount(): number {
 
 export function clearLiveCaptionTranscript(): void {
   cues = [];
-  lastFinalText = '';
+  rollingFinalLines = [];
   lastInterimText = '';
   activeCueStartSec = null;
   updateOverlay();
@@ -443,6 +610,32 @@ export function buildLiveCaptionsSrt(): string {
       return `${idx + 1}\n${start} --> ${end}\n${c.text.trim()}\n`;
     })
     .join('\n');
+}
+
+export function copyLiveCaptionsText(): boolean {
+  if (cues.length === 0) {
+    activeOpts.onToast?.('No captured captions to copy yet');
+    return false;
+  }
+  const text = cues.map((c) => `[${formatClockTime(c.startSec)}] ${c.text.trim()}`).join('\n');
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      void navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    activeOpts.onToast?.(`Copied ${cues.length} caption line${cues.length === 1 ? '' : 's'}`);
+    return true;
+  } catch {
+    activeOpts.onToast?.('Could not copy captions');
+    return false;
+  }
 }
 
 export function exportLiveCaptionsSrt(): boolean {
@@ -483,6 +676,7 @@ function emitState(): void {
         detail: {
           active: isDesiredOn,
           listening: isListening,
+          engine: activeEngine,
           supported: isLiveCaptionsSupported(),
           cueCount: cues.length,
           status: lastStatusText,
@@ -506,87 +700,142 @@ function injectStyles(): void {
       left: 50%;
       transform: translateX(-50%);
       z-index: 9992;
-      max-width: min(92vw, 760px);
-      width: auto;
+      width: min(94vw, 680px);
       pointer-events: none;
-      text-align: center;
-      padding: 0 12px;
       box-sizing: border-box;
       display: none;
+      touch-action: none;
     }
     #${OVERLAY_ID}[data-visible="true"] {
       display: block;
     }
     #${OVERLAY_ID}[data-pos="bottom"] {
-      bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
     }
     #${OVERLAY_ID}[data-pos="top"] {
-      top: calc(env(safe-area-inset-top, 0px) + 74px);
+      top: calc(env(safe-area-inset-top, 0px) + 64px);
     }
-    .nxlc-bubble {
-      display: inline-block;
-      max-width: 100%;
-      border-radius: 10px;
-      padding: 7px 14px;
-      line-height: 1.38;
-      font-weight: 600;
-      color: #ffffff;
-      word-break: break-word;
-      letter-spacing: 0.01em;
+    #${OVERLAY_ID}[data-custom-pos="true"] {
+      bottom: auto;
+      top: 50%;
     }
-    #${OVERLAY_ID}[data-bg="box"] .nxlc-bubble {
-      background: rgba(12, 14, 18, 0.82);
+    .nxlc-bar {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      width: 100%;
+      box-sizing: border-box;
+      border-radius: 12px;
+      padding: 8px 13px 10px;
+      color: #f8fafc;
+      cursor: grab;
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: none;
+    }
+    .nxlc-bar.nxlc-dragging {
+      cursor: grabbing;
+      border-color: rgba(56, 189, 248, 0.72) !important;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+    }
+    #${OVERLAY_ID}[data-bg="box"] .nxlc-bar {
+      background: rgba(16, 18, 22, 0.90);
       border: 1px solid rgba(255, 255, 255, 0.14);
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52);
     }
-    #${OVERLAY_ID}[data-bg="solid"] .nxlc-bubble {
+    #${OVERLAY_ID}[data-bg="solid"] .nxlc-bar {
       background: #000000;
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.72);
     }
-    #${OVERLAY_ID}[data-bg="shadow"] .nxlc-bubble {
+    #${OVERLAY_ID}[data-bg="shadow"] .nxlc-bar {
       background: transparent;
-      border: none;
+      border: 1px solid transparent;
       padding: 4px 8px;
-      text-shadow: 0 2px 4px #000000, 0 0 10px #000000, 1px 1px 2px #000000, -1px -1px 2px #000000;
+      box-shadow: none;
+      text-shadow: 0 2px 4px #000, 0 0 10px #000, 1px 1px 2px #000, -1px -1px 2px #000;
     }
-    #${OVERLAY_ID}[data-size="sm"] .nxlc-bubble { font-size: 14px; }
-    #${OVERLAY_ID}[data-size="md"] .nxlc-bubble { font-size: 18px; }
-    #${OVERLAY_ID}[data-size="lg"] .nxlc-bubble { font-size: 22px; }
-    #${OVERLAY_ID}[data-size="xl"] .nxlc-bubble { font-size: 27px; }
-    .nxlc-interim {
-      color: rgba(255, 255, 255, 0.78);
-      font-style: italic;
+    .nxlc-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 14px;
     }
-    .nxlc-status {
+    #${OVERLAY_ID}[data-bg="shadow"] .nxlc-meta {
+      opacity: 0.75;
+    }
+    .nxlc-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11px;
+      font-size: 9.5px;
       font-weight: 700;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
       color: #7dd3fc;
-      background: rgba(10, 14, 22, 0.9);
-      border: 1px solid rgba(56, 189, 248, 0.42);
-      border-radius: 999px;
-      padding: 4px 10px;
     }
     .nxlc-dot {
-      width: 7px;
-      height: 7px;
+      width: 6px;
+      height: 6px;
       border-radius: 999px;
       background: #38bdf8;
       display: inline-block;
     }
-    html[data-nx-hud="on"] #${OVERLAY_ID}[data-bg="box"] .nxlc-bubble {
-      border-radius: 0;
+    .nxlc-pill[data-engine="video-ai"] {
+      color: #6ee7b7;
+    }
+    .nxlc-pill[data-engine="video-ai"] .nxlc-dot {
+      background: #34d399;
+    }
+    .nxlc-pill[data-engine="device"] {
+      color: #fcd34d;
+    }
+    .nxlc-pill[data-engine="device"] .nxlc-dot {
+      background: #fbbf24;
+    }
+    .nxlc-grip {
+      font-size: 11px;
+      line-height: 1;
+      letter-spacing: 1px;
+      color: rgba(255, 255, 255, 0.35);
+      padding-left: 6px;
+    }
+    .nxlc-text-wrap {
+      font-weight: 500;
+      line-height: 1.38;
+      letter-spacing: 0.005em;
+      color: #ffffff;
+      word-break: break-word;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      text-align: left;
+    }
+    #${OVERLAY_ID}[data-lines="2"] .nxlc-text-wrap {
+      -webkit-line-clamp: 2;
+      min-height: 1.38em;
+    }
+    #${OVERLAY_ID}[data-lines="3"] .nxlc-text-wrap {
+      -webkit-line-clamp: 3;
+      min-height: 1.38em;
+    }
+    #${OVERLAY_ID}[data-size="sm"] .nxlc-text-wrap { font-size: 14px; }
+    #${OVERLAY_ID}[data-size="md"] .nxlc-text-wrap { font-size: 16.5px; }
+    #${OVERLAY_ID}[data-size="lg"] .nxlc-text-wrap { font-size: 20px; }
+    #${OVERLAY_ID}[data-size="xl"] .nxlc-text-wrap { font-size: 24px; }
+    .nxlc-interim {
+      color: rgba(203, 213, 225, 0.85);
+    }
+    html[data-nx-hud="on"] #${OVERLAY_ID}[data-bg="box"] .nxlc-bar {
+      border-radius: 2px;
       border-color: var(--nx-c2, #22d3ee);
-      background: rgba(4, 9, 18, 0.92);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: rgba(4, 9, 18, 0.94);
     }
 
-    /* Settings panel */
+    /* Settings sheet */
     #${PANEL_ID} {
       position: fixed;
       inset: 0;
@@ -594,7 +843,7 @@ function injectStyles(): void {
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      background: rgba(0, 0, 0, 0.76);
+      background: rgba(0, 0, 0, 0.78);
       padding: 0;
       box-sizing: border-box;
     }
@@ -606,32 +855,33 @@ function injectStyles(): void {
     }
     .nxlc-sheet {
       width: 100%;
-      max-width: 440px;
-      max-height: 86dvh;
+      max-width: 460px;
+      max-height: 86vh;
       overflow-y: auto;
-      border-radius: 24px 24px 0 0;
+      border-radius: 22px 22px 0 0;
       border: 1px solid rgba(255, 255, 255, 0.14);
-      background: #141418;
+      background: #141519;
       color: #f4f4f5;
       padding: 18px 18px calc(env(safe-area-inset-bottom, 0px) + 20px);
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 13px;
       box-sizing: border-box;
+      -webkit-overflow-scrolling: touch;
     }
     @media (min-width: 640px) {
       .nxlc-sheet {
-        border-radius: 22px;
+        border-radius: 20px;
         padding: 20px;
       }
     }
     html[data-nx-bg="oled"] .nxlc-sheet,
     html[data-nx-bg="oled-hc"] .nxlc-sheet {
       background: #000000;
-      border-color: rgba(255, 255, 255, 0.2);
+      border-color: rgba(255, 255, 255, 0.22);
     }
     html[data-nx-hud="on"] .nxlc-sheet {
-      border-radius: 0;
+      border-radius: 2px;
       border-color: var(--nx-c2, #22d3ee);
       background: #060a14;
     }
@@ -658,11 +908,11 @@ function injectStyles(): void {
       cursor: pointer;
     }
     .nxlc-toggle-btn {
-      min-height: 46px;
+      min-height: 44px;
       width: 100%;
       border-radius: 12px;
-      border: 1px solid rgba(56, 189, 248, 0.5);
-      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      background: rgba(56, 189, 248, 0.2);
       color: #e0f2fe;
       font-size: 14px;
       font-weight: 700;
@@ -673,8 +923,8 @@ function injectStyles(): void {
       gap: 8px;
     }
     .nxlc-toggle-btn[data-active="true"] {
-      border-color: rgba(248, 113, 113, 0.6);
-      background: rgba(239, 68, 68, 0.2);
+      border-color: rgba(248, 113, 113, 0.65);
+      background: rgba(239, 68, 68, 0.22);
       color: #fecaca;
     }
     .nxlc-toggle-btn:disabled {
@@ -719,7 +969,7 @@ function injectStyles(): void {
     }
     .nxlc-chip {
       min-height: 34px;
-      padding: 0 12px;
+      padding: 0 11px;
       border-radius: 10px;
       border: 1px solid rgba(255, 255, 255, 0.14);
       background: rgba(255, 255, 255, 0.05);
@@ -730,8 +980,44 @@ function injectStyles(): void {
     }
     .nxlc-chip[data-active="true"] {
       border-color: #38bdf8;
-      background: rgba(56, 189, 248, 0.22);
+      background: rgba(56, 189, 248, 0.24);
       color: #ffffff;
+    }
+    .nxlc-transcript {
+      max-height: 150px;
+      overflow-y: auto;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(0, 0, 0, 0.45);
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .nxlc-cue-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      text-align: left;
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-radius: 7px;
+      padding: 5px 6px;
+      color: #e4e4e7;
+      font-size: 12px;
+      line-height: 1.35;
+      cursor: pointer;
+    }
+    .nxlc-cue-row:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .nxlc-cue-time {
+      flex-shrink: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      color: #7dd3fc;
+      padding-top: 1px;
     }
     .nxlc-actions {
       display: flex;
@@ -739,7 +1025,7 @@ function injectStyles(): void {
     }
     .nxlc-actions button {
       flex: 1;
-      min-height: 38px;
+      min-height: 36px;
       border-radius: 10px;
       border: 1px solid rgba(255, 255, 255, 0.16);
       background: rgba(255, 255, 255, 0.06);
@@ -755,7 +1041,7 @@ function injectStyles(): void {
     .nxlc-inline-card {
       border-radius: 14px;
       border: 1px solid rgba(56, 189, 248, 0.28);
-      background: rgba(14, 18, 28, 0.85);
+      background: rgba(14, 18, 28, 0.88);
       padding: 12px;
       margin-bottom: 12px;
       display: flex;
@@ -767,6 +1053,7 @@ function injectStyles(): void {
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      flex-wrap: wrap;
     }
     .nxlc-inline-title {
       font-size: 13px;
@@ -837,6 +1124,65 @@ function injectStyles(): void {
   document.head.appendChild(st);
 }
 
+function attachOverlayDrag(root: HTMLElement, bar: HTMLDivElement): void {
+  let dragging = false;
+  let moved = false;
+  let startY = 0;
+  let startTopPx = 0;
+  let pointerId: number | null = null;
+
+  bar.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    dragging = true;
+    moved = false;
+    pointerId = e.pointerId;
+    startY = e.clientY;
+    startTopPx = root.getBoundingClientRect().top;
+    bar.classList.add('nxlc-dragging');
+    try {
+      bar.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+  });
+
+  bar.addEventListener('pointermove', (e) => {
+    if (!dragging || (pointerId !== null && e.pointerId !== pointerId)) return;
+    const dy = e.clientY - startY;
+    if (Math.abs(dy) > 4) moved = true;
+    if (!moved) return;
+    e.preventDefault();
+    const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+    const pct = Math.max(6, Math.min(88, ((startTopPx + dy) / vh) * 100));
+    root.dataset.customPos = 'true';
+    root.style.top = `${pct.toFixed(1)}vh`;
+    root.style.bottom = 'auto';
+  });
+
+  const endDrag = (e: PointerEvent) => {
+    if (!dragging || (pointerId !== null && e.pointerId !== pointerId)) return;
+    dragging = false;
+    pointerId = null;
+    bar.classList.remove('nxlc-dragging');
+    try {
+      bar.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    if (moved) {
+      const vh = window.innerHeight || document.documentElement.clientHeight || 640;
+      const pct = Math.max(6, Math.min(88, (root.getBoundingClientRect().top / vh) * 100));
+      setLiveCaptionPrefs({ customTopPct: Math.round(pct * 10) / 10 });
+    } else {
+      // Quick tap opens caption style / transcript drawer like Windows Live Captions
+      openLiveCaptionsPanel(activeOpts);
+    }
+  };
+
+  bar.addEventListener('pointerup', endDrag);
+  bar.addEventListener('pointercancel', endDrag);
+}
+
 function ensureOverlayNodes(): NonNullable<typeof overlayNodes> | null {
   if (typeof document === 'undefined') return null;
   injectStyles();
@@ -853,23 +1199,37 @@ function ensureOverlayNodes(): NonNullable<typeof overlayNodes> | null {
     root.setAttribute('aria-live', 'off');
   }
 
-  const statusWrap = document.createElement('span');
-  statusWrap.className = 'nxlc-status';
+  const bar = document.createElement('div');
+  bar.className = 'nxlc-bar';
+  bar.setAttribute('title', 'Drag vertically to move · Tap for caption settings & transcript');
+
+  const meta = document.createElement('div');
+  meta.className = 'nxlc-meta';
+  const pill = document.createElement('span');
+  pill.className = 'nxlc-pill';
   const dot = document.createElement('span');
   dot.className = 'nxlc-dot';
-  const statusText = document.createTextNode('');
-  statusWrap.append(dot, statusText);
+  const badgeText = document.createTextNode('LIVE CC');
+  pill.append(dot, badgeText);
+  const grip = document.createElement('span');
+  grip.className = 'nxlc-grip';
+  grip.setAttribute('aria-hidden', 'true');
+  grip.textContent = '⋮⋮';
+  meta.append(pill, grip);
 
-  const bubble = document.createElement('div');
-  bubble.className = 'nxlc-bubble';
+  const textWrap = document.createElement('div');
+  textWrap.className = 'nxlc-text-wrap';
   const finalSpan = document.createElement('span');
   const gapNode = document.createTextNode(' ');
   const interimSpan = document.createElement('span');
   interimSpan.className = 'nxlc-interim';
-  bubble.append(finalSpan, gapNode, interimSpan);
+  textWrap.append(finalSpan, gapNode, interimSpan);
 
-  root.append(statusWrap, bubble);
-  overlayNodes = { root, statusWrap, statusText, bubble, finalSpan, gapNode, interimSpan };
+  bar.append(meta, textWrap);
+  root.appendChild(bar);
+  attachOverlayDrag(root, bar);
+
+  overlayNodes = { root, bar, meta, badgeText, textWrap, finalSpan, gapNode, interimSpan };
   return overlayNodes;
 }
 
@@ -877,41 +1237,54 @@ function tailText(s: string, maxChars: number): string {
   if (s.length <= maxChars) return s;
   const sliced = s.slice(-(maxChars - 1));
   const firstSpace = sliced.indexOf(' ');
-  return firstSpace > 0 && firstSpace < 20 ? `…${sliced.slice(firstSpace + 1)}` : `…${sliced.trimStart()}`;
+  return firstSpace > 0 && firstSpace < 24 ? `…${sliced.slice(firstSpace + 1)}` : `…${sliced.trimStart()}`;
 }
 
 function updateOverlay(): void {
   const nodes = ensureOverlayNodes();
   if (!nodes) return;
   const prefs = getLiveCaptionPrefs();
-  if (nodes.root.dataset.size !== prefs.size) nodes.root.dataset.size = prefs.size;
-  if (nodes.root.dataset.pos !== prefs.position) nodes.root.dataset.pos = prefs.position;
-  if (nodes.root.dataset.bg !== prefs.bg) nodes.root.dataset.bg = prefs.bg;
+
+  nodes.root.dataset.size = prefs.size;
+  nodes.root.dataset.pos = prefs.position;
+  nodes.root.dataset.bg = prefs.bg;
+  nodes.root.dataset.lines = String(prefs.lines);
+  if (prefs.customTopPct !== null) {
+    nodes.root.dataset.customPos = 'true';
+    nodes.root.style.top = `${prefs.customTopPct}vh`;
+    nodes.root.style.bottom = 'auto';
+  } else {
+    nodes.root.dataset.customPos = 'false';
+    nodes.root.style.top = '';
+    nodes.root.style.bottom = '';
+  }
+
+  const pillEl = nodes.meta.querySelector('.nxlc-pill') as HTMLElement | null;
+  if (pillEl) pillEl.dataset.engine = activeEngine;
+  const label = getEngineLabel(activeEngine);
+  if (nodes.badgeText.nodeValue !== label) nodes.badgeText.nodeValue = label;
 
   if (!isDesiredOn) {
-    if (nodes.root.dataset.visible !== 'false') nodes.root.dataset.visible = 'false';
+    nodes.root.dataset.visible = 'false';
     return;
   }
 
-  if (nodes.root.dataset.visible !== 'true') nodes.root.dataset.visible = 'true';
+  nodes.root.dataset.visible = 'true';
 
-  const combinedFinal = lastFinalText.trim();
+  const maxFinalChars = prefs.lines === 3 ? 190 : 125;
+  const combinedFinal = rollingFinalLines.join(' ').trim();
   const combinedInterim = lastInterimText.trim();
 
   if (!combinedFinal && !combinedInterim) {
-    nodes.statusWrap.style.display = 'inline-flex';
-    nodes.bubble.style.display = 'none';
-    const st = lastStatusText || 'Live CC listening…';
-    if (nodes.statusText.nodeValue !== st) nodes.statusText.nodeValue = st;
+    const st = lastStatusText || 'Ready to caption…';
+    if (nodes.finalSpan.textContent !== '') nodes.finalSpan.textContent = '';
+    if (nodes.gapNode.nodeValue !== '') nodes.gapNode.nodeValue = '';
+    if (nodes.interimSpan.textContent !== st) nodes.interimSpan.textContent = st;
     return;
   }
 
-  nodes.statusWrap.style.display = 'none';
-  nodes.bubble.style.display = 'inline-block';
-
-  // When a new interim phrase grows beyond 22 chars, drop the stale previous sentence so words snap cleanly
-  const showFinal = combinedFinal && combinedInterim.length <= 22 ? tailText(combinedFinal, 90) : combinedInterim ? '' : tailText(combinedFinal, 96);
-  const showInterim = combinedInterim ? tailText(combinedInterim, 96) : '';
+  const showFinal = combinedFinal ? tailText(combinedFinal, Math.max(40, maxFinalChars - Math.min(combinedInterim.length, 65))) : '';
+  const showInterim = combinedInterim ? tailText(combinedInterim, 110) : '';
 
   if (nodes.finalSpan.textContent !== showFinal) nodes.finalSpan.textContent = showFinal;
   const wantGap = showFinal.length > 0 && showInterim.length > 0;
@@ -928,15 +1301,389 @@ function clearRestartTimer(): void {
 
 function scheduleFadeClear(): void {
   if (clearFadeTimer !== null) window.clearTimeout(clearFadeTimer);
+  // Windows 11 Live Captions holds the last line comfortably so you can finish reading
   clearFadeTimer = window.setTimeout(() => {
-    lastFinalText = '';
+    rollingFinalLines = [];
     lastInterimText = '';
     if (isDesiredOn) {
-      lastStatusText = 'Live CC listening…';
+      lastStatusText = activeEngine === 'video-ai' ? 'Listening to video audio…' : 'Listening…';
       updateOverlay();
     }
-  }, 2400);
+  }, 5500);
 }
+
+function handleRecognizedPhrase(txtRaw: string, isFinal: boolean): void {
+  const txt = String(txtRaw || '').replace(/\s+/g, ' ').trim();
+  if (!txt) return;
+  if (isFinal) {
+    sessionFinalCount++;
+    const nowSec = getCurrentVideoTime();
+    const cueStart = activeCueStartSec !== null ? activeCueStartSec : Math.max(0, nowSec - 1.8);
+    // Avoid exact back-to-back duplicates when recognition restarts
+    const prevCue = cues[cues.length - 1];
+    if (!prevCue || prevCue.text.toLowerCase() !== txt.toLowerCase() || nowSec - prevCue.endSec > 1.5) {
+      cues.push({
+        startSec: cueStart,
+        endSec: Math.max(cueStart + 0.8, nowSec),
+        text: txt,
+      });
+      if (cues.length > 5000) cues = cues.slice(-5000);
+      rollingFinalLines.push(txt);
+      if (rollingFinalLines.length > 4) rollingFinalLines = rollingFinalLines.slice(-4);
+    }
+    activeCueStartSec = null;
+    lastInterimText = '';
+    scheduleFadeClear();
+    updateOverlay();
+    emitState();
+  } else {
+    if (activeCueStartSec === null) {
+      activeCueStartSec = getCurrentVideoTime();
+    }
+    if (clearFadeTimer !== null) {
+      window.clearTimeout(clearFadeTimer);
+      clearFadeTimer = null;
+    }
+    lastInterimText = txt;
+    updateOverlay();
+  }
+}
+
+// =========================================================================
+//  AI Live Transcription Engine (Direct Video Audio OR Mic -> Gemini Live)
+// =========================================================================
+
+function downsampleToInt16Pcm(input: Float32Array, inputSampleRate: number, targetRate = 16000): ArrayBuffer {
+  if (targetRate === inputSampleRate) {
+    const out = new Int16Array(input.length);
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i]));
+      out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    return out.buffer;
+  }
+  const ratio = inputSampleRate / targetRate;
+  const outLen = Math.max(1, Math.floor(input.length / ratio));
+  const out = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const idx = i * ratio;
+    const lo = Math.floor(idx);
+    const hi = Math.min(input.length - 1, lo + 1);
+    const frac = idx - lo;
+    const sample = input[lo] * (1 - frac) + input[hi] * frac;
+    const s = Math.max(-1, Math.min(1, sample));
+    out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  return out.buffer;
+}
+
+function stopAiLiveSession(): void {
+  aiReady = false;
+  if (aiPingTimer !== null) {
+    window.clearInterval(aiPingTimer);
+    aiPingTimer = null;
+  }
+  if (aiProcessorNode) {
+    try {
+      aiProcessorNode.onaudioprocess = null;
+      aiProcessorNode.disconnect();
+    } catch {
+      // ignore
+    }
+    aiProcessorNode = null;
+  }
+  if (aiSourceNode) {
+    try {
+      aiSourceNode.disconnect();
+    } catch {
+      // ignore
+    }
+    aiSourceNode = null;
+  }
+  if (aiSilentGain) {
+    try {
+      aiSilentGain.disconnect();
+    } catch {
+      // ignore
+    }
+    aiSilentGain = null;
+  }
+  if (aiAudioCtx) {
+    try {
+      void aiAudioCtx.close();
+    } catch {
+      // ignore
+    }
+    aiAudioCtx = null;
+  }
+  if (aiCapturedStream && aiStopStreamTracks) {
+    try {
+      aiCapturedStream.getTracks().forEach((t) => t.stop());
+    } catch {
+      // ignore
+    }
+  }
+  aiCapturedStream = null;
+  aiStopStreamTracks = false;
+  if (aiWs) {
+    const ws = aiWs;
+    aiWs = null;
+    try {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'stop' }));
+      }
+      ws.close();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+async function acquireVideoAudioStream(): Promise<{ stream: MediaStream; stopOnCleanup: boolean } | null> {
+  const video = getActiveVideoElement() as CaptureableVideoElement | null;
+  if (!video) return null;
+  try {
+    const fn = video.captureStream || video.mozCaptureStream || video.webkitCaptureStream;
+    if (typeof fn !== 'function') return null;
+    const raw = fn.call(video);
+    if (!raw) return null;
+    const audioTracks = raw.getAudioTracks();
+    if (!audioTracks || audioTracks.length === 0) return null;
+    // Wrap ONLY the audio tracks so we never touch or disrupt the video track
+    return { stream: new MediaStream(audioTracks), stopOnCleanup: false };
+  } catch {
+    return null;
+  }
+}
+
+async function startAiLiveSession(
+  mode: 'video-ai' | 'mic-ai',
+  allowFallbackToDevice: boolean,
+): Promise<boolean> {
+  const prefs = getLiveCaptionPrefs();
+  const wsUrl = resolveLiveCaptionsWsUrl(prefs.lang);
+  if (!wsUrl) return false;
+
+  let captured: { stream: MediaStream; stopOnCleanup: boolean } | null = null;
+  if (mode === 'video-ai') {
+    captured = await acquireVideoAudioStream();
+    if (!captured) {
+      return false;
+    }
+  } else {
+    if (voicePermCache !== 'granted') {
+      const req = await requestVoicePermission({ onToast: activeOpts.onToast });
+      if (!req.granted) {
+        lastStatusText = req.state === 'denied' ? 'Microphone permission blocked' : 'Allow voice permission to start';
+        return false;
+      }
+    }
+    try {
+      const micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      captured = { stream: micStream, stopOnCleanup: true };
+    } catch {
+      setCachedVoicePerm('denied');
+      lastStatusText = 'Microphone permission blocked';
+      return false;
+    }
+  }
+
+  stopAiLiveSession();
+  aiCapturedStream = captured.stream;
+  aiStopStreamTracks = captured.stopOnCleanup;
+  activeEngine = mode;
+  lastStatusText = mode === 'video-ai' ? 'Connecting video audio…' : 'Connecting AI captions…';
+  updateOverlay();
+  emitState();
+
+  return new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(wsUrl);
+      ws.binaryType = 'arraybuffer';
+    } catch {
+      stopAiLiveSession();
+      finish(false);
+      return;
+    }
+    aiWs = ws;
+
+    const connectTimeout = window.setTimeout(() => {
+      if (!aiReady && aiWs === ws) {
+        stopAiLiveSession();
+        finish(false);
+      }
+    }, 8000);
+
+    const startAudioPump = () => {
+      try {
+        const AudioCtxCtor =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtxCtor || !aiCapturedStream) {
+          stopAiLiveSession();
+          finish(false);
+          return;
+        }
+        const ctx = new AudioCtxCtor();
+        aiAudioCtx = ctx;
+        if (ctx.state === 'suspended') {
+          void ctx.resume().catch(() => {});
+        }
+        const src = ctx.createMediaStreamSource(aiCapturedStream);
+        aiSourceNode = src;
+        // 2048 frames = ~42ms @ 48kHz -> responsive live words with low CPU overhead
+        const proc = ctx.createScriptProcessor(2048, 1, 1);
+        aiProcessorNode = proc;
+        const silent = ctx.createGain();
+        silent.gain.value = 0;
+        aiSilentGain = silent;
+
+        proc.onaudioprocess = (ev) => {
+          if (!isDesiredOn || !aiReady || !aiWs || aiWs.readyState !== WebSocket.OPEN) return;
+          const ch = ev.inputBuffer.getChannelData(0);
+          if (!ch || ch.length === 0) return;
+          // Skip near-silent chunks to save quota and bandwidth
+          let energy = 0;
+          for (let i = 0; i < ch.length; i += 8) {
+            energy += Math.abs(ch[i]);
+          }
+          if (energy / (ch.length / 8) < 0.0005) return;
+          const pcm = downsampleToInt16Pcm(ch, ctx.sampleRate, 16000);
+          try {
+            aiWs.send(pcm);
+          } catch {
+            // ignore send race
+          }
+        };
+
+        src.connect(proc);
+        proc.connect(silent);
+        silent.connect(ctx.destination);
+
+        aiPingTimer = window.setInterval(() => {
+          if (aiWs && aiWs.readyState === WebSocket.OPEN) {
+            try {
+              aiWs.send(JSON.stringify({ type: 'ping' }));
+            } catch {
+              // ignore
+            }
+          }
+        }, 20_000);
+      } catch {
+        stopAiLiveSession();
+        finish(false);
+      }
+    };
+
+    ws.onmessage = (ev) => {
+      if (aiWs !== ws || !isDesiredOn) return;
+      try {
+        const msg = JSON.parse(String(ev.data || '{}')) as {
+          type?: string;
+          text?: string;
+          message?: string;
+          code?: string;
+        };
+        if (msg.type === 'ready') {
+          window.clearTimeout(connectTimeout);
+          aiReady = true;
+          isListening = true;
+          consecutiveErrors = 0;
+          lastStatusText = mode === 'video-ai' ? 'Listening to video audio…' : 'Listening…';
+          startAudioPump();
+          updateOverlay();
+          emitState();
+          finish(true);
+          return;
+        }
+        if (msg.type === 'interim' && msg.text) {
+          handleRecognizedPhrase(msg.text, false);
+          return;
+        }
+        if (msg.type === 'final' && msg.text) {
+          handleRecognizedPhrase(msg.text, true);
+          return;
+        }
+        if (msg.type === 'error') {
+          window.clearTimeout(connectTimeout);
+          const errMsg = msg.message || 'Live AI caption connection dropped.';
+          stopAiLiveSession();
+          if (!settled) {
+            activeOpts.onToast?.(errMsg);
+            finish(false);
+            return;
+          }
+          if (isDesiredOn && allowFallbackToDevice && (getSpeechCtor() || hasNativeAndroidSpeech())) {
+            activeOpts.onToast?.(errMsg);
+            void fallbackToDeviceSpeech();
+          } else {
+            isDesiredOn = false;
+            isListening = false;
+            activeEngine = 'none';
+            lastStatusText = errMsg;
+            activeOpts.onToast?.(errMsg);
+            updateOverlay();
+            emitState();
+          }
+        }
+      } catch {
+        // ignore malformed message
+      }
+    };
+
+    ws.onerror = () => {
+      window.clearTimeout(connectTimeout);
+      if (aiWs !== ws) return;
+      stopAiLiveSession();
+      if (!settled) {
+        finish(false);
+      } else if (isDesiredOn && allowFallbackToDevice) {
+        void fallbackToDeviceSpeech();
+      }
+    };
+
+    ws.onclose = () => {
+      window.clearTimeout(connectTimeout);
+      if (aiWs !== ws) return;
+      const wasReady = aiReady;
+      stopAiLiveSession();
+      if (!settled) {
+        finish(false);
+        return;
+      }
+      if (isDesiredOn && wasReady) {
+        isListening = false;
+        if (allowFallbackToDevice && (getSpeechCtor() || hasNativeAndroidSpeech())) {
+          void fallbackToDeviceSpeech();
+        } else {
+          isDesiredOn = false;
+          activeEngine = 'none';
+          lastStatusText = 'Live CC disconnected';
+          updateOverlay();
+          emitState();
+        }
+      }
+    };
+  });
+}
+
+// =========================================================================
+//  Device / Native SpeechRecognition Fallback (Offline, Zero Quota)
+// =========================================================================
 
 function destroyRecognitionInstance(): void {
   if (!recognition) return;
@@ -982,36 +1729,27 @@ async function stopNativeSpeechSession(): Promise<void> {
   }
 }
 
-function handleRecognizedPhrase(txtRaw: string, isFinal: boolean): void {
-  const txt = String(txtRaw || '').trim();
-  if (!txt) return;
-  if (isFinal) {
-    sessionFinalCount++;
-    const nowSec = getCurrentVideoTime();
-    const cueStart = activeCueStartSec !== null ? activeCueStartSec : Math.max(0, nowSec - 1.5);
-    cues.push({
-      startSec: cueStart,
-      endSec: Math.max(cueStart + 0.8, nowSec),
-      text: txt,
-    });
-    if (cues.length > 5000) cues = cues.slice(-5000);
-    activeCueStartSec = null;
-    lastFinalText = txt;
-    lastInterimText = '';
-    scheduleFadeClear();
-    updateOverlay();
-    emitState();
-  } else {
-    if (activeCueStartSec === null) {
-      activeCueStartSec = getCurrentVideoTime();
+async function fallbackToDeviceSpeech(): Promise<boolean> {
+  if (!isDesiredOn) return false;
+  if (voicePermCache !== 'granted') {
+    const req = await requestVoicePermission({ onToast: activeOpts.onToast });
+    if (!req.granted) {
+      isDesiredOn = false;
+      isListening = false;
+      activeEngine = 'none';
+      lastStatusText = req.state === 'denied' ? 'Microphone permission blocked' : 'Allow voice permission to start';
+      updateOverlay();
+      emitState();
+      return false;
     }
-    if (clearFadeTimer !== null) {
-      window.clearTimeout(clearFadeTimer);
-      clearFadeTimer = null;
-    }
-    lastInterimText = txt;
-    updateOverlay();
   }
+  activeEngine = 'device';
+  if (!getSpeechCtor() && hasNativeAndroidSpeech()) {
+    await beginNativeSpeechSession();
+  } else {
+    beginRecognitionSession();
+  }
+  return isDesiredOn;
 }
 
 async function beginNativeSpeechSession(): Promise<void> {
@@ -1019,6 +1757,7 @@ async function beginNativeSpeechSession(): Promise<void> {
   if (!plugin || typeof plugin.startNativeSpeech !== 'function') {
     isDesiredOn = false;
     isListening = false;
+    activeEngine = 'none';
     lastStatusText = 'Live Captions not supported here';
     updateOverlay();
     emitState();
@@ -1028,6 +1767,7 @@ async function beginNativeSpeechSession(): Promise<void> {
   destroyRecognitionInstance();
   await clearNativeSpeechListeners();
   usingNativeSpeech = true;
+  activeEngine = 'device';
 
   if (typeof plugin.addListener === 'function') {
     try {
@@ -1048,6 +1788,7 @@ async function beginNativeSpeechSession(): Promise<void> {
             setCachedVoicePerm('denied');
             isDesiredOn = false;
             isListening = false;
+            activeEngine = 'none';
             lastStatusText = 'Microphone permission denied';
             activeOpts.onToast?.(lastStatusText);
             void stopNativeSpeechSession();
@@ -1058,8 +1799,9 @@ async function beginNativeSpeechSession(): Promise<void> {
           if (err === 'not-available') {
             isDesiredOn = false;
             isListening = false;
+            activeEngine = 'none';
             lastStatusText = 'Speech recognition service unavailable on device';
-            activeOpts.onToast?.('Enable Google / Android Speech Services for Live Captions');
+            activeOpts.onToast?.('Enable Google / Android Speech Services for offline captions');
             void stopNativeSpeechSession();
             updateOverlay();
             emitState();
@@ -1067,6 +1809,7 @@ async function beginNativeSpeechSession(): Promise<void> {
           }
           isDesiredOn = false;
           isListening = false;
+          activeEngine = 'none';
           lastStatusText = 'Live CC paused (speech service error)';
           activeOpts.onToast?.(lastStatusText);
           void stopNativeSpeechSession();
@@ -1076,7 +1819,7 @@ async function beginNativeSpeechSession(): Promise<void> {
       );
       if (h2) nativeSpeechListeners.push(h2);
     } catch {
-      // ignore listener registration error
+      // ignore
     }
   }
 
@@ -1086,8 +1829,7 @@ async function beginNativeSpeechSession(): Promise<void> {
     if (res?.started) {
       isListening = true;
       consecutiveErrors = 0;
-      cachedVideoEl = activeOpts.getVideoElement?.() || cachedVideoEl;
-      lastStatusText = 'Live CC listening…';
+      lastStatusText = 'Listening (offline device)…';
       updateOverlay();
       emitState();
       return;
@@ -1103,6 +1845,7 @@ async function beginNativeSpeechSession(): Promise<void> {
     }
     isDesiredOn = false;
     isListening = false;
+    activeEngine = 'none';
     activeOpts.onToast?.(lastStatusText);
     await clearNativeSpeechListeners();
     usingNativeSpeech = false;
@@ -1111,6 +1854,7 @@ async function beginNativeSpeechSession(): Promise<void> {
   } catch {
     isDesiredOn = false;
     isListening = false;
+    activeEngine = 'none';
     usingNativeSpeech = false;
     lastStatusText = 'Could not start Live Captions';
     activeOpts.onToast?.(lastStatusText);
@@ -1121,13 +1865,13 @@ async function beginNativeSpeechSession(): Promise<void> {
 
 function restartRecognitionSoon(delayMs = 250, forceReset = false): void {
   clearRestartTimer();
-  if (!isDesiredOn) return;
+  if (!isDesiredOn || activeEngine !== 'device') return;
   if (usingNativeSpeech) {
     restartTimer = window.setTimeout(() => {
       restartTimer = null;
-      if (isDesiredOn) {
+      if (isDesiredOn && activeEngine === 'device') {
         void stopNativeSpeechSession().then(() => {
-          if (isDesiredOn) void beginNativeSpeechSession();
+          if (isDesiredOn && activeEngine === 'device') void beginNativeSpeechSession();
         });
       }
     }, delayMs);
@@ -1136,7 +1880,7 @@ function restartRecognitionSoon(delayMs = 250, forceReset = false): void {
   if (forceReset) destroyRecognitionInstance();
   restartTimer = window.setTimeout(() => {
     restartTimer = null;
-    if (isDesiredOn) beginRecognitionSession();
+    if (isDesiredOn && activeEngine === 'device') beginRecognitionSession();
   }, delayMs);
 }
 
@@ -1144,14 +1888,16 @@ function beginRecognitionSession(): void {
   const Ctor = getSpeechCtor();
   if (!Ctor) {
     isDesiredOn = false;
-    lastStatusText = 'Live Captions not supported here';
-    activeOpts.onToast?.('Live Captions are not supported in this browser/WebView');
+    activeEngine = 'none';
+    lastStatusText = 'Offline speech captions not supported here';
+    activeOpts.onToast?.(lastStatusText);
     updateOverlay();
     emitState();
     return;
   }
 
   destroyRecognitionInstance();
+  activeEngine = 'device';
 
   try {
     const rec = new Ctor();
@@ -1169,8 +1915,7 @@ function beginRecognitionSession(): void {
       isListening = true;
       consecutiveErrors = 0;
       sessionFinalCount = 0;
-      cachedVideoEl = activeOpts.getVideoElement?.() || cachedVideoEl;
-      lastStatusText = 'Live CC listening…';
+      lastStatusText = 'Listening (device speech)…';
       updateOverlay();
       emitState();
     };
@@ -1185,54 +1930,27 @@ function beginRecognitionSession(): void {
         if (!txt) continue;
         if (res.isFinal) {
           gotFinal = true;
-          sessionFinalCount++;
-          const nowSec = getCurrentVideoTime();
-          const cueStart = activeCueStartSec !== null ? activeCueStartSec : Math.max(0, nowSec - 1.5);
-          cues.push({
-            startSec: cueStart,
-            endSec: Math.max(cueStart + 0.8, nowSec),
-            text: txt,
-          });
-          if (cues.length > 5000) cues = cues.slice(-5000);
-          activeCueStartSec = null;
-          lastFinalText = txt;
-          lastInterimText = '';
-          scheduleFadeClear();
+          handleRecognizedPhrase(txt, true);
         } else {
-          if (activeCueStartSec === null) {
-            activeCueStartSec = getCurrentVideoTime();
-          }
           interim = interim ? `${interim} ${txt}` : txt;
         }
       }
       if (interim) {
-        if (clearFadeTimer !== null) {
-          window.clearTimeout(clearFadeTimer);
-          clearFadeTimer = null;
-        }
-        lastInterimText = interim;
+        handleRecognizedPhrase(interim, false);
       }
-      updateOverlay();
-      if (gotFinal) {
-        emitState();
-        // Gently recycle long-running SpeechRecognition sessions so Chromium's result buffer stays fast
-        if (sessionFinalCount >= 20 || ev.results.length > 35) {
-          restartRecognitionSoon(40, true);
-        }
+      if (gotFinal && (sessionFinalCount >= 20 || ev.results.length > 35)) {
+        restartRecognitionSoon(40, true);
       }
     };
 
     rec.onerror = (ev) => {
       const err = String(ev?.error || '');
-      if (err === 'no-speech' || err === 'aborted') {
-        return;
-      }
+      if (err === 'no-speech' || err === 'aborted') return;
       if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') {
-        if (err === 'not-allowed' || err === 'service-not-allowed') {
-          setCachedVoicePerm('denied');
-        }
+        if (err === 'not-allowed' || err === 'service-not-allowed') setCachedVoicePerm('denied');
         isDesiredOn = false;
         isListening = false;
+        activeEngine = 'none';
         lastStatusText = err === 'audio-capture' ? 'No microphone found' : 'Microphone permission denied';
         activeOpts.onToast?.(lastStatusText);
         destroyRecognitionInstance();
@@ -1244,6 +1962,7 @@ function beginRecognitionSession(): void {
       if (consecutiveErrors >= 5) {
         isDesiredOn = false;
         isListening = false;
+        activeEngine = 'none';
         lastStatusText = 'Live CC paused (connection error)';
         activeOpts.onToast?.('Live Captions stopped due to speech service error');
         destroyRecognitionInstance();
@@ -1255,7 +1974,7 @@ function beginRecognitionSession(): void {
     rec.onend = () => {
       isListening = false;
       recognition = null;
-      if (isDesiredOn) {
+      if (isDesiredOn && activeEngine === 'device') {
         const delay = consecutiveErrors > 0 ? Math.min(2000, 300 * consecutiveErrors) : 40;
         restartRecognitionSoon(delay, false);
       } else {
@@ -1272,13 +1991,18 @@ function beginRecognitionSession(): void {
       restartRecognitionSoon(600, true);
     } else {
       isDesiredOn = false;
+      activeEngine = 'none';
       lastStatusText = 'Could not start Live Captions';
-      activeOpts.onToast?.('Could not start Live Captions');
+      activeOpts.onToast?.(lastStatusText);
       updateOverlay();
       emitState();
     }
   }
 }
+
+// =========================================================================
+//  Public Start / Stop / Toggle API
+// =========================================================================
 
 export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<boolean> {
   activeOpts = { ...activeOpts, ...opts };
@@ -1288,18 +2012,12 @@ export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<
     return false;
   }
 
-  // Trigger the OS / browser voice permission prompt directly on user tap before SpeechRecognition starts
-  if (voicePermCache !== 'granted') {
-    const req = await requestVoicePermission({ onToast: activeOpts.onToast });
-    if (!req.granted) {
-      isDesiredOn = false;
-      isListening = false;
-      lastStatusText =
-        req.state === 'denied' ? 'Microphone permission blocked' : 'Allow voice permission to start';
-      updateOverlay();
-      emitState();
-      return false;
-    }
+  // Stop any previous session cleanly before switching engines
+  stopAiLiveSession();
+  destroyRecognitionInstance();
+  clearRestartTimer();
+  if (usingNativeSpeech) {
+    await stopNativeSpeechSession();
   }
 
   injectStyles();
@@ -1309,32 +2027,102 @@ export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<
   updateOverlay();
   emitState();
 
-  // Prefer native Android SpeechRecognizer on Android APK (WebView lacks Web Speech API)
-  if (!getSpeechCtor() && hasNativeAndroidSpeech()) {
-    await beginNativeSpeechSession();
-  } else {
-    beginRecognitionSession();
+  const prefs = getLiveCaptionPrefs();
+
+  // Explicit Device Offline mode
+  if (prefs.source === 'device') {
+    const ok = await fallbackToDeviceSpeech();
+    if (ok) activeOpts.onToast?.('Live Captions On (offline device voice)');
+    return ok;
   }
-  if (isDesiredOn) {
-    activeOpts.onToast?.('Live Captions On (listening via mic)');
+
+  const aiAvailable = await checkAiLiveCaptionsAvailable();
+  const videoEl = getActiveVideoElement();
+
+  // 1) Try Direct Video Audio -> Gemini Live (Windows Live Captions style!)
+  if (aiAvailable && (prefs.source === 'auto' || prefs.source === 'video-ai')) {
+    if (canCaptureVideoAudio(videoEl)) {
+      const ok = await startAiLiveSession('video-ai', prefs.source === 'auto');
+      if (ok) {
+        activeOpts.onToast?.('Live Captions On · Direct Video Audio (AI)');
+        return true;
+      }
+      if (prefs.source === 'video-ai') {
+        isDesiredOn = false;
+        activeEngine = 'none';
+        lastStatusText = 'Direct video audio capture unavailable on this video — switch source to Auto or AI Mic.';
+        activeOpts.onToast?.(lastStatusText);
+        updateOverlay();
+        emitState();
+        return false;
+      }
+    } else if (prefs.source === 'video-ai') {
+      isDesiredOn = false;
+      activeEngine = 'none';
+      lastStatusText = 'Direct video audio capture not supported here — switch source to Auto or AI Mic.';
+      activeOpts.onToast?.(lastStatusText);
+      updateOverlay();
+      emitState();
+      return false;
+    }
   }
-  return isDesiredOn;
+
+  // 2) Try Mic -> Gemini Live (high-accuracy AI transcription)
+  if (aiAvailable && (prefs.source === 'auto' || prefs.source === 'mic-ai')) {
+    const ok = await startAiLiveSession('mic-ai', prefs.source === 'auto');
+    if (ok) {
+      activeOpts.onToast?.('Live Captions On · AI Mic');
+      return true;
+    }
+    if (prefs.source === 'mic-ai') {
+      isDesiredOn = false;
+      activeEngine = 'none';
+      if (!lastStatusText || lastStatusText.startsWith('Starting')) {
+        lastStatusText = 'Could not connect AI Live Captions.';
+      }
+      updateOverlay();
+      emitState();
+      return false;
+    }
+  }
+
+  // 3) Seamless offline fallback to Device / Android Native SpeechRecognition
+  if (getSpeechCtor() || hasNativeAndroidSpeech()) {
+    const ok = await fallbackToDeviceSpeech();
+    if (ok) {
+      activeOpts.onToast?.(
+        aiAvailable ? 'Live Captions On (device speech)' : 'Live Captions On (offline device fallback)',
+      );
+    }
+    return ok;
+  }
+
+  isDesiredOn = false;
+  isListening = false;
+  activeEngine = 'none';
+  lastStatusText = 'Live AI captions server unreachable and offline speech is unavailable.';
+  activeOpts.onToast?.(lastStatusText);
+  updateOverlay();
+  emitState();
+  return false;
 }
 
 export function stopLiveCaptions(silent = false): void {
   const wasOn = isDesiredOn || isListening;
   isDesiredOn = false;
   isListening = false;
+  activeEngine = 'none';
   clearRestartTimer();
   if (clearFadeTimer !== null) {
     window.clearTimeout(clearFadeTimer);
     clearFadeTimer = null;
   }
+  stopAiLiveSession();
   destroyRecognitionInstance();
   if (usingNativeSpeech || hasNativeAndroidSpeech()) {
     void stopNativeSpeechSession();
   }
-  lastFinalText = '';
+  rollingFinalLines = [];
   lastInterimText = '';
   activeCueStartSec = null;
   updateOverlay();
@@ -1354,6 +2142,10 @@ export async function toggleLiveCaptions(opts: LiveCaptionOptions = {}): Promise
   }
   return startLiveCaptions(opts);
 }
+
+// =========================================================================
+//  Settings Sheet & Live Transcript Drawer
+// =========================================================================
 
 export function closeLiveCaptionsPanel(): void {
   const el = document.getElementById(PANEL_ID);
@@ -1388,7 +2180,9 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
     head.className = 'nxlc-head';
     const title = document.createElement('div');
     title.className = 'nxlc-title';
-    title.textContent = 'Live Captions (CC)';
+    title.textContent = isDesiredOn
+      ? `Live Captions · ${getEngineLabel(activeEngine)}`
+      : 'Live Captions (CC)';
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'nxlc-close';
@@ -1413,64 +2207,39 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
     };
     sheet.appendChild(toggleBtn);
 
-    // Voice / Microphone permission status + action row
-    const permState = getCachedVoicePermission();
-    const permCard = document.createElement('div');
-    permCard.className = 'nxlc-perm-card';
-    const permLeft = document.createElement('div');
-    const permTitleRow = document.createElement('div');
-    permTitleRow.style.display = 'flex';
-    permTitleRow.style.alignItems = 'center';
-    permTitleRow.style.gap = '8px';
-    const permTitle = document.createElement('span');
-    permTitle.className = 'nxlc-inline-title';
-    permTitle.textContent = 'Voice Permission';
-    const permBadge = document.createElement('span');
-    permBadge.className = 'nxlc-perm-badge';
-    permBadge.dataset.state = permState;
-    permBadge.textContent = getVoicePermissionLabel(permState);
-    permTitleRow.append(permTitle, permBadge);
-    const permSub = document.createElement('div');
-    permSub.className = 'nxlc-inline-sub';
-    permSub.textContent =
-      permState === 'granted'
-        ? 'Microphone ready for live speech captions'
-        : permState === 'denied'
-          ? 'Blocked — tap Allow or open App Settings'
-          : 'Required before speech recognition starts';
-    permLeft.append(permTitleRow, permSub);
-
-    const permActions = document.createElement('div');
-    permActions.className = 'nxlc-inline-btns';
-    if (permState !== 'granted') {
-      const allowBtn = document.createElement('button');
-      allowBtn.type = 'button';
-      allowBtn.className = 'nxlc-inline-btn';
-      allowBtn.dataset.active = 'true';
-      allowBtn.textContent = 'Allow Voice';
-      allowBtn.onclick = () => {
-        void requestVoicePermission({ onToast: activeOpts.onToast }).then(() => renderSheet());
-      };
-      permActions.appendChild(allowBtn);
-    }
-    if (permState === 'denied' && getVoicePlugin()?.openVoiceAppSettings) {
-      const appSetBtn = document.createElement('button');
-      appSetBtn.type = 'button';
-      appSetBtn.className = 'nxlc-inline-btn';
-      appSetBtn.textContent = 'App Settings';
-      appSetBtn.onclick = () => {
-        void openVoiceAppSettings();
-      };
-      permActions.appendChild(appSetBtn);
-    }
-    permCard.append(permLeft, permActions);
-    sheet.appendChild(permCard);
-
     const note = document.createElement('div');
     note.className = 'nxlc-note';
     note.textContent =
-      'Uses device speech recognition via voice/microphone permission (~0.5–2s delay). For instant offline captions (even with headphones), turn on Windows 11 Live Captions (Win+Ctrl+L), Chrome Live Caption, or Android Live Caption.';
+      'Auto mode captures the video audio directly via AI (works with headphones, automatic punctuation, rolling 2–3 lines, drag bar anywhere). Falls back smoothly to AI Mic or offline device speech if needed.';
     sheet.appendChild(note);
+
+    // Engine / Audio Source selector
+    const srcField = document.createElement('div');
+    srcField.className = 'nxlc-field';
+    const srcLbl = document.createElement('div');
+    srcLbl.className = 'nxlc-label';
+    srcLbl.textContent = 'Caption Engine & Source';
+    const srcChips = document.createElement('div');
+    srcChips.className = 'nxlc-chips';
+    for (const [val, label] of [
+      ['auto', 'Auto (Best)'],
+      ['video-ai', 'Video Audio · AI'],
+      ['mic-ai', 'Mic · AI'],
+      ['device', 'Offline Device'],
+    ] as const) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'nxlc-chip';
+      b.dataset.active = String(prefs.source === val);
+      b.textContent = label;
+      b.onclick = () => {
+        setLiveCaptionPrefs({ source: val });
+        renderSheet();
+      };
+      srcChips.appendChild(b);
+    }
+    srcField.append(srcLbl, srcChips);
+    sheet.appendChild(srcField);
 
     // Language
     const langField = document.createElement('div');
@@ -1494,12 +2263,12 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
     langField.append(langLbl, sel);
     sheet.appendChild(langField);
 
-    // Size chips
+    // Visible lines + Size
     const sizeField = document.createElement('div');
     sizeField.className = 'nxlc-field';
     const sizeLbl = document.createElement('div');
     sizeLbl.className = 'nxlc-label';
-    sizeLbl.textContent = 'Text Size';
+    sizeLbl.textContent = 'Text Size & Lines';
     const sizeChips = document.createElement('div');
     sizeChips.className = 'nxlc-chips';
     for (const [val, label] of [
@@ -1519,15 +2288,27 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
       };
       sizeChips.appendChild(b);
     }
+    for (const ln of [2, 3] as const) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'nxlc-chip';
+      b.dataset.active = String(prefs.lines === ln);
+      b.textContent = `${ln} lines`;
+      b.onclick = () => {
+        setLiveCaptionPrefs({ lines: ln });
+        renderSheet();
+      };
+      sizeChips.appendChild(b);
+    }
     sizeField.append(sizeLbl, sizeChips);
     sheet.appendChild(sizeField);
 
-    // Position chips
+    // Position
     const posField = document.createElement('div');
     posField.className = 'nxlc-field';
     const posLbl = document.createElement('div');
     posLbl.className = 'nxlc-label';
-    posLbl.textContent = 'Position';
+    posLbl.textContent = prefs.customTopPct !== null ? 'Position (Custom Drag)' : 'Position';
     const posChips = document.createElement('div');
     posChips.className = 'nxlc-chips';
     for (const [val, label] of [
@@ -1537,10 +2318,10 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'nxlc-chip';
-      b.dataset.active = String(prefs.position === val);
+      b.dataset.active = String(prefs.customTopPct === null && prefs.position === val);
       b.textContent = label;
       b.onclick = () => {
-        setLiveCaptionPrefs({ position: val });
+        setLiveCaptionPrefs({ position: val, customTopPct: null });
         renderSheet();
       };
       posChips.appendChild(b);
@@ -1548,7 +2329,7 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
     posField.append(posLbl, posChips);
     sheet.appendChild(posField);
 
-    // Background style chips
+    // Background style
     const bgField = document.createElement('div');
     bgField.className = 'nxlc-field';
     const bgLbl = document.createElement('div');
@@ -1557,9 +2338,9 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
     const bgChips = document.createElement('div');
     bgChips.className = 'nxlc-chips';
     for (const [val, label] of [
-      ['box', 'Dark Box'],
+      ['box', 'Windows Dark'],
       ['solid', 'Solid Black'],
-      ['shadow', 'Shadow Only'],
+      ['shadow', 'Outline Only'],
     ] as const) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -1575,18 +2356,94 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
     bgField.append(bgLbl, bgChips);
     sheet.appendChild(bgField);
 
-    // Transcript actions
+    // Voice / Microphone permission row (compact, needed only for Mic / Offline fallback)
+    const permState = getCachedVoicePermission();
+    if (permState !== 'granted') {
+      const permCard = document.createElement('div');
+      permCard.className = 'nxlc-perm-card';
+      const permLeft = document.createElement('div');
+      const permTitleRow = document.createElement('div');
+      permTitleRow.style.display = 'flex';
+      permTitleRow.style.alignItems = 'center';
+      permTitleRow.style.gap = '8px';
+      const permTitle = document.createElement('span');
+      permTitle.className = 'nxlc-inline-title';
+      permTitle.textContent = 'Mic Permission';
+      const permBadge = document.createElement('span');
+      permBadge.className = 'nxlc-perm-badge';
+      permBadge.dataset.state = permState;
+      permBadge.textContent = getVoicePermissionLabel(permState);
+      permTitleRow.append(permTitle, permBadge);
+      const permSub = document.createElement('div');
+      permSub.className = 'nxlc-inline-sub';
+      permSub.textContent = 'Only needed for Mic / Offline fallback (Video Audio skips mic)';
+      permLeft.append(permTitleRow, permSub);
+
+      const permActions = document.createElement('div');
+      permActions.className = 'nxlc-inline-btns';
+      const allowBtn = document.createElement('button');
+      allowBtn.type = 'button';
+      allowBtn.className = 'nxlc-inline-btn';
+      allowBtn.dataset.active = 'true';
+      allowBtn.textContent = permState === 'denied' && getVoicePlugin()?.openVoiceAppSettings ? 'App Settings' : 'Allow';
+      allowBtn.onclick = () => {
+        if (permState === 'denied' && getVoicePlugin()?.openVoiceAppSettings) {
+          void openVoiceAppSettings();
+        } else {
+          void requestVoicePermission({ onToast: activeOpts.onToast }).then(() => renderSheet());
+        }
+      };
+      permActions.appendChild(allowBtn);
+      permCard.append(permLeft, permActions);
+      sheet.appendChild(permCard);
+    }
+
+    // Live Transcript log (tap any line to jump straight to that timestamp in the video!)
     const actField = document.createElement('div');
     actField.className = 'nxlc-field';
     const actLbl = document.createElement('div');
     actLbl.className = 'nxlc-label';
-    actLbl.textContent = `Captured Transcript (${cues.length} line${cues.length === 1 ? '' : 's'})`;
+    actLbl.textContent = `Live Transcript (${cues.length} line${cues.length === 1 ? '' : 's'})`;
+    actField.appendChild(actLbl);
+
+    if (cues.length > 0) {
+      const log = document.createElement('div');
+      log.className = 'nxlc-transcript';
+      for (const cue of cues.slice(-60).reverse()) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'nxlc-cue-row';
+        const ts = document.createElement('span');
+        ts.className = 'nxlc-cue-time';
+        ts.textContent = formatClockTime(cue.startSec);
+        const tx = document.createElement('span');
+        tx.textContent = cue.text;
+        row.append(ts, tx);
+        row.onclick = () => {
+          const v = getActiveVideoElement();
+          if (v && Number.isFinite(cue.startSec)) {
+            v.currentTime = Math.max(0, cue.startSec);
+            activeOpts.onToast?.(`Jumped to ${formatClockTime(cue.startSec)}`);
+          }
+        };
+        log.appendChild(row);
+      }
+      actField.appendChild(log);
+    }
+
     const acts = document.createElement('div');
     acts.className = 'nxlc-actions';
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.disabled = cues.length === 0;
+    copyBtn.textContent = 'Copy';
+    copyBtn.onclick = () => {
+      copyLiveCaptionsText();
+    };
     const exportBtn = document.createElement('button');
     exportBtn.type = 'button';
     exportBtn.disabled = cues.length === 0;
-    exportBtn.textContent = 'Save as .SRT';
+    exportBtn.textContent = 'Save .SRT';
     exportBtn.onclick = () => {
       exportLiveCaptionsSrt();
     };
@@ -1598,8 +2455,8 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
       clearLiveCaptionTranscript();
       renderSheet();
     };
-    acts.append(exportBtn, clearBtn);
-    actField.append(actLbl, acts);
+    acts.append(copyBtn, exportBtn, clearBtn);
+    actField.appendChild(acts);
     sheet.appendChild(actField);
   };
 
@@ -1642,42 +2499,21 @@ export function mountLiveCaptionsModalSection(
     const row = document.createElement('div');
     row.className = 'nxlc-inline-row';
 
-    const permState = getCachedVoicePermission();
     const info = document.createElement('div');
     const title = document.createElement('div');
     title.className = 'nxlc-inline-title';
-    title.textContent = 'Live Captions (Mic Speech)';
+    title.textContent = 'Live Captions (AI + Offline)';
     const sub = document.createElement('div');
     sub.className = 'nxlc-inline-sub';
     sub.textContent = !isLiveCaptionsSupported()
       ? 'Not supported in this browser'
       : isDesiredOn
-        ? `On · ${cues.length} line${cues.length === 1 ? '' : 's'} captured`
-        : permState === 'granted'
-          ? 'Voice allowed · Ready for real-time captions'
-          : permState === 'denied'
-            ? 'Voice permission blocked — tap Allow Voice'
-            : 'Real-time captions & .SRT export';
+        ? `${getEngineLabel(activeEngine)} · ${cues.length} line${cues.length === 1 ? '' : 's'} captured`
+        : 'Direct video audio AI captions, draggable bar & .SRT export';
     info.append(title, sub);
 
     const btns = document.createElement('div');
     btns.className = 'nxlc-inline-btns';
-
-    if (permState !== 'granted') {
-      const pBtn = document.createElement('button');
-      pBtn.type = 'button';
-      pBtn.className = 'nxlc-inline-btn';
-      pBtn.dataset.active = 'true';
-      pBtn.textContent = permState === 'denied' && getVoicePlugin()?.openVoiceAppSettings ? 'App Settings' : 'Allow Voice Permission';
-      pBtn.onclick = () => {
-        if (permState === 'denied' && getVoicePlugin()?.openVoiceAppSettings) {
-          void openVoiceAppSettings();
-        } else {
-          void requestVoicePermission({ onToast: activeOpts.onToast }).then(() => render());
-        }
-      };
-      btns.appendChild(pBtn);
-    }
 
     const tBtn = document.createElement('button');
     tBtn.type = 'button';
@@ -1692,7 +2528,7 @@ export function mountLiveCaptionsModalSection(
     const sBtn = document.createElement('button');
     sBtn.type = 'button';
     sBtn.className = 'nxlc-inline-btn';
-    sBtn.textContent = 'Style';
+    sBtn.textContent = 'Options';
     sBtn.onclick = () => openLiveCaptionsPanel(opts);
 
     btns.append(tBtn, sBtn);
