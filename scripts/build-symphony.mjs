@@ -5597,6 +5597,42 @@ html[data-nx-theme="cyberpunk-2077"] #nx-fast-scroll.nx-fs-dragging{
   if (fsBodyCloseIdx === -1) throw new Error('Missing </body> for Step 92d script injection');
   html = html.slice(0, fsBodyCloseIdx) + fastScrollScript + html.slice(fsBodyCloseIdx);
 
+  // Step 93: Bidirectionally sync saved server URL (nexus_server_url_v1) with PDF natural voices (Arthur/Clara/Victor)
+  const sT93Orig =
+    'async function sT(e){if(typeof navigator<`u`&&navigator.onLine===!1)return!1;let t=rT(e);if(!t&&!eT()&&!nT()&&!tT())return!0;let __c=[];if(t)__c.push(t);else{if(typeof window<`u`&&Array.isArray(window.__NEXUS_SERVER_CANDIDATES__))for(let u of window.__NEXUS_SERVER_CANDIDATES__){let nu=rT(u);nu&&!__c.includes(nu)&&__c.push(nu)}if(typeof window<`u`&&window.__NEXUS_SERVER_URL__){let nu=rT(window.__NEXUS_SERVER_URL__);nu&&!__c.includes(nu)&&__c.push(nu)}let dz=rT(Zw);dz&&!__c.includes(dz)&&__c.push(dz)}for(let base of __c){let n=`${base}/api/health`,r=$w.get(n),i=r!=null&&r.ok?12e4:1e4;if(r&&Date.now()-r.checkedAt<i){if(r.ok){try{window.__NEXUS_ACTIVE_TTS_BASE__=base}catch{}return!0}continue}let a=new AbortController,o=setTimeout(()=>a.abort(),4500);try{let resp=await fetch(n,{method:`GET`,signal:a.signal});if(clearTimeout(o),!resp.ok||!(resp.headers.get(`content-type`)||``).includes(`application/json`)){$w.set(n,{ok:!1,checkedAt:Date.now()});continue}let data=await resp.json(),ok=!!(data.ok&&data.hasGeminiKey);if($w.set(n,{ok,checkedAt:Date.now()}),ok){try{window.__NEXUS_ACTIVE_TTS_BASE__=base}catch{}return!0}}catch{clearTimeout(o),$w.set(n,{ok:!1,checkedAt:Date.now()})}}return!1}';
+  const sT93Patch =
+    'function __nxSavedSrv(){try{return typeof localStorage<`u`?rT(localStorage.getItem(`nexus_server_url_v1`)||``):``}catch{return``}}async function sT(e){if(typeof navigator<`u`&&navigator.onLine===!1)return!1;let t=rT(e);if(!t&&!eT()&&!nT()&&!tT())return!0;let __c=[],__add=u=>{let nu=rT(u);nu&&!__c.includes(nu)&&__c.push(nu)};if(t)__add(t);let __sv=__nxSavedSrv();if(__sv)__add(__sv);if(typeof window<`u`&&Array.isArray(window.__NEXUS_SERVER_CANDIDATES__))for(let u of window.__NEXUS_SERVER_CANDIDATES__)__add(u);if(typeof window<`u`&&window.__NEXUS_SERVER_URL__)__add(window.__NEXUS_SERVER_URL__);__add(Zw);for(let base of __c){let n=`${base}/api/health`,r=$w.get(n),i=r!=null&&r.ok?12e4:1e4;if(r&&Date.now()-r.checkedAt<i){if(r.ok){try{window.__NEXUS_ACTIVE_TTS_BASE__=base}catch{}return!0}continue}let a=new AbortController,o=setTimeout(()=>a.abort(),4500);try{let resp=await fetch(n,{method:`GET`,signal:a.signal});if(clearTimeout(o),!resp.ok||!(resp.headers.get(`content-type`)||``).includes(`application/json`)){$w.set(n,{ok:!1,checkedAt:Date.now()});continue}let data=await resp.json(),ok=!!(data.ok&&data.hasGeminiKey);if($w.set(n,{ok,checkedAt:Date.now()}),ok){try{window.__NEXUS_ACTIVE_TTS_BASE__=base}catch{}return!0}}catch{clearTimeout(o),$w.set(n,{ok:!1,checkedAt:Date.now()})}}return!1}';
+  if (!html.includes(sT93Orig)) throw new Error('Missing Step 93 sT() hook');
+  html = html.replace(sT93Orig, sT93Patch);
+
+  const iT93Orig =
+    'function iT(e){let t=rT(e);if(t)return`${t}/api/tts`;if(eT()||nT()||tT()){let ab=typeof window<`u`&&window.__NEXUS_ACTIVE_TTS_BASE__?rT(window.__NEXUS_ACTIVE_TTS_BASE__):``,w=typeof window<`u`&&window.__NEXUS_SERVER_URL__?rT(window.__NEXUS_SERVER_URL__):``;return`${ab||w||Zw}/api/tts`}return`/api/tts`}';
+  const iT93Patch =
+    'function iT(e){let t=rT(e);if(t)return`${t}/api/tts`;if(eT()||nT()||tT()){let ab=typeof window<`u`&&window.__NEXUS_ACTIVE_TTS_BASE__?rT(window.__NEXUS_ACTIVE_TTS_BASE__):``,sv=__nxSavedSrv(),w=typeof window<`u`&&window.__NEXUS_SERVER_URL__?rT(window.__NEXUS_SERVER_URL__):``;return`${ab||sv||w||Zw}/api/tts`}return`/api/tts`}';
+  if (!html.includes(iT93Orig)) throw new Error('Missing Step 93 iT() hook');
+  html = html.replace(iT93Orig, iT93Patch);
+
+  const aT93Orig =
+    'function aT(e){let t=rT(e);if(t)return`${t}/api/health`;if(eT()||nT()||tT()){let w=typeof window<`u`&&window.__NEXUS_SERVER_URL__?rT(window.__NEXUS_SERVER_URL__):``;return`${w||Zw}/api/health`}return`/api/health`}';
+  const aT93Patch =
+    'function aT(e){let t=rT(e);if(t)return`${t}/api/health`;if(eT()||nT()||tT()){let sv=__nxSavedSrv(),w=typeof window<`u`&&window.__NEXUS_SERVER_URL__?rT(window.__NEXUS_SERVER_URL__):``;return`${sv||w||Zw}/api/health`}return`/api/health`}';
+  if (!html.includes(aT93Orig)) throw new Error('Missing Step 93 aT() hook');
+  html = html.replace(aT93Orig, aT93Patch);
+
+  const saveTts93Orig =
+    'onSaveTtsServerUrl:e=>{Gt(e),l7(e),U(e?`Saved Cloud TTS Server URL`:`Restored default Cloud TTS Server`)}';
+  const saveTts93Patch =
+    'onSaveTtsServerUrl:e=>{let __nu=rT(e);Gt(__nu),l7(__nu),oT();try{window.__NEXUS_ACTIVE_TTS_BASE__=``;__nu?localStorage.setItem(`nexus_server_url_v1`,__nu):localStorage.removeItem(`nexus_server_url_v1`)}catch{}U(__nu?`Saved published server URL for natural voices`:`Restored default voice server URL`)}';
+  if (!html.includes(saveTts93Orig)) throw new Error('Missing Step 93 onSaveTtsServerUrl hook');
+  html = html.replace(saveTts93Orig, saveTts93Patch);
+
+  const msg93Orig =
+    'Natural voice server unreachable (publish the app for Arthur/Clara/Victor in the downloaded APK/HTML) — using phone voice.';
+  const msg93Patch =
+    'Natural voice server unreachable — paste your published app URL in PDF → Voices or Server Connection (using phone voice for now).';
+  if (!html.includes(msg93Orig)) throw new Error('Missing Step 93 unreachable message hook');
+  html = html.replace(msg93Orig, msg93Patch);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
