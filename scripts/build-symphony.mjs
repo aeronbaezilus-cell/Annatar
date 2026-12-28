@@ -5020,6 +5020,105 @@ function __nxCenterLyricLine(el){
   if (!html.includes(mobArtOrig)) throw new Error('Missing Step 87 mobile artwork anchor');
   html = html.replace(mobArtOrig, mobArtPatch);
 
+  // Step 88: Add dedicated GIF picker, animated GIF preview badge, and internal GIFs filter tab in Modify Audio Artwork & Tags (oD)
+  const gifOdStateOrig =
+    'nxCoverBusy,nxSetCoverBusy]=(0,L.useState)(!1),[nxFileName,nxSetFileName]=(0,L.useState)(``),';
+  const gifOdStatePatch =
+    'nxCoverBusy,nxSetCoverBusy]=(0,L.useState)(!1),[nxIsGif,nxSetIsGif]=(0,L.useState)(!1),[nxPicTab,nxSetPicTab]=(0,L.useState)(`all`),nxGifRef=(0,L.useRef)(null),[nxFileName,nxSetFileName]=(0,L.useState)(``),';
+  if (!html.includes(gifOdStateOrig)) throw new Error('Missing Step 88 oD state anchor');
+  html = html.replace(gifOdStateOrig, gifOdStatePatch);
+
+  const gifOdInitResetOrig = 'nxSetImgErr(!1),nxSetCoverBusy(!1);';
+  const gifOdInitResetPatch =
+    'nxSetImgErr(!1),nxSetCoverBusy(!1),nxSetPicTab(`all`),nxSetIsGif(!!(n.coverBlob&&String(n.coverBlob.type||``).toLowerCase()===`image/gif`));';
+  if (!html.includes(gifOdInitResetOrig)) throw new Error('Missing Step 88 oD init reset anchor');
+  html = html.replace(gifOdInitResetOrig, gifOdInitResetPatch);
+
+  const gifOdEeStartOrig =
+    'nxSetImgErr(!1),nxSetCoverBusy(!0);let __fastUrl=``;';
+  const gifOdEeStartPatch =
+    'nxSetImgErr(!1),nxSetCoverBusy(!0),nxSetIsGif(String(e&&e.type||``).toLowerCase()===`image/gif`||/\\.gif$/i.test(String(e&&e.name||``)));let __fastUrl=``;';
+  if (!html.includes(gifOdEeStartOrig)) throw new Error('Missing Step 88 oD ee gif detect anchor');
+  html = html.replace(gifOdEeStartOrig, gifOdEeStartPatch);
+
+  const gifOdEeNormOrig =
+    'C(__blob);try{let __cleanUrl=URL.createObjectURL(__blob);x(__cleanUrl)}catch{}';
+  const gifOdEeNormPatch =
+    'C(__blob),nxSetIsGif(String(__blob&&__blob.type||``).toLowerCase()===`image/gif`);try{let __cleanUrl=URL.createObjectURL(__blob);x(__cleanUrl)}catch{}';
+  if (!html.includes(gifOdEeNormOrig)) throw new Error('Missing Step 88 oD ee norm gif anchor');
+  html = html.replace(gifOdEeNormOrig, gifOdEeNormPatch);
+
+  const gifOdPreviewOrig =
+    '(0,$.jsx)(`div`,{className:`relative h-32 w-32 shrink-0 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 flex items-center justify-center`,children:b&&!nxImgErr?(0,$.jsx)(`img`,{src:b,alt:c,referrerPolicy:`no-referrer`,onError:()=>nxSetImgErr(!0),className:`h-full w-full object-cover`}):(0,$.jsx)(_t,{className:`h-10 w-10 text-zinc-600`})}),';
+  const gifOdPreviewPatch =
+    '(0,$.jsxs)(`div`,{className:`relative h-32 w-32 shrink-0 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 flex items-center justify-center`,children:[b&&!nxImgErr?(0,$.jsx)(`img`,{src:b,alt:c,referrerPolicy:`no-referrer`,onError:()=>nxSetImgErr(!0),className:`h-full w-full object-cover`}):(0,$.jsx)(_t,{className:`h-10 w-10 text-zinc-600`}),b&&!nxImgErr&&nxIsGif&&(0,$.jsx)(`span`,{className:`absolute left-1.5 bottom-1.5 rounded border border-emerald-400/50 bg-black/80 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-emerald-300`,children:`GIF`})]}),';
+  if (!html.includes(gifOdPreviewOrig)) throw new Error('Missing Step 88 oD preview badge anchor');
+  html = html.replace(gifOdPreviewOrig, gifOdPreviewPatch);
+
+  const gifOdBtnsOrig =
+    'children:[(0,$.jsx)(tt,{className:`h-4 w-4`}),(0,$.jsx)(`span`,{children:`Pick Photo / Art from Phone`})]}),';
+  const gifOdBtnsPatch =
+    'children:[(0,$.jsx)(tt,{className:`h-4 w-4`}),(0,$.jsx)(`span`,{children:`Pick Photo / Art from Phone`})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{var e;return(e=nxGifRef.current)==null?void 0:e.click()},className:`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-4 py-2 text-sm font-medium text-emerald-200 hover:bg-emerald-500/25 transition-colors`,children:[(0,$.jsx)(`span`,{className:`rounded border border-emerald-400/50 bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-emerald-300`,children:`GIF`}),(0,$.jsx)(`span`,{children:`Pick GIF Artwork`})]}),';
+  if (!html.includes(gifOdBtnsOrig)) throw new Error('Missing Step 88 oD Pick GIF button anchor');
+  html = html.replace(gifOdBtnsOrig, gifOdBtnsPatch);
+
+  const gifOdRmOrig =
+    'nxSetImgErr(!1),x(void 0),C(null)';
+  const gifOdRmPatch =
+    'nxSetImgErr(!1),nxSetIsGif(!1),x(void 0),C(null)';
+  if (!html.includes(gifOdRmOrig)) throw new Error('Missing Step 88 oD remove gif reset anchor');
+  html = html.replace(gifOdRmOrig, gifOdRmPatch);
+
+  const gifOdFileInputOrig =
+    '(0,$.jsx)(`input`,{ref:o,type:`file`,accept:`image/*`,className:`hidden`,onChange:e=>{var t;let n=(t=e.target.files)==null?void 0:t[0];n&&ee(n),e.target.value=``}})]}),';
+  const gifOdFileInputPatch =
+    '(0,$.jsx)(`input`,{ref:o,type:`file`,accept:`image/*`,className:`hidden`,onChange:e=>{var t;let n=(t=e.target.files)==null?void 0:t[0];n&&ee(n),e.target.value=``}}),(0,$.jsx)(`input`,{ref:nxGifRef,type:`file`,accept:`image/gif,.gif`,className:`hidden`,onChange:e=>{var t;let n=(t=e.target.files)==null?void 0:t[0];n&&ee(n),e.target.value=``}})]}),';
+  if (!html.includes(gifOdFileInputOrig)) throw new Error('Missing Step 88 oD gif file input anchor');
+  html = html.replace(gifOdFileInputOrig, gifOdFileInputPatch);
+
+  const gifOdInternalOrig =
+    'O&&r.length>0&&(0,$.jsxs)(`div`,{className:`rounded-xl border border-zinc-800 bg-zinc-950 p-3`,children:[(0,$.jsx)(`p`,{className:`mb-2 text-xs text-zinc-400`,children:`Select any image from your connected internal storage:`}),(0,$.jsx)(`div`,{className:`grid max-h-40 grid-cols-4 gap-2 overflow-y-auto steady-scroll`,children:r.slice(0,40).map(e=>(0,$.jsx)(sD,{entry:e,onSelect:()=>M(e)},e.id))})]}),';
+  const gifOdInternalPatch =
+    'O&&r.length>0&&(()=>{let __gifs=r.filter(x=>String(x.extension||``).toLowerCase()===`gif`||/\\.gif$/i.test(x.name||``)),__shown=nxPicTab===`gif`?__gifs:r;return(0,$.jsxs)(`div`,{className:`rounded-xl border border-zinc-800 bg-zinc-950 p-3`,children:[(0,$.jsxs)(`div`,{className:`mb-2 flex items-center justify-between gap-2`,children:[(0,$.jsx)(`p`,{className:`text-xs text-zinc-400`,children:nxPicTab===`gif`?`Select any GIF from internal storage:`:`Select any image from internal storage:`}),__gifs.length>0&&(0,$.jsxs)(`div`,{className:`flex shrink-0 items-center gap-1`,children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxSetPicTab(`all`),className:`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${nxPicTab===`all`?`border-violet-500/60 bg-violet-500/20 text-violet-200`:`border-zinc-700 text-zinc-400 hover:bg-zinc-800`}`,children:[`All (`,r.length,`)`]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxSetPicTab(`gif`),className:`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${nxPicTab===`gif`?`border-emerald-500/60 bg-emerald-500/20 text-emerald-200`:`border-zinc-700 text-zinc-400 hover:bg-zinc-800`}`,children:[`GIFs (`,__gifs.length,`)`]})]})]}),(0,$.jsx)(`div`,{className:`grid max-h-40 grid-cols-4 gap-2 overflow-y-auto steady-scroll`,children:__shown.slice(0,80).map(e=>(0,$.jsx)(sD,{entry:e,onSelect:()=>M(e)},e.id))})]})})(),';
+  if (!html.includes(gifOdInternalOrig)) throw new Error('Missing Step 88 oD internal picker anchor');
+  html = html.replace(gifOdInternalOrig, gifOdInternalPatch);
+
+  // Step 89: Fix Modify Audio Artwork & Tags (oD) modal sizing & touch scrolling + compact side-by-side Photo/GIF picker so everything fits & scrolls smoothly
+  const fitOdShellOrig =
+    'className:`fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center sm:p-4`,role:`dialog`,"aria-modal":`true`,"aria-label":`Modify audio artwork and tags`,children:(0,$.jsxs)(`div`,{className:`steady-scroll max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-zinc-800 bg-[#121215] text-zinc-100 sm:rounded-2xl`,children:[(0,$.jsxs)(`div`,{className:`sticky top-0 z-10 flex items-center justify-between border-b border-zinc-800 bg-[#121215]/95 px-5 py-3.5 backdrop-blur-md`,children:[(0,$.jsx)(`h2`,{className:`font-display text-base font-semibold text-white`,children:`Modify Audio Artwork & Tags`}),(0,$.jsx)(`button`,{type:`button`,onClick:i,className:`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-800 hover:text-white`,"aria-label":`Close`,children:(0,$.jsx)(nn,{className:`h-5 w-5`})})]}),(0,$.jsxs)(`div`,{className:`space-y-5 p-5`,children:[';
+  const fitOdShellPatch =
+    'className:`fixed inset-0 z-50 flex items-end justify-center overflow-hidden bg-black/85 sm:items-center sm:p-4`,onClick:i,role:`dialog`,"aria-modal":`true`,"aria-label":`Modify audio artwork and tags`,children:(0,$.jsxs)(`div`,{onClick:e=>e.stopPropagation(),className:`flex w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-zinc-800 bg-[#121215] text-zinc-100 sm:rounded-2xl`,style:{maxHeight:`86vh`},children:[(0,$.jsxs)(`div`,{className:`flex shrink-0 items-center justify-between border-b border-zinc-800 bg-[#121215] px-4 py-3`,children:[(0,$.jsx)(`h2`,{className:`font-display text-base font-semibold text-white`,children:`Modify Artwork & Tags`}),(0,$.jsx)(`button`,{type:`button`,onClick:i,className:`flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-800 hover:text-white`,"aria-label":`Close`,children:(0,$.jsx)(nn,{className:`h-5 w-5`})})]}),(0,$.jsxs)(`div`,{className:`steady-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3.5`,style:{WebkitOverflowScrolling:`touch`,touchAction:`pan-y`,overscrollBehavior:`contain`},children:[';
+  if (!html.includes(fitOdShellOrig)) throw new Error('Missing Step 89 oD shell anchor');
+  html = html.replace(fitOdShellOrig, fitOdShellPatch);
+
+  const fitOdArtRowOrig =
+    '(0,$.jsxs)(`div`,{className:`flex flex-col items-center gap-4 sm:flex-row`,children:[(0,$.jsxs)(`div`,{className:`relative h-32 w-32 shrink-0 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 flex items-center justify-center`,children:';
+  const fitOdArtRowPatch =
+    '(0,$.jsxs)(`div`,{className:`flex items-center gap-3`,children:[(0,$.jsxs)(`div`,{className:`relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 flex items-center justify-center`,children:';
+  if (!html.includes(fitOdArtRowOrig)) throw new Error('Missing Step 89 oD art row anchor');
+  html = html.replace(fitOdArtRowOrig, fitOdArtRowPatch);
+
+  const fitOdBtnsOrig =
+    '(0,$.jsxs)(`div`,{className:`flex w-full flex-col gap-2`,children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{var e;return(e=o.current)==null?void 0:e.click()},className:`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-500 transition-colors`,children:[(0,$.jsx)(tt,{className:`h-4 w-4`}),(0,$.jsx)(`span`,{children:`Pick Photo / Art from Phone`})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{var e;return(e=nxGifRef.current)==null?void 0:e.click()},className:`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/45 bg-emerald-500/15 px-4 py-2 text-sm font-medium text-emerald-200 hover:bg-emerald-500/25 transition-colors`,children:[(0,$.jsx)(`span`,{className:`rounded border border-emerald-400/50 bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-emerald-300`,children:`GIF`}),(0,$.jsx)(`span`,{children:`Pick GIF Artwork`})]}),r.length>0&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>k(e=>!e),className:`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-sm font-medium text-zinc-200 hover:bg-zinc-800 transition-colors`,children:(0,$.jsx)(`span`,{children:O?`Hide Internal Photos`:`Choose from Internal Photos (${r.length})`})}),b&&(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{nxPickSeqRef.current++,nxCoverWorkRef.current=null,nxSetCoverBusy(!1),nxSetImgErr(!1),nxSetIsGif(!1),x(void 0),C(null)},className:`flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-zinc-800 bg-transparent px-3 py-1.5 text-xs font-medium text-zinc-400 hover:border-red-500/40 hover:text-red-400`,children:[(0,$.jsx)(Xt,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:`Remove Artwork`})]})]}),';
+  const fitOdBtnsPatch =
+    '(0,$.jsxs)(`div`,{className:`flex min-w-0 flex-1 flex-col gap-1.5`,children:[' +
+      '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{var e;return(e=o.current)==null?void 0:e.click()},className:`flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-3 text-xs font-semibold text-white hover:bg-violet-500 transition-colors`,children:[(0,$.jsx)(tt,{className:`h-3.5 w-3.5 shrink-0`}),(0,$.jsx)(`span`,{children:`Pick Photo / Art`})]}),' +
+      '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{var e;return(e=nxGifRef.current)==null?void 0:e.click()},className:`flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20 transition-colors`,children:[(0,$.jsx)(`span`,{className:`rounded border border-emerald-400/50 bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-emerald-300`,children:`GIF`}),(0,$.jsx)(`span`,{children:`Pick GIF Artwork`})]}),' +
+      '(r.length>0||b)&&(0,$.jsxs)(`div`,{className:`flex items-center gap-1.5`,children:[' +
+        'r.length>0&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>k(e=>!e),className:`flex min-h-[32px] min-w-0 flex-1 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800`,children:(0,$.jsx)(`span`,{className:`truncate`,children:O?`Hide Photos`:`Internal (${r.length})`})}),' +
+        'b&&(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{nxPickSeqRef.current++,nxCoverWorkRef.current=null,nxSetCoverBusy(!1),nxSetImgErr(!1),nxSetIsGif(!1),x(void 0),C(null)},className:`flex min-h-[32px] shrink-0 items-center justify-center gap-1 rounded-lg border border-zinc-800 px-2.5 text-[11px] font-medium text-zinc-400 hover:border-red-500/40 hover:text-red-400`,children:[(0,$.jsx)(Xt,{className:`h-3 w-3`}),(0,$.jsx)(`span`,{children:`Remove`})]})' +
+      ']})' +
+    ']}),';
+  if (!html.includes(fitOdBtnsOrig)) throw new Error('Missing Step 89 oD buttons anchor');
+  html = html.replace(fitOdBtnsOrig, fitOdBtnsPatch);
+
+  const fitOdFooterSplitOrig =
+    'placeholder:`Paste song lyrics or timestamped .lrc lines (e.g. [00:15.20] First line)...`})]})]}),E&&';
+  const fitOdFooterSplitPatch =
+    'placeholder:`Paste song lyrics or timestamped .lrc lines (e.g. [00:15.20] First line)...`})]})]})]}),(0,$.jsxs)(`div`,{className:`shrink-0 space-y-2 border-t border-zinc-800 bg-[#121215] px-4 py-3`,children:[E&&';
+  if (!html.includes(fitOdFooterSplitOrig)) throw new Error('Missing Step 89 oD footer split anchor');
+  html = html.replace(fitOdFooterSplitOrig, fitOdFooterSplitPatch);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
