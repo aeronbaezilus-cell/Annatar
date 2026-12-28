@@ -18,7 +18,7 @@
  *   - ZERO CSS backdrop-filter (low-RAM Android WebView friendly)
  */
 
-import { getConfiguredServerUrl, isExternalAppContext } from './apkBridge';
+import { getServerCandidates, isExternalAppContext, normalizeServerUrl } from './apkBridge';
 
 export type LiveCaptionSize = 'sm' | 'md' | 'lg' | 'xl';
 export type LiveCaptionPosition = 'bottom' | 'top';
@@ -152,7 +152,8 @@ let aiCapturedStream: MediaStream | null = null;
 let aiStopStreamTracks = false;
 let aiReady = false;
 let aiPingTimer: number | null = null;
-let serverStatusCache: { available: boolean; checkedAt: number } | null = null;
+let serverStatusCache: { available: boolean; baseUrl: string; checkedAt: number } | null = null;
+let activeLiveCaptionsBaseHttp = '';
 
 // Overlay DOM refs
 let overlayNodes: {
@@ -400,22 +401,32 @@ function canCaptureVideoAudio(video: HTMLVideoElement | null): boolean {
   );
 }
 
-function resolveLiveCaptionsBaseHttp(): string {
-  if (typeof window === 'undefined') return '';
-  if (isExternalAppContext()) {
-    try {
-      const saved = localStorage.getItem('nexus_server_url_v1') || '';
-      if (saved.trim()) return saved.trim().replace(/\/+$/, '');
-    } catch {
-      // ignore
-    }
-    return getConfiguredServerUrl().replace(/\/+$/, '');
+function getLiveCaptionsCandidates(): string[] {
+  if (typeof window === 'undefined') return [];
+  const out: string[] = [];
+  const add = (raw: string) => {
+    const norm = normalizeServerUrl(raw);
+    if (norm && !out.includes(norm)) out.push(norm);
+  };
+  if (!isExternalAppContext()) {
+    add(window.location.origin);
+    return out;
   }
-  return window.location.origin.replace(/\/+$/, '');
+  try {
+    const saved = localStorage.getItem('nexus_server_url_v1') || '';
+    if (saved) add(saved);
+  } catch {
+    // ignore
+  }
+  if (activeLiveCaptionsBaseHttp) add(activeLiveCaptionsBaseHttp);
+  for (const c of getServerCandidates()) {
+    add(c);
+  }
+  return out;
 }
 
 function resolveLiveCaptionsWsUrl(lang: string): string | null {
-  const baseHttp = resolveLiveCaptionsBaseHttp();
+  const baseHttp = activeLiveCaptionsBaseHttp || getLiveCaptionsCandidates()[0] || '';
   if (!baseHttp || !/^https?:\/\//i.test(baseHttp)) return null;
   const wsBase = baseHttp.replace(/^https:/i, 'wss:').replace(/^http:/i, 'ws:');
   const qs = lang && lang !== 'auto' ? `?lang=${encodeURIComponent(lang)}` : '';
@@ -424,39 +435,48 @@ function resolveLiveCaptionsWsUrl(lang: string): string | null {
 
 async function checkAiLiveCaptionsAvailable(force = false): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
-  if (!force && serverStatusCache && Date.now() - serverStatusCache.checkedAt < (serverStatusCache.available ? 60_000 : 12_000)) {
+  if (
+    !force &&
+    serverStatusCache &&
+    Date.now() - serverStatusCache.checkedAt < (serverStatusCache.available ? 60_000 : 12_000)
+  ) {
+    if (serverStatusCache.available && serverStatusCache.baseUrl) {
+      activeLiveCaptionsBaseHttp = serverStatusCache.baseUrl;
+    }
     return serverStatusCache.available;
   }
-  const base = resolveLiveCaptionsBaseHttp();
-  if (!base) return false;
-  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = window.setTimeout(() => ctrl?.abort(), 3500);
-  try {
-    const res = await fetch(`${base}/api/live-captions/status`, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      cache: 'no-store',
-      signal: ctrl?.signal,
-    });
-    if (!res.ok) {
-      serverStatusCache = { available: false, checkedAt: Date.now() };
-      return false;
+  const candidates = getLiveCaptionsCandidates();
+  if (candidates.length === 0) return false;
+
+  for (const base of candidates) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = window.setTimeout(() => ctrl?.abort(), 3500);
+    try {
+      const res = await fetch(`${base}/api/live-captions/status`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+        signal: ctrl?.signal,
+      });
+      if (!res.ok) continue;
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!ct.includes('application/json')) continue;
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; available?: boolean } | null;
+      if (data?.ok && data?.available) {
+        activeLiveCaptionsBaseHttp = base;
+        serverStatusCache = { available: true, baseUrl: base, checkedAt: Date.now() };
+        return true;
+      }
+    } catch {
+      // try next candidate
+    } finally {
+      window.clearTimeout(timer);
     }
-    const ct = (res.headers.get('content-type') || '').toLowerCase();
-    if (!ct.includes('application/json')) {
-      serverStatusCache = { available: false, checkedAt: Date.now() };
-      return false;
-    }
-    const data = (await res.json().catch(() => null)) as { ok?: boolean; available?: boolean } | null;
-    const avail = Boolean(data?.ok && data?.available);
-    serverStatusCache = { available: avail, checkedAt: Date.now() };
-    return avail;
-  } catch {
-    serverStatusCache = { available: false, checkedAt: Date.now() };
-    return false;
-  } finally {
-    window.clearTimeout(timer);
   }
+
+  activeLiveCaptionsBaseHttp = '';
+  serverStatusCache = { available: false, baseUrl: '', checkedAt: Date.now() };
+  return false;
 }
 
 export function isLiveCaptionsSupported(): boolean {

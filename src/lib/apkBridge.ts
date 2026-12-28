@@ -59,8 +59,17 @@ export function isStandaloneHtml(): boolean {
   return false;
 }
 
+export function isDesktopApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean((window as unknown as { __NEXUS_DESKTOP__?: unknown }).__NEXUS_DESKTOP__);
+  } catch {
+    return false;
+  }
+}
+
 export function isExternalAppContext(): boolean {
-  return isNativeApk() || isStandaloneHtml();
+  return isNativeApk() || isStandaloneHtml() || isDesktopApp();
 }
 
 export function normalizeServerUrl(raw: string): string {
