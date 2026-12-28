@@ -127,6 +127,7 @@ let prefsCache: LiveCaptionPrefs | null = null;
 let stylesInjected = false;
 let recognition: SpeechRecognitionLike | null = null;
 let isDesiredOn = false;
+let isStarting = false;
 let isListening = false;
 let activeEngine: LiveCaptionActiveEngine = 'none';
 let restartTimer: number | null = null;
@@ -1264,7 +1265,7 @@ function updateOverlay(): void {
   const label = getEngineLabel(activeEngine);
   if (nodes.badgeText.nodeValue !== label) nodes.badgeText.nodeValue = label;
 
-  if (!isDesiredOn) {
+  if (!isDesiredOn || (isStarting && activeEngine === 'none')) {
     nodes.root.dataset.visible = 'false';
     return;
   }
@@ -1474,29 +1475,76 @@ async function startAiLiveSession(
     if (voicePermCache !== 'granted') {
       const req = await requestVoicePermission({ onToast: activeOpts.onToast });
       if (!req.granted) {
-        lastStatusText = req.state === 'denied' ? 'Microphone permission blocked' : 'Allow voice permission to start';
+        if (!allowFallbackToDevice) {
+          lastStatusText = req.state === 'denied' ? 'Microphone permission blocked' : 'Allow voice permission to start';
+        }
         return false;
       }
     }
+    let micStream: MediaStream | null = null;
+    let lastMicErr: unknown = null;
     try {
-      const micStream = await navigator.mediaDevices.getUserMedia({
+      micStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
         },
       });
-      captured = { stream: micStream, stopOnCleanup: true };
-    } catch {
-      setCachedVoicePerm('denied');
-      lastStatusText = 'Microphone permission blocked';
+    } catch (err) {
+      lastMicErr = err;
+      const errName = String((err as { name?: string })?.name || '');
+      if (
+        errName === 'OverconstrainedError' ||
+        errName === 'TypeError' ||
+        errName === 'NotReadableError' ||
+        errName === 'AbortError'
+      ) {
+        try {
+          micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          lastMicErr = null;
+        } catch (err2) {
+          lastMicErr = err2;
+        }
+      }
+    }
+    if (!micStream) {
+      const errName = String((lastMicErr as { name?: string })?.name || '');
+      const hasNative = Boolean(getVoicePlugin());
+      const nativeStatus = hasNative ? await checkVoicePermission() : null;
+      if (nativeStatus === 'granted') {
+        // Android granted RECORD_AUDIO, so WebView rejected audio capture (e.g. older APK missing MODIFY_AUDIO_SETTINGS).
+        // Do NOT falsely mark mic permission denied; let Auto mode fall through to native SpeechRecognizer.
+        if (!allowFallbackToDevice) {
+          lastStatusText = 'WebView mic capture unavailable — switch to Auto or Offline Device';
+          activeOpts.onToast?.(lastStatusText);
+        }
+        return false;
+      }
+      if (
+        errName === 'NotAllowedError' ||
+        errName === 'PermissionDeniedError' ||
+        errName === 'SecurityError'
+      ) {
+        setCachedVoicePerm('denied');
+        lastStatusText = 'Microphone permission blocked';
+        if (!allowFallbackToDevice) activeOpts.onToast?.(lastStatusText);
+      } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+        lastStatusText = 'No microphone detected on this device';
+        if (!allowFallbackToDevice) activeOpts.onToast?.(lastStatusText);
+      } else if (!allowFallbackToDevice) {
+        lastStatusText = 'Could not open microphone for AI captions';
+        activeOpts.onToast?.(lastStatusText);
+      }
       return false;
     }
+    captured = { stream: micStream, stopOnCleanup: true };
   }
 
   stopAiLiveSession();
   aiCapturedStream = captured.stream;
   aiStopStreamTracks = captured.stopOnCleanup;
+  isStarting = false;
   activeEngine = mode;
   lastStatusText = mode === 'video-ai' ? 'Connecting video audio…' : 'Connecting AI captions…';
   updateOverlay();
@@ -1735,6 +1783,7 @@ async function fallbackToDeviceSpeech(): Promise<boolean> {
     const req = await requestVoicePermission({ onToast: activeOpts.onToast });
     if (!req.granted) {
       isDesiredOn = false;
+      isStarting = false;
       isListening = false;
       activeEngine = 'none';
       lastStatusText = req.state === 'denied' ? 'Microphone permission blocked' : 'Allow voice permission to start';
@@ -1743,8 +1792,9 @@ async function fallbackToDeviceSpeech(): Promise<boolean> {
       return false;
     }
   }
+  isStarting = false;
   activeEngine = 'device';
-  if (!getSpeechCtor() && hasNativeAndroidSpeech()) {
+  if (hasNativeAndroidSpeech()) {
     await beginNativeSpeechSession();
   } else {
     beginRecognitionSession();
@@ -1784,20 +1834,40 @@ async function beginNativeSpeechSession(): Promise<void> {
       const h2 = await Promise.resolve(
         plugin.addListener('liveCaptionError', (ev) => {
           const err = String(ev?.error || '');
-          if (err === 'not-allowed') {
-            setCachedVoicePerm('denied');
+          if (err === 'speech-service-not-allowed') {
             isDesiredOn = false;
+            isStarting = false;
             isListening = false;
             activeEngine = 'none';
-            lastStatusText = 'Microphone permission denied';
+            lastStatusText = 'Google / Speech Services mic is blocked — allow it in phone Settings';
             activeOpts.onToast?.(lastStatusText);
             void stopNativeSpeechSession();
             updateOverlay();
             emitState();
             return;
           }
+          if (err === 'not-allowed') {
+            void checkVoicePermission().then((st) => {
+              if (st !== 'granted') {
+                setCachedVoicePerm('denied');
+                lastStatusText = 'Microphone permission denied';
+              } else {
+                lastStatusText = 'Google / Speech Services mic is blocked — allow it in phone Settings';
+              }
+              isDesiredOn = false;
+              isStarting = false;
+              isListening = false;
+              activeEngine = 'none';
+              activeOpts.onToast?.(lastStatusText);
+              void stopNativeSpeechSession();
+              updateOverlay();
+              emitState();
+            });
+            return;
+          }
           if (err === 'not-available') {
             isDesiredOn = false;
+            isStarting = false;
             isListening = false;
             activeEngine = 'none';
             lastStatusText = 'Speech recognition service unavailable on device';
@@ -1808,6 +1878,7 @@ async function beginNativeSpeechSession(): Promise<void> {
             return;
           }
           isDesiredOn = false;
+          isStarting = false;
           isListening = false;
           activeEngine = 'none';
           lastStatusText = 'Live CC paused (speech service error)';
@@ -1827,6 +1898,7 @@ async function beginNativeSpeechSession(): Promise<void> {
     const prefs = getLiveCaptionPrefs();
     const res = await plugin.startNativeSpeech({ lang: prefs.lang || 'auto' });
     if (res?.started) {
+      isStarting = false;
       isListening = true;
       consecutiveErrors = 0;
       lastStatusText = 'Listening (offline device)…';
@@ -1836,8 +1908,13 @@ async function beginNativeSpeechSession(): Promise<void> {
     }
     const reason = String(res?.reason || '');
     if (reason === 'not-allowed') {
-      setCachedVoicePerm('denied');
-      lastStatusText = 'Microphone permission denied';
+      const st = await checkVoicePermission();
+      if (st !== 'granted') {
+        setCachedVoicePerm('denied');
+        lastStatusText = 'Microphone permission denied';
+      } else {
+        lastStatusText = 'Google / Speech Services mic is blocked — allow it in phone Settings';
+      }
     } else if (reason === 'not-available') {
       lastStatusText = 'Android Speech Service not available on this device';
     } else {
@@ -1947,15 +2024,34 @@ function beginRecognitionSession(): void {
       const err = String(ev?.error || '');
       if (err === 'no-speech' || err === 'aborted') return;
       if (err === 'not-allowed' || err === 'service-not-allowed' || err === 'audio-capture') {
-        if (err === 'not-allowed' || err === 'service-not-allowed') setCachedVoicePerm('denied');
-        isDesiredOn = false;
-        isListening = false;
-        activeEngine = 'none';
-        lastStatusText = err === 'audio-capture' ? 'No microphone found' : 'Microphone permission denied';
-        activeOpts.onToast?.(lastStatusText);
-        destroyRecognitionInstance();
-        updateOverlay();
-        emitState();
+        const finalizeErr = (statusMsg: string) => {
+          isDesiredOn = false;
+          isStarting = false;
+          isListening = false;
+          activeEngine = 'none';
+          lastStatusText = statusMsg;
+          activeOpts.onToast?.(lastStatusText);
+          destroyRecognitionInstance();
+          updateOverlay();
+          emitState();
+        };
+        if (err === 'audio-capture') {
+          finalizeErr('No microphone found');
+          return;
+        }
+        if (getVoicePlugin()) {
+          void checkVoicePermission().then((st) => {
+            if (st !== 'granted') {
+              setCachedVoicePerm('denied');
+              finalizeErr('Microphone permission denied');
+            } else {
+              finalizeErr('Speech service blocked mic — check phone Settings');
+            }
+          });
+          return;
+        }
+        setCachedVoicePerm('denied');
+        finalizeErr('Microphone permission denied');
         return;
       }
       consecutiveErrors++;
@@ -2022,8 +2118,10 @@ export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<
 
   injectStyles();
   isDesiredOn = true;
+  isStarting = true;
+  activeEngine = 'none';
   consecutiveErrors = 0;
-  lastStatusText = 'Starting Live CC…';
+  lastStatusText = '';
   updateOverlay();
   emitState();
 
@@ -2049,6 +2147,7 @@ export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<
       }
       if (prefs.source === 'video-ai') {
         isDesiredOn = false;
+        isStarting = false;
         activeEngine = 'none';
         lastStatusText = 'Direct video audio capture unavailable on this video — switch source to Auto or AI Mic.';
         activeOpts.onToast?.(lastStatusText);
@@ -2058,6 +2157,7 @@ export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<
       }
     } else if (prefs.source === 'video-ai') {
       isDesiredOn = false;
+      isStarting = false;
       activeEngine = 'none';
       lastStatusText = 'Direct video audio capture not supported here — switch source to Auto or AI Mic.';
       activeOpts.onToast?.(lastStatusText);
@@ -2076,6 +2176,7 @@ export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<
     }
     if (prefs.source === 'mic-ai') {
       isDesiredOn = false;
+      isStarting = false;
       activeEngine = 'none';
       if (!lastStatusText || lastStatusText.startsWith('Starting')) {
         lastStatusText = 'Could not connect AI Live Captions.';
@@ -2087,7 +2188,7 @@ export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<
   }
 
   // 3) Seamless offline fallback to Device / Android Native SpeechRecognition
-  if (getSpeechCtor() || hasNativeAndroidSpeech()) {
+  if (hasNativeAndroidSpeech() || getSpeechCtor()) {
     const ok = await fallbackToDeviceSpeech();
     if (ok) {
       activeOpts.onToast?.(
@@ -2098,6 +2199,7 @@ export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<
   }
 
   isDesiredOn = false;
+  isStarting = false;
   isListening = false;
   activeEngine = 'none';
   lastStatusText = 'Live AI captions server unreachable and offline speech is unavailable.';
@@ -2110,6 +2212,7 @@ export async function startLiveCaptions(opts: LiveCaptionOptions = {}): Promise<
 export function stopLiveCaptions(silent = false): void {
   const wasOn = isDesiredOn || isListening;
   isDesiredOn = false;
+  isStarting = false;
   isListening = false;
   activeEngine = 'none';
   clearRestartTimer();

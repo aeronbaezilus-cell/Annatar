@@ -45,6 +45,7 @@ function patchManifest() {
     'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
     'android.permission.POST_NOTIFICATIONS',
     'android.permission.RECORD_AUDIO',
+    'android.permission.MODIFY_AUDIO_SETTINGS',
     'android.permission.WAKE_LOCK',
     'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
   ];
@@ -2049,6 +2050,7 @@ public class MediaNotificationPlugin extends Plugin {
     private boolean speechDesired = false;
     private String speechLang = "auto";
     private int speechErrors = 0;
+    private boolean speechPermRetried = false;
 
     public static void noteUserInteraction() {
     }
@@ -2851,6 +2853,7 @@ public class MediaNotificationPlugin extends Plugin {
                 sr.setRecognitionListener(new RecognitionListener() {
                     @Override public void onReadyForSpeech(Bundle params) {
                         speechErrors = 0;
+                        speechPermRetried = false;
                     }
                     @Override public void onBeginningOfSpeech() {}
                     @Override public void onRmsChanged(float rmsdB) {}
@@ -2860,6 +2863,18 @@ public class MediaNotificationPlugin extends Plugin {
                     public void onError(int error) {
                         if (!speechDesired) return;
                         if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                            if (hasRecordAudioPermission()) {
+                                if (!speechPermRetried) {
+                                    speechPermRetried = true;
+                                    speechMainHandler.postDelayed(() -> startRecognizerCycle(), 300L);
+                                    return;
+                                }
+                                speechDesired = false;
+                                JSObject errObj = new JSObject();
+                                errObj.put("error", "speech-service-not-allowed");
+                                notifyListeners("liveCaptionError", errObj);
+                                return;
+                            }
                             speechDesired = false;
                             JSObject errObj = new JSObject();
                             errObj.put("error", "not-allowed");
@@ -2956,6 +2971,7 @@ public class MediaNotificationPlugin extends Plugin {
         }
         speechDesired = true;
         speechErrors = 0;
+        speechPermRetried = false;
         startRecognizerCycle();
         JSObject r = new JSObject();
         r.put("started", true);
