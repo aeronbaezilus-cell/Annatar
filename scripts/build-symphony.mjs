@@ -5220,26 +5220,25 @@ html.nx-scrolling .universe-ai-breathe{
 #nx-fast-scroll{
   position:fixed;
   top:0;
-  right:-11px;
+  right:-8px;
   z-index:46;
-  width:52px;
-  height:52px;
-  padding:0 11px 0 0;
+  width:38px;
+  height:38px;
+  padding:0 7px 0 0;
   margin:0;
   border-radius:9999px;
-  border:1px solid rgba(255,255,255,0.12);
+  border:1px solid rgba(255,255,255,0.13);
   background:#2b2c30;
   color:#c8c9ce;
   display:flex;
   flex-direction:column;
   align-items:center;
   justify-content:center;
-  gap:5px;
-  box-shadow:0 4px 16px rgba(0,0,0,0.48),inset 0 1px 0 rgba(255,255,255,0.06);
+  box-shadow:0 3px 12px rgba(0,0,0,0.48),inset 0 1px 0 rgba(255,255,255,0.06);
   opacity:0;
   pointer-events:none;
-  transform:translate3d(18px,0,0);
-  transition:opacity 180ms ease,right 140ms ease,background-color 120ms ease,border-color 120ms ease;
+  transform:translate3d(16px,0,0);
+  transition:opacity 180ms ease,right 140ms ease,background-color 120ms ease,border-color 120ms ease,box-shadow 140ms ease;
   will-change:transform,opacity;
   touch-action:none;
   -webkit-user-select:none;
@@ -5250,29 +5249,86 @@ html.nx-scrolling .universe-ai-breathe{
 #nx-fast-scroll::before{
   content:"";
   position:absolute;
-  inset:-6px;
+  inset:-10px;
   border-radius:9999px;
 }
 #nx-fast-scroll.nx-fs-visible{
-  opacity:0.96;
+  opacity:0.95;
   pointer-events:auto;
 }
 #nx-fast-scroll.nx-fs-dragging{
   opacity:1;
   pointer-events:auto;
-  right:-4px;
+  right:-2px;
   background:#37383e;
-  border-color:rgba(255,255,255,0.28);
+  border-color:rgba(255,255,255,0.3);
   color:#f4f4f6;
   cursor:grabbing;
-  box-shadow:0 6px 22px rgba(0,0,0,0.62),0 0 0 2px rgba(255,255,255,0.10);
+  box-shadow:0 5px 18px rgba(0,0,0,0.62),0 0 0 2px rgba(255,255,255,0.10);
 }
-#nx-fast-scroll svg{
+#nx-fast-scroll svg.nx-fs-ico-std{
   display:block;
-  width:13px;
-  height:18px;
+  width:10px;
+  height:14px;
   pointer-events:none;
   flex-shrink:0;
+}
+#nx-fast-scroll svg.nx-fs-ico-cyber{
+  display:none;
+  width:24px;
+  height:34px;
+  pointer-events:none;
+  flex-shrink:0;
+}
+/* Cyberpunk brushed-metal neon-yellow beveled ▲/▼ handle */
+html[data-nx-hud="on"] #nx-fast-scroll,
+html[data-nx-preset="cyber"] #nx-fast-scroll,
+html[data-nx-theme="cyberpunk-2077"] #nx-fast-scroll{
+  right:0;
+  width:30px;
+  height:44px;
+  padding:0 1px 0 2px;
+  border-radius:7px 0 0 7px;
+  border:1px solid rgba(var(--nx-c1-rgb,255,214,0),0.58);
+  border-right:none;
+  background:
+    repeating-linear-gradient(180deg,rgba(255,255,255,0.04) 0px,rgba(255,255,255,0.04) 1px,rgba(0,0,0,0.16) 1px,rgba(0,0,0,0.16) 2px),
+    linear-gradient(180deg,#090908 0%,#1a1814 50%,#090908 100%);
+  box-shadow:
+    -2px 0 14px rgba(0,0,0,0.72),
+    -1px 0 10px rgba(var(--nx-c1-rgb,255,210,0),0.26),
+    inset 0 1px 0 rgba(255,244,170,0.22),
+    inset 0 -1px 0 rgba(255,200,0,0.14);
+}
+html[data-nx-hud="on"] #nx-fast-scroll::before,
+html[data-nx-preset="cyber"] #nx-fast-scroll::before,
+html[data-nx-theme="cyberpunk-2077"] #nx-fast-scroll::before{
+  inset:-10px -2px -10px -12px;
+  border-radius:10px;
+}
+html[data-nx-hud="on"] #nx-fast-scroll svg.nx-fs-ico-std,
+html[data-nx-preset="cyber"] #nx-fast-scroll svg.nx-fs-ico-std,
+html[data-nx-theme="cyberpunk-2077"] #nx-fast-scroll svg.nx-fs-ico-std{
+  display:none;
+}
+html[data-nx-hud="on"] #nx-fast-scroll svg.nx-fs-ico-cyber,
+html[data-nx-preset="cyber"] #nx-fast-scroll svg.nx-fs-ico-cyber,
+html[data-nx-theme="cyberpunk-2077"] #nx-fast-scroll svg.nx-fs-ico-cyber{
+  display:block;
+}
+html[data-nx-hud="on"] #nx-fast-scroll.nx-fs-dragging,
+html[data-nx-preset="cyber"] #nx-fast-scroll.nx-fs-dragging,
+html[data-nx-theme="cyberpunk-2077"] #nx-fast-scroll.nx-fs-dragging{
+  right:0;
+  width:32px;
+  border-color:rgba(var(--nx-c1-rgb,255,230,0),0.92);
+  background:
+    repeating-linear-gradient(180deg,rgba(255,240,140,0.06) 0px,rgba(255,240,140,0.06) 1px,rgba(0,0,0,0.14) 1px,rgba(0,0,0,0.14) 2px),
+    linear-gradient(180deg,#11100b 0%,#262010 50%,#11100b 100%);
+  box-shadow:
+    -3px 0 18px rgba(0,0,0,0.82),
+    -1px 0 14px rgba(var(--nx-c1-rgb,255,220,0),0.56),
+    inset 0 1px 0 rgba(255,250,200,0.35);
 }
 </style>`;
 
@@ -5286,7 +5342,13 @@ html.nx-scrolling .universe-ai-breathe{
   if(window.__nxFastScrollInit)return;
   window.__nxFastScrollInit=true;
   var root=document.documentElement;
-  var HANDLE_H=52;
+  var HANDLE_H=38;
+  function getHandleH(){
+    var h=root.getAttribute('data-nx-hud');
+    var p=root.getAttribute('data-nx-preset');
+    var t=root.getAttribute('data-nx-theme');
+    return(h==='on'||p==='cyber'||t==='cyberpunk-2077')?44:HANDLE_H;
+  }
   var MIN_OVERFLOW=140;
   var MIN_CONTAINER_H=220;
   var MIN_CONTAINER_W=220;
@@ -5333,7 +5395,28 @@ html.nx-scrolling .universe-ai-breathe{
     btn.id='nx-fast-scroll';
     btn.type='button';
     btn.setAttribute('aria-label','Fast scroll handle');
-    btn.innerHTML='<svg viewBox="0 0 14 20" fill="currentColor" aria-hidden="true"><polygon points="7,1 13,8 1,8"/><polygon points="1,12 13,12 7,19"/></svg>';
+    btn.innerHTML=
+      '<svg class="nx-fs-ico-std" viewBox="0 0 14 20" fill="currentColor" aria-hidden="true"><polygon points="7,1 13,8 1,8"/><polygon points="1,12 13,12 7,19"/></svg>'+
+      '<svg class="nx-fs-ico-cyber" viewBox="0 0 28 40" aria-hidden="true">'+
+        '<defs>'+
+          '<linearGradient id="nxFsCyGradUp" x1="0" y1="0" x2="0" y2="1">'+
+            '<stop offset="0%" stop-color="#fff89e"/>'+
+            '<stop offset="48%" stop-color="#ffdd00"/>'+
+            '<stop offset="100%" stop-color="#f59e0b"/>'+
+          '</linearGradient>'+
+          '<linearGradient id="nxFsCyGradDn" x1="0" y1="1" x2="0" y2="0">'+
+            '<stop offset="0%" stop-color="#fff89e"/>'+
+            '<stop offset="48%" stop-color="#ffdd00"/>'+
+            '<stop offset="100%" stop-color="#f59e0b"/>'+
+          '</linearGradient>'+
+        '</defs>'+
+        '<polygon points="14,1.2 26.8,14.8 1.2,14.8" fill="rgba(42,30,0,0.92)" stroke="#ffd400" stroke-width="1" stroke-linejoin="round"/>'+
+        '<polygon points="14,3.4 24.1,13.6 3.9,13.6" fill="rgba(255,214,0,0.32)"/>'+
+        '<polygon points="14,4.8 22.3,12.8 5.7,12.8" fill="url(#nxFsCyGradUp)" stroke="#fffce0" stroke-width="0.85" stroke-linejoin="round"/>'+
+        '<polygon points="1.2,25.2 26.8,25.2 14,38.8" fill="rgba(42,30,0,0.92)" stroke="#ffd400" stroke-width="1" stroke-linejoin="round"/>'+
+        '<polygon points="3.9,26.4 24.1,26.4 14,36.6" fill="rgba(255,214,0,0.32)"/>'+
+        '<polygon points="5.7,27.2 22.3,27.2 14,35.2" fill="url(#nxFsCyGradDn)" stroke="#fffce0" stroke-width="0.85" stroke-linejoin="round"/>'+
+      '</svg>';
     bindHandleEvents(btn);
     document.body.appendChild(btn);
     return btn;
@@ -5342,14 +5425,15 @@ html.nx-scrolling .universe-ai-breathe{
   function computeTrackBounds(el){
     var rect=el.getBoundingClientRect();
     var vh=window.innerHeight||document.documentElement.clientHeight||640;
+    var hh=getHandleH();
     var top=Math.max(58,rect.top+12);
     var bot=Math.min(vh-76,rect.bottom-12);
-    if(bot-top<HANDLE_H+24){
+    if(bot-top<hh+24){
       top=Math.max(16,rect.top+6);
       bot=Math.min(vh-16,rect.bottom-6);
     }
     trackTop=top;
-    trackBottom=Math.max(top,bot-HANDLE_H);
+    trackBottom=Math.max(top,bot-hh);
   }
 
   function updateHandlePosition(){
