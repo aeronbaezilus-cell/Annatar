@@ -4885,11 +4885,20 @@ function __nxDefaultLyricQuery(entry,meta){
   // Step 86: Frame-accurate steady lyric sync (eliminates ~300ms timeupdate lag with rAF clock reading live audio.currentTime + steady scroll)
   const steadyLyricHelpers = `
 function __nxReadLiveAudioSec(fallbackSec,tickRef,isPlaying){
+  let mainAud=null;
   try{
     if(typeof document!='undefined'){
-      let aud=document.querySelector('audio');
-      if(aud&&aud.readyState>=2&&isFinite(aud.currentTime)&&aud.getAttribute('src')){
-        if(!aud.paused||!isPlaying)return aud.currentTime;
+      let list=document.querySelectorAll('audio');
+      for(let i=0;i<list.length;i++){
+        let a=list[i];
+        if(!a||a.classList.contains('nv2m-result-audio'))continue;
+        let hasSrc=!!(a.currentSrc||a.getAttribute('src'));
+        if(!hasSrc)continue;
+        if(!a.paused&&a.readyState>=1&&isFinite(a.currentTime))return a.currentTime;
+        if(!mainAud)mainAud=a;
+      }
+      if(mainAud&&!isPlaying&&mainAud.readyState>=1&&isFinite(mainAud.currentTime)){
+        return mainAud.currentTime;
       }
     }
   }catch{}
@@ -4897,13 +4906,10 @@ function __nxReadLiveAudioSec(fallbackSec,tickRef,isPlaying){
   if(!isPlaying)return base;
   let now=typeof performance!='undefined'?performance.now():Date.now();
   let refMs=tickRef&&tickRef.ms?tickRef.ms:now;
-  let elapsed=Math.min(0.45,Math.max(0,(now-refMs)/1000));
+  let elapsed=Math.min(0.35,Math.max(0,(now-refMs)/1000));
   let rate=1;
   try{
-    if(typeof document!='undefined'){
-      let aud=document.querySelector('audio');
-      if(aud&&isFinite(aud.playbackRate)&&aud.playbackRate>0)rate=aud.playbackRate;
-    }
+    if(mainAud&&isFinite(mainAud.playbackRate)&&mainAud.playbackRate>0)rate=mainAud.playbackRate;
   }catch{}
   return base+elapsed*rate;
 }
@@ -4958,8 +4964,8 @@ function __nxCenterLyricLine(el){
     'nxPcSyncOn=!!((rn&&Kn&&Wr===`lyrics`&&!Kr&&ma.hasTimestamps)||(Kn&&nxArtLyrics&&ma.hasTimestamps)),' +
     'ha=nxPcSyncOn?nxLiveIdx.p:-1;' +
     '(0,L.useEffect)(()=>{ha>=0&&ti.current&&__nxCenterLyricLine(ti.current)},[ha]),' +
-    '(0,L.useEffect)(()=>{if(!nxMobSyncOn&&!nxPcSyncOn)return;let alive=!0,rafId=0,lastM=-2,lastP=-2;let tick=()=>{if(!alive)return;let cur=__nxReadLiveAudioSec(f,nxTickRef.current,d);let nm=nxMobSyncOn?SE(da.lines,cur):-1;let np=nxPcSyncOn?SE(ma.lines,cur):-1;if(nm!==lastM||np!==lastP){lastM=nm,lastP=np,nxSetLiveIdx(prev=>prev.m===nm&&prev.p===np?prev:{m:nm,p:np})}if(d)rafId=requestAnimationFrame(tick)};tick();return()=>{alive=!1,rafId&&cancelAnimationFrame(rafId)}},[d,nxMobSyncOn,nxPcSyncOn,da,ma]),' +
-    '(0,L.useEffect)(()=>{if(d||(!nxMobSyncOn&&!nxPcSyncOn))return;let cur=__nxReadLiveAudioSec(f,nxTickRef.current,!1);let nm=nxMobSyncOn?SE(da.lines,cur):-1;let np=nxPcSyncOn?SE(ma.lines,cur):-1;nxSetLiveIdx(prev=>prev.m===nm&&prev.p===np?prev:{m:nm,p:np})},[f,d,nxMobSyncOn,nxPcSyncOn,da,ma]);';
+    '(0,L.useEffect)(()=>{if(!nxMobSyncOn&&!nxPcSyncOn)return;let alive=!0,rafId=0,ivId=0,lastM=-2,lastP=-2;let _off=()=>window.__NX_LYR_STYLE__&&window.__NX_LYR_STYLE__.getOffset?window.__NX_LYR_STYLE__.getOffset(u):0;let run=()=>{if(!alive)return;let cur=Math.max(0,__nxReadLiveAudioSec(f,nxTickRef.current,d)+_off());let nm=nxMobSyncOn?SE(da.lines,cur):-1;let np=nxPcSyncOn?SE(ma.lines,cur):-1;if(nm!==lastM||np!==lastP){lastM=nm,lastP=np,nxSetLiveIdx(prev=>prev.m===nm&&prev.p===np?prev:{m:nm,p:np})}};let tick=()=>{if(!alive)return;run();if(d)rafId=requestAnimationFrame(tick)};tick();if(d)ivId=setInterval(run,220);return()=>{alive=!1,rafId&&cancelAnimationFrame(rafId),ivId&&clearInterval(ivId)}},[d,u,nxMobSyncOn,nxPcSyncOn,da,ma]),' +
+    '(0,L.useEffect)(()=>{if(d||(!nxMobSyncOn&&!nxPcSyncOn))return;let _off=window.__NX_LYR_STYLE__&&window.__NX_LYR_STYLE__.getOffset?window.__NX_LYR_STYLE__.getOffset(u):0;let cur=Math.max(0,__nxReadLiveAudioSec(f,nxTickRef.current,!1)+_off);let nm=nxMobSyncOn?SE(da.lines,cur):-1;let np=nxPcSyncOn?SE(ma.lines,cur):-1;nxSetLiveIdx(prev=>prev.m===nm&&prev.p===np?prev:{m:nm,p:np})},[f,d,u,nxMobSyncOn,nxPcSyncOn,da,ma]);';
   if (!html.includes(pcHaOrig)) throw new Error('Missing Step 86 PC ha anchor');
   html = html.replace(pcHaOrig, pcHaPatch);
 
@@ -5632,6 +5638,410 @@ html[data-nx-theme="cyberpunk-2077"] #nx-fast-scroll.nx-fs-dragging{
     'Natural voice server unreachable — paste your published app URL in PDF → Voices or Server Connection (using phone voice for now).';
   if (!html.includes(msg93Orig)) throw new Error('Missing Step 93 unreachable message hook');
   html = html.replace(msg93Orig, msg93Patch);
+
+  // Step 94: Lyrics Customization Studio (Cyberpunk, Blade Runner, Roman, Classic, Mono, Modern + Colors/Glow/Size/Backdrop/Position) + Complete Artwork Live Lyrics + HUD-safe visibility
+  const lyrStyleCss = `<style id="nexus-lyric-style-css">
+.nx-lyr-overlay,.nx-lyr-fs-wrap,.nx-lyr-fs-inner,.nx-lyr-line-box{
+  opacity:1!important;
+  visibility:visible!important;
+}
+.nx-lyr-overlay{
+  position:absolute;inset:0;z-index:22;display:flex;flex-direction:column;justify-content:flex-end;
+  padding:16px 18px 18px;text-align:center;user-select:none;cursor:pointer;pointer-events:auto;
+}
+.nx-lyr-fs-wrap{
+  position:relative;z-index:15;flex:1 1 auto;min-height:132px;display:flex;flex-direction:column;
+  width:100%;padding:10px 8px;pointer-events:none;user-select:none;
+}
+.nx-lyr-fs-inner{
+  pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:8px;
+  max-width:100%;margin:0 auto;padding:12px 16px;border-radius:16px;text-align:center;
+  transition:transform 180ms ease,padding 180ms ease,background-color 180ms ease,border-color 180ms ease;
+}
+.nx-lyr-ctrl-chip{
+  display:inline-flex;align-items:center;gap:4px;border-radius:9999px;
+  border:1px solid rgba(255,255,255,0.22);background:rgba(5,8,14,0.78);
+  color:rgba(255,255,255,0.92);font-size:10px;font-weight:700;line-height:1;
+  padding:5px 9px;cursor:pointer;transition:background-color 120ms ease,border-color 120ms ease,transform 100ms ease;
+}
+.nx-lyr-ctrl-chip:hover{background:rgba(15,23,42,0.92);border-color:rgba(255,255,255,0.42);}
+.nx-lyr-ctrl-chip:active{transform:scale(0.95);}
+.nx-lyr-fs-top-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;
+  padding:0 11px;border-radius:9999px;border:1px solid rgba(255,255,255,0.2);
+  background:rgba(6,10,16,0.68);color:rgba(255,255,255,0.9);font-size:11px;font-weight:700;
+  cursor:pointer;transition:background-color 120ms ease,border-color 120ms ease,transform 100ms ease;
+}
+.nx-lyr-fs-top-btn:hover{background:rgba(14,20,30,0.88);border-color:rgba(255,255,255,0.42);}
+.nx-lyr-fs-top-btn:active{transform:scale(0.95);}
+.nx-lyr-fs-top-btn[data-active="true"]{border-color:var(--nx-lyr-accent,#22d3ee);color:var(--nx-lyr-accent,#22d3ee);}
+.nx-lyr-active-rule{height:1px;width:54%;max-width:190px;margin:2px auto;pointer-events:none;border-radius:9999px;}
+.nx-lyr-modal-bg{
+  position:fixed;inset:0;z-index:95;display:flex;align-items:flex-end;justify-content:center;
+  background:rgba(0,0,0,0.82);padding:0;
+}
+@media(min-width:640px){.nx-lyr-modal-bg{align-items:center;padding:16px;}}
+.nx-lyr-modal-card{
+  width:100%;max-width:460px;max-height:88dvh;display:flex;flex-direction:column;
+  border-radius:22px 22px 0 0;border:1px solid rgba(255,255,255,0.14);
+  background:#0d1016;color:#f4f4f5;box-shadow:0 24px 64px rgba(0,0,0,0.88);overflow:hidden;
+}
+@media(min-width:640px){.nx-lyr-modal-card{border-radius:20px;}}
+.nx-lyr-style-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+@media(min-width:420px){.nx-lyr-style-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
+.nx-lyr-style-btn{
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:4px;
+  padding:10px 10px 9px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);
+  background:rgba(255,255,255,0.035);color:#e4e4e7;text-align:left;cursor:pointer;
+  transition:border-color 120ms ease,background-color 120ms ease,transform 100ms ease;
+}
+.nx-lyr-style-btn:hover{background:rgba(255,255,255,0.075);}
+.nx-lyr-style-btn:active{transform:scale(0.97);}
+.nx-lyr-style-btn[data-active="true"]{border-color:var(--nx-lyr-sel,#22d3ee);background:rgba(34,211,238,0.12);}
+.nx-lyr-swatch{
+  width:28px;height:28px;border-radius:9999px;border:2px solid rgba(255,255,255,0.22);
+  cursor:pointer;transition:transform 100ms ease,border-color 120ms ease;flex-shrink:0;
+}
+.nx-lyr-swatch:active{transform:scale(0.9);}
+.nx-lyr-swatch[data-active="true"]{border-color:#ffffff;box-shadow:0 0 0 2px rgba(255,255,255,0.35),0 0 12px var(--sw-col,#fff);}
+.nx-lyr-seg-btn{
+  flex:1 1 0%;min-height:34px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);
+  background:rgba(255,255,255,0.03);color:#d4d4d8;font-size:11px;font-weight:700;cursor:pointer;
+  transition:border-color 120ms ease,background-color 120ms ease,color 120ms ease;
+}
+.nx-lyr-seg-btn[data-active="true"]{border-color:#22d3ee;background:rgba(34,211,238,0.18);color:#ffffff;}
+html[data-nx-console="on"] .nexus-hud-np-art-svg{pointer-events:none!important;}
+html[data-nx-console="on"] .nx-lyr-overlay{padding:22px 24px 24px!important;}
+html[data-nx-console="on"] .nx-lyr-fs-wrap,html[data-nx-hud="on"] .nx-lyr-fs-wrap,
+html[data-nx-console="on"] .nx-lyr-overlay,html[data-nx-hud="on"] .nx-lyr-overlay{
+  display:flex!important;opacity:1!important;visibility:visible!important;
+}
+@keyframes nxLyrCurIn{
+  0%{opacity:0.18;transform:translate3d(0,11px,0) scale(0.96);}
+  100%{opacity:1;transform:translate3d(0,0,0) scale(1);}
+}
+@keyframes nxLyrPrevIn{
+  0%{opacity:0.15;transform:translate3d(0,8px,0);}
+  100%{opacity:0.55;transform:translate3d(0,0,0);}
+}
+@keyframes nxLyrNextIn{
+  0%{opacity:0.18;transform:translate3d(0,10px,0);}
+  100%{opacity:0.65;transform:translate3d(0,0,0);}
+}
+@keyframes nxLyrRuleGrow{
+  0%{transform:scaleX(0.22);opacity:0.3;}
+  100%{transform:scaleX(1);opacity:1;}
+}
+.nx-lyr-anim-cur{animation:nxLyrCurIn 320ms cubic-bezier(0.22,1,0.36,1) both;will-change:transform,opacity;}
+.nx-lyr-anim-prev{animation:nxLyrPrevIn 300ms cubic-bezier(0.22,1,0.36,1) both;will-change:transform,opacity;}
+.nx-lyr-anim-next{animation:nxLyrNextIn 320ms cubic-bezier(0.22,1,0.36,1) both;will-change:transform,opacity;}
+.nx-lyr-rule-anim{animation:nxLyrRuleGrow 340ms cubic-bezier(0.22,1,0.36,1) both;transform-origin:center;}
+.nx-lyr-prog-track{
+  width:72%;max-width:220px;height:2px;margin-top:4px;border-radius:9999px;
+  background:rgba(255,255,255,0.16);overflow:hidden;pointer-events:none;
+}
+.nx-lyr-prog-fill{
+  height:100%;border-radius:9999px;transition:width 240ms linear;
+}
+</style>`;
+
+  const lyrStyleHeadIdx = html.indexOf('</head>');
+  if (lyrStyleHeadIdx === -1) throw new Error('Missing </head> for Step 94 CSS');
+  html = html.slice(0, lyrStyleHeadIdx) + lyrStyleCss + html.slice(lyrStyleHeadIdx);
+
+  const lyrHelpersJs = `<script id="nexus-lyric-style-js">
+(function(){
+  var KEY = 'nexus_lyric_style_v1';
+  var DEF = {
+    fontStyle: 'default',
+    color: '#ffffff',
+    size: 'md',
+    glow: 'soft',
+    backdrop: 'subtle',
+    position: 'center',
+    uppercase: 'auto',
+    italic: false
+  };
+  var STYLES = [
+    { id: 'default', name: 'Modern', sample: 'Neon Sky', font: "'Outfit','DM Sans',system-ui,sans-serif", track: '0.01em', upper: false, weight: 700, desc: 'Clean studio', dualGlow: '', rule: '' },
+    { id: 'cyberpunk', name: 'Cyberpunk', sample: 'NIGHT CITY', font: "'Orbitron','JetBrains Mono',sans-serif", track: '0.08em', upper: true, weight: 800, desc: 'Neon chrome', dualGlow: '#22d3ee', rule: 'cyber' },
+    { id: 'blade-runner', name: 'Blade Runner', sample: 'TEARS IN RAIN', font: "'JetBrains Mono','Orbitron',monospace", track: '0.13em', upper: true, weight: 600, desc: '2049 noir', dualGlow: '#f59e0b', rule: 'blade' },
+    { id: 'roman', name: 'Roman', sample: 'IMPERIUM', font: "'Cinzel','Cormorant Garamond',Georgia,serif", track: '0.12em', upper: true, weight: 700, desc: 'Imperial serif', dualGlow: '#eab308', rule: 'roman' },
+    { id: 'classic', name: 'Classic', sample: 'Velvet Verse', font: "'Cormorant Garamond',Georgia,serif", track: '0.02em', upper: false, weight: 700, desc: 'Editorial poetic', dualGlow: '', rule: '' },
+    { id: 'mono', name: 'Mono', sample: 'track_01.lrc', font: "'JetBrains Mono',ui-monospace,monospace", track: '0.03em', upper: false, weight: 600, desc: 'Terminal sheet', dualGlow: '', rule: 'mono' }
+  ];
+  var COLORS = [
+    { hex: '#ffffff', name: 'White' },
+    { hex: '#ffe600', name: 'Cyber Yellow' },
+    { hex: '#22d3ee', name: 'Neon Cyan' },
+    { hex: '#f59e0b', name: 'Blade Amber' },
+    { hex: '#eab308', name: 'Roman Gold' },
+    { hex: '#ff2a85', name: 'Neon Rose' },
+    { hex: '#34d399', name: 'Emerald' },
+    { hex: '#c084fc', name: 'Violet' },
+    { hex: '#93c5fd', name: 'Ice Blue' }
+  ];
+  function hexRgb(hex){
+    var h = String(hex || '#ffffff').replace('#','').trim();
+    if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) return '255,255,255';
+    return parseInt(h.slice(0,2),16)+','+parseInt(h.slice(2,4),16)+','+parseInt(h.slice(4,6),16);
+  }
+  function sanitizeHex(hex){
+    var h = String(hex || '').trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(h)) return h.toLowerCase();
+    return DEF.color;
+  }
+  function load(){
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return Object.assign({}, DEF);
+      var p = JSON.parse(raw) || {};
+      var validStyle = STYLES.some(function(s){return s.id === p.fontStyle;}) ? p.fontStyle : DEF.fontStyle;
+      var validSize = (p.size==='sm'||p.size==='md'||p.size==='lg'||p.size==='xl') ? p.size : DEF.size;
+      var validGlow = (p.glow==='off'||p.glow==='soft'||p.glow==='strong') ? p.glow : DEF.glow;
+      var validBg = (p.backdrop==='none'||p.backdrop==='subtle'||p.backdrop==='dark') ? p.backdrop : DEF.backdrop;
+      var validPos = (p.position==='upper'||p.position==='center'||p.position==='lower') ? p.position : DEF.position;
+      var validCase = (p.uppercase==='auto'||p.uppercase==='on'||p.uppercase==='off') ? p.uppercase : DEF.uppercase;
+      return {
+        fontStyle: validStyle,
+        color: sanitizeHex(p.color),
+        size: validSize,
+        glow: validGlow,
+        backdrop: validBg,
+        position: validPos,
+        uppercase: validCase,
+        italic: !!p.italic
+      };
+    } catch (e) {
+      return Object.assign({}, DEF);
+    }
+  }
+  function save(cfg){
+    try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {}
+  }
+  function presetOf(id){
+    for (var i=0;i<STYLES.length;i++) if (STYLES[i].id===id) return STYLES[i];
+    return STYLES[0];
+  }
+  function textShadow(cfg, pr, isActive){
+    var rgb = hexRgb(cfg.color);
+    if (!isActive) return '0 1px 6px rgba(0,0,0,0.9)';
+    if (cfg.glow === 'off') return '0 2px 10px rgba(0,0,0,0.96), 0 1px 2px rgba(0,0,0,0.95)';
+    var alt = pr.dualGlow ? hexRgb(pr.dualGlow) : rgb;
+    if (cfg.glow === 'strong') {
+      if (pr.id === 'cyberpunk') return '0 2px 10px rgba(0,0,0,0.98), -1px 0 0 rgba(34,211,238,0.65), 1px 0 0 rgba(255,42,133,0.45), 0 0 14px rgba('+rgb+',0.95), 0 0 28px rgba('+alt+',0.62)';
+      if (pr.id === 'blade-runner') return '0 2px 12px rgba(0,0,0,0.98), 0 0 16px rgba('+rgb+',0.92), 0 0 34px rgba(245,158,11,0.58)';
+      if (pr.id === 'roman') return '0 3px 10px rgba(0,0,0,0.98), 0 1px 0 rgba(0,0,0,0.9), 0 0 18px rgba('+rgb+',0.78)';
+      return '0 2px 10px rgba(0,0,0,0.98), 0 0 14px rgba('+rgb+',0.9), 0 0 26px rgba('+rgb+',0.55)';
+    }
+    if (pr.id === 'cyberpunk') return '0 2px 8px rgba(0,0,0,0.96), -0.8px 0 0 rgba(34,211,238,0.45), 0 0 10px rgba('+rgb+',0.62)';
+    if (pr.id === 'blade-runner') return '0 2px 10px rgba(0,0,0,0.96), 0 0 14px rgba('+rgb+',0.56), 0 0 22px rgba(245,158,11,0.28)';
+    if (pr.id === 'roman') return '0 2px 8px rgba(0,0,0,0.96), 0 0 12px rgba('+rgb+',0.45)';
+    return '0 2px 9px rgba(0,0,0,0.95), 0 0 11px rgba('+rgb+',0.48)';
+  }
+  function fontSizeFor(cfg, isActive, ctx){
+    var map = {
+      card: { sm: [14,10.5], md: [16.5,11.5], lg: [19,12.5], xl: [21,13.5] },
+      fs:   { sm: [18,12.5], md: [22,14], lg: [27,15.5], xl: [32,17] },
+      sheet:{ sm: [13,12.5], md: [15,14], lg: [17.5,15.5], xl: [20,17] },
+      prev: { sm: [15,11], md: [18,12], lg: [21,13], xl: [24,14] }
+    };
+    var row = (map[ctx] || map.card)[cfg.size] || [16.5,11.5];
+    var base = isActive ? row[0] : row[1];
+    if (cfg.fontStyle === 'cyberpunk') base *= 0.88;
+    else if (cfg.fontStyle === 'blade-runner') base *= 0.88;
+    else if (cfg.fontStyle === 'roman') base *= 0.94;
+    else if (cfg.fontStyle === 'classic') base *= 1.08;
+    else if (cfg.fontStyle === 'mono') base *= 0.9;
+    return base.toFixed(1) + 'px';
+  }
+  function lineCss(cfg, isActive, ctx){
+    var pr = presetOf(cfg.fontStyle);
+    var rgb = hexRgb(cfg.color);
+    var upper = cfg.uppercase === 'on' ? 'uppercase' : cfg.uppercase === 'off' ? 'none' : (pr.upper ? 'uppercase' : 'none');
+    var color = isActive ? cfg.color : (ctx === 'sheet' ? 'rgba('+rgb+',0.58)' : 'rgba(255,255,255,0.68)');
+    if (!isActive && ctx === 'sheet' && cfg.color.toLowerCase() === '#ffffff') color = 'rgba(228,228,231,0.72)';
+    return {
+      fontFamily: pr.font,
+      letterSpacing: isActive ? pr.track : '0.02em',
+      textTransform: upper,
+      fontStyle: cfg.italic ? 'italic' : (pr.id === 'classic' && isActive ? 'italic' : 'normal'),
+      fontWeight: isActive ? pr.weight : 500,
+      fontSize: fontSizeFor(cfg, isActive, ctx),
+      color: color,
+      textShadow: ctx === 'sheet' && !isActive ? 'none' : textShadow(cfg, pr, isActive),
+      lineHeight: pr.id === 'cyberpunk' || pr.id === 'blade-runner' ? '1.38' : '1.32'
+    };
+  }
+  function cardBg(cfg){
+    if (cfg.backdrop === 'none') return 'linear-gradient(to top, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0.08) 45%, rgba(0,0,0,0) 100%)';
+    if (cfg.backdrop === 'dark') return 'linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.68) 55%, rgba(0,0,0,0.28) 100%)';
+    return 'linear-gradient(to top, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.42) 52%, rgba(0,0,0,0.06) 100%)';
+  }
+  function fsBoxStyle(cfg){
+    var rgb = hexRgb(cfg.color);
+    if (cfg.backdrop === 'none') return { background: 'transparent', border: '1px solid transparent', boxShadow: 'none' };
+    if (cfg.backdrop === 'dark') return { background: 'rgba(4,6,12,0.78)', border: '1px solid rgba('+rgb+',0.28)', boxShadow: '0 10px 32px rgba(0,0,0,0.55)' };
+    return { background: 'rgba(4,6,12,0.44)', border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 8px 24px rgba(0,0,0,0.28)' };
+  }
+  function ruleBg(cfg){
+    var pr = presetOf(cfg.fontStyle);
+    var rgb = hexRgb(cfg.color);
+    if (pr.id === 'cyberpunk') return 'linear-gradient(90deg, transparent, #22d3ee 28%, rgba('+rgb+',0.95) 50%, #ff2a85 72%, transparent)';
+    if (pr.id === 'blade-runner') return 'linear-gradient(90deg, transparent, rgba(245,158,11,0.85) 35%, rgba('+rgb+',0.95) 50%, rgba(34,211,238,0.85) 65%, transparent)';
+    if (pr.id === 'roman') return 'linear-gradient(90deg, transparent, rgba('+rgb+',0.9), transparent)';
+    return '';
+  }
+  var OFF_KEY = 'nexus_lyric_offsets_v1';
+  function loadOffsets(){
+    try {
+      var raw = localStorage.getItem(OFF_KEY);
+      var obj = raw ? JSON.parse(raw) : {};
+      return obj && typeof obj === 'object' ? obj : {};
+    } catch (e) { return {}; }
+  }
+  function getOffset(trackId){
+    if (!trackId) return 0;
+    var map = loadOffsets();
+    var v = Number(map[String(trackId)]);
+    return isFinite(v) ? Math.max(-30, Math.min(30, v)) : 0;
+  }
+  function setOffset(trackId, sec){
+    if (!trackId) return 0;
+    var map = loadOffsets();
+    var v = Math.round(Math.max(-30, Math.min(30, Number(sec) || 0)) * 100) / 100;
+    if (Math.abs(v) < 0.01) { delete map[String(trackId)]; v = 0; }
+    else map[String(trackId)] = v;
+    try { localStorage.setItem(OFF_KEY, JSON.stringify(map)); } catch (e) {}
+    return v;
+  }
+  window.__NX_LYR_STYLE__ = {
+    DEF: DEF,
+    STYLES: STYLES,
+    COLORS: COLORS,
+    load: load,
+    save: save,
+    getOffset: getOffset,
+    setOffset: setOffset,
+    presetOf: presetOf,
+    hexRgb: hexRgb,
+    lineCss: lineCss,
+    cardBg: cardBg,
+    fsBoxStyle: fsBoxStyle,
+    ruleBg: ruleBg
+  };
+})();
+</script>`;
+
+  const lyrJsHeadIdx = html.indexOf('</head>');
+  if (lyrJsHeadIdx === -1) throw new Error('Missing </head> for Step 94 JS');
+  html = html.slice(0, lyrJsHeadIdx) + lyrHelpersJs + html.slice(lyrJsHeadIdx);
+
+  // 94a. Add nxLyrStyle & nxLyrStyleOpen state right beside nxArtLyrics
+  const st94Orig =
+    '[nxArtLyrics,nxSetArtLyrics]=(0,L.useState)(()=>{try{return localStorage.getItem(`nexus_artwork_lyrics_v1`)!==`0`}catch{return!0}}),';
+  const st94Patch =
+    st94Orig +
+    '[nxLyrStyle,nxSetLyrStyle]=(0,L.useState)(()=>window.__NX_LYR_STYLE__?window.__NX_LYR_STYLE__.load():{fontStyle:`default`,color:`#ffffff`,size:`md`,glow:`soft`,backdrop:`subtle`,position:`center`,uppercase:`auto`,italic:!1}),' +
+    '[nxLyrStyleOpen,nxSetLyrStyleOpen]=(0,L.useState)(!1),' +
+    '[nxLyrOffVer,nxSetLyrOffVer]=(0,L.useState)(0),';
+  if (!html.includes(st94Orig)) throw new Error('Missing Step 94 state anchor');
+  html = html.replace(st94Orig, st94Patch);
+
+  // 94b. Upgrade nxRenderArtLyrics + add nxRenderFsLyrics + nxUpdateLyrStyle + nxRenderLyrStyleModal
+  const helper94Start = html.indexOf('let nxToggleArtLyrics=()=>nxSetArtLyrics');
+  const helper94End = html.indexOf('let ga=()=>{ee(', helper94Start);
+  if (helper94Start === -1 || helper94End === -1) throw new Error('Missing Step 94 helper range');
+  const helper94Patch =
+    'let nxUpdateLyrStyle=patch=>nxSetLyrStyle(prev=>{let next={...prev,...patch};window.__NX_LYR_STYLE__&&window.__NX_LYR_STYLE__.save(next);return next}),' +
+    'nxResetLyrStyle=()=>{let d=window.__NX_LYR_STYLE__?{...window.__NX_LYR_STYLE__.DEF}:{fontStyle:`default`,color:`#ffffff`,size:`md`,glow:`soft`,backdrop:`subtle`,position:`center`,uppercase:`auto`,italic:!1};window.__NX_LYR_STYLE__&&window.__NX_LYR_STYLE__.save(d),nxSetLyrStyle(d)},' +
+    'nxLyrApi=window.__NX_LYR_STYLE__,' +
+    'nxLyrPr=nxLyrApi?nxLyrApi.presetOf(nxLyrStyle.fontStyle):{id:`default`,name:`Modern`,rule:``},' +
+    'nxLyrSheetCss=isAct=>nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,isAct,`sheet`):{},' +
+    'nxToggleArtLyrics=()=>nxSetArtLyrics(prev=>{let next=!prev;try{localStorage.setItem(`nexus_artwork_lyrics_v1`,next?`1`:`0`)}catch{}return next}),' +
+    'nxGetOffset=()=>nxLyrApi&&nxLyrApi.getOffset&&aa?nxLyrApi.getOffset(aa.id):0,' +
+    'nxNudgeOffset=delta=>{if(!aa||!nxLyrApi||!nxLyrApi.setOffset)return;let cur=nxLyrApi.getOffset(aa.id),next=delta===0?0:cur+delta;nxLyrApi.setOffset(aa.id,next),nxSetLyrOffVer(v=>v+1);if(ma&&ma.hasTimestamps){let adj=Math.max(0,__nxReadLiveAudioSec(f,nxTickRef.current,d)+(delta===0?0:Math.round(Math.max(-30,Math.min(30,next))*100)/100)),np=SE(ma.lines,adj);nxSetLiveIdx(prev=>({...prev,p:np}))}},' +
+    'nxGetLyricSlice=()=>{if(!aa||!ma||!ma.lines||ma.lines.length===0)return null;let nonEmpty=ma.lines.map((ln,i)=>({ln,i})).filter(x=>x.ln&&x.ln.text&&x.ln.text.trim());if(!nonEmpty.length)return null;let rawSec=__nxReadLiveAudioSec(f,nxTickRef.current,d),offSec=nxGetOffset(),curSec=Math.max(0,rawSec+offSec),dur=sa>0?sa:(Number(aa.duration)||0),pct=dur>0?Math.max(0,Math.min(100,(rawSec/dur)*100)):0,curPos=-1,prevTxt=``,curTxt=``,nextTxt=``;if(ma.hasTimestamps){let actIdx=nxLiveIdx.p;if(actIdx<0&&curSec>0)actIdx=SE(ma.lines,curSec);if(Math.abs(offSec)>0.01)actIdx=SE(ma.lines,curSec);curPos=nonEmpty.findIndex(x=>x.i===actIdx);if(curPos>=0){prevTxt=curPos>0?nonEmpty[curPos-1].ln.text:``;curTxt=nonEmpty[curPos].ln.text;nextTxt=curPos+1<nonEmpty.length?nonEmpty[curPos+1].ln.text:``}else{curTxt=``;nextTxt=nonEmpty[0].ln.text}}else{if(dur>0){let introPad=Math.min(14,dur*0.1),outroPad=Math.min(10,dur*0.07),span=Math.max(1,dur-introPad-outroPad);if(curSec<introPad){curPos=-1;prevTxt=``;curTxt=``;nextTxt=nonEmpty[0].ln.text}else{let prog=Math.max(0,Math.min(0.9999,(curSec-introPad)/span));curPos=Math.min(nonEmpty.length-1,Math.floor(prog*nonEmpty.length));prevTxt=curPos>0?nonEmpty[curPos-1].ln.text:``;curTxt=nonEmpty[curPos].ln.text;nextTxt=curPos+1<nonEmpty.length?nonEmpty[curPos+1].ln.text:``}}else{curPos=0;prevTxt=``;curTxt=nonEmpty[0].ln.text;nextTxt=nonEmpty.length>1?nonEmpty[1].ln.text:``}}return{nonEmpty,hasTs:!!ma.hasTimestamps,offSec,curPos,pct,prevTxt,curTxt,nextTxt}},' +
+    'nxRenderArtLyrics=isPc=>{if(!nxArtLyrics)return null;let sl=nxGetLyricSlice();if(!sl)return null;let openLyr=()=>{isPc?Gr(`lyrics`):Fi(aa,!1)};let rule=nxLyrApi?nxLyrApi.ruleBg(nxLyrStyle):``;let rk=String(aa.id||``)+`-`+String(sl.curPos)+`-`+String(nxLyrOffVer);return(0,$.jsxs)(`div`,{onClick:e=>{e.stopPropagation(),openLyr()},role:`button`,tabIndex:0,"aria-label":`Open full lyrics`,onKeyDown:e=>{(e.key===`Enter`||e.key===` `)&&(e.preventDefault(),e.stopPropagation(),openLyr())},className:`nx-lyr-overlay`,style:{background:nxLyrApi?nxLyrApi.cardBg(nxLyrStyle):`linear-gradient(to top,rgba(0,0,0,0.85),transparent)`},children:[(0,$.jsxs)(`div`,{className:`nx-lyr-line-box flex flex-col items-center justify-end gap-1.5 pb-1`,children:[sl.prevTxt&&(0,$.jsx)(`p`,{className:`nx-lyr-anim-prev max-w-full truncate`,style:{...(nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!1,`card`):{}),opacity:0.55},children:sl.prevTxt},`cp-`+rk),sl.curTxt?(0,$.jsxs)($.Fragment,{children:[rule&&nxLyrPr.id===`roman`&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule nx-lyr-rule-anim`,style:{background:rule}},`cr1-`+rk),(0,$.jsx)(`p`,{className:`nx-lyr-anim-cur max-w-full break-words`,style:nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!0,`card`):{},children:nxLyrPr.id===`mono`?`▸ `+sl.curTxt:sl.curTxt},`cc-`+rk),rule&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule nx-lyr-rule-anim`,style:{background:rule}},`cr2-`+rk)]}):(0,$.jsx)(`p`,{className:`font-mono text-[11px] uppercase tracking-widest`,style:{color:nxLyrStyle.color,opacity:0.75},children:`♪`}),sl.nextTxt&&(0,$.jsx)(`p`,{className:`nx-lyr-anim-next max-w-full line-clamp-2`,style:{...(nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!1,`card`):{}),opacity:0.65},children:sl.nextTxt},`cn-`+rk),sl.pct>0&&(0,$.jsx)(`div`,{className:`nx-lyr-prog-track`,children:(0,$.jsx)(`div`,{className:`nx-lyr-prog-fill`,style:{width:sl.pct.toFixed(1)+`%`,backgroundColor:nxLyrStyle.color}})})]})]})},' +
+    'nxRenderFsLyrics=()=>{if(!nxArtLyrics)return null;let sl=nxGetLyricSlice();if(!sl)return null;let posCls=nxLyrStyle.position===`upper`?`justify-start pt-4`:nxLyrStyle.position===`lower`?`justify-end pb-4`:`justify-center`;let rule=nxLyrApi?nxLyrApi.ruleBg(nxLyrStyle):``;let boxSt=nxLyrApi?nxLyrApi.fsBoxStyle(nxLyrStyle):{};let rk=String(aa.id||``)+`-`+String(sl.curPos)+`-`+String(nxLyrOffVer);return(0,$.jsx)(`div`,{className:`nx-lyr-fs-wrap ${posCls}`,children:(0,$.jsxs)(`div`,{onClick:e=>e.stopPropagation(),className:`nx-lyr-fs-inner`,style:boxSt,children:[sl.prevTxt&&(0,$.jsx)(`p`,{className:`nx-lyr-anim-prev max-w-full line-clamp-2`,style:{...(nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!1,`fs`):{}),opacity:0.54},children:sl.prevTxt},`fp-`+rk),sl.curTxt?(0,$.jsxs)($.Fragment,{children:[rule&&(nxLyrPr.id===`roman`||nxLyrPr.id===`blade-runner`)&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule nx-lyr-rule-anim`,style:{background:rule}},`fr1-`+rk),(0,$.jsx)(`p`,{className:`nx-lyr-anim-cur max-w-full break-words`,style:nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!0,`fs`):{},children:nxLyrPr.id===`mono`?`▸ `+sl.curTxt:sl.curTxt},`fc-`+rk),rule&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule nx-lyr-rule-anim`,style:{background:rule}},`fr2-`+rk)]}):(0,$.jsx)(`p`,{className:`font-mono text-sm uppercase tracking-[0.25em]`,style:{color:nxLyrStyle.color,opacity:0.8},children:`♪`}),sl.nextTxt&&(0,$.jsx)(`p`,{className:`nx-lyr-anim-next max-w-full line-clamp-2`,style:{...(nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!1,`fs`):{}),opacity:0.62},children:sl.nextTxt},`fn-`+rk),sl.pct>0&&(0,$.jsx)(`div`,{className:`nx-lyr-prog-track`,children:(0,$.jsx)(`div`,{className:`nx-lyr-prog-fill`,style:{width:sl.pct.toFixed(1)+`%`,backgroundColor:nxLyrStyle.color}})})]})})},' +
+    'nxRenderLyrStyleModal=()=>{if(!nxLyrStyleOpen||!nxLyrApi)return null;let sl=nxGetLyricSlice(),pvPrev=(sl&&sl.prevTxt)||`In the neon rain we stand`,pvCur=(sl&&sl.curTxt)||(sl&&sl.nonEmpty[0]&&sl.nonEmpty[0].ln.text)||nxLyrPr.sample||`Lost inside the midnight signal`,pvNext=(sl&&sl.nextTxt)||`Echoes fading through the haze`,rule=nxLyrApi.ruleBg(nxLyrStyle),acc=nxLyrStyle.color,offVal=nxGetOffset(),offLbl=(offVal>0?`+`:``)+offVal.toFixed(1)+`s`;return(0,$.jsx)(`div`,{className:`nx-lyr-modal-bg`,onClick:e=>{e.stopPropagation(),nxSetLyrStyleOpen(!1)},role:`dialog`,"aria-modal":`true`,"aria-label":`Lyrics Style Studio`,children:(0,$.jsxs)(`div`,{className:`nx-lyr-modal-card`,onClick:e=>e.stopPropagation(),children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between border-b border-white/10 px-4 py-3`,children:[(0,$.jsxs)(`div`,{className:`min-w-0`,children:[(0,$.jsx)(`h3`,{className:`text-sm font-bold tracking-wide text-white`,children:`Lyrics Style Studio`}),(0,$.jsx)(`p`,{className:`text-[11px] text-zinc-400`,children:`Writing style, color, glow & timing sync`})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetLyrStyleOpen(!1),"aria-label":`Close style studio`,className:`flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-white`,children:(0,$.jsx)(nn,{className:`h-4 w-4`})})]}),(0,$.jsxs)(`div`,{className:`steady-scroll flex-1 space-y-4 overflow-y-auto px-4 py-3.5`,children:[(0,$.jsxs)(`div`,{className:`relative flex min-h-[118px] flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl border border-white/15 p-4 text-center`,style:{background:`radial-gradient(circle at 50% 35%, rgba(${nxLyrApi.hexRgb(acc)},0.22), rgba(5,8,14,0.96) 72%)`},children:[(0,$.jsx)(`p`,{className:`max-w-full truncate`,style:{...nxLyrApi.lineCss(nxLyrStyle,!1,`prev`),opacity:0.55},children:pvPrev}),rule&&(nxLyrPr.id===`roman`||nxLyrPr.id===`blade-runner`)&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule`,style:{background:rule}}),(0,$.jsx)(`p`,{className:`max-w-full break-words`,style:nxLyrApi.lineCss(nxLyrStyle,!0,`prev`),children:nxLyrPr.id===`mono`?`▸ `+pvCur:pvCur}),rule&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule`,style:{background:rule}}),(0,$.jsx)(`p`,{className:`max-w-full truncate`,style:{...nxLyrApi.lineCss(nxLyrStyle,!1,`prev`),opacity:0.65},children:pvNext})]}),aa&&(0,$.jsxs)(`div`,{className:`space-y-1.5 rounded-xl border border-white/12 bg-white/[0.04] p-3`,children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between`,children:[(0,$.jsx)(`span`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Timing vs Singer`}),(0,$.jsx)(`span`,{className:`font-mono text-[11px] font-bold`,style:{color:offVal!==0?acc:`#a1a1aa`},children:offLbl})]}),(0,$.jsx)(`p`,{className:`text-[10px] text-zinc-400`,children:`Lyrics too fast? Tap − to wait for the singer.`}),(0,$.jsx)(`div`,{className:`flex flex-wrap gap-1 pt-0.5`,children:[[-2,`-2s`],[-1,`-1s`],[-0.5,`-.5s`],[0,`0s`],[0.5,`+.5s`],[1,`+1s`],[2,`+2s`]].map(([dl,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxNudgeOffset(dl),"data-active":dl===0&&Math.abs(offVal)<0.01?`true`:`false`,className:`nx-lyr-seg-btn`,style:{minHeight:`32px`,fontSize:`10px`},children:lbl},String(dl)))})]}),(0,$.jsxs)(`div`,{className:`space-y-2`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Writing Style`}),(0,$.jsx)(`div`,{className:`nx-lyr-style-grid`,children:nxLyrApi.STYLES.map(st=>(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({fontStyle:st.id}),"data-active":nxLyrStyle.fontStyle===st.id?`true`:`false`,className:`nx-lyr-style-btn`,style:{"--nx-lyr-sel":acc},children:[(0,$.jsx)(`span`,{className:`w-full truncate text-[12px] leading-tight`,style:{fontFamily:st.font,letterSpacing:st.track,textTransform:st.upper?`uppercase`:`none`,fontWeight:st.weight,color:nxLyrStyle.fontStyle===st.id?acc:`#f4f4f5`},children:st.name}),(0,$.jsx)(`span`,{className:`text-[10px] text-zinc-400`,children:st.desc})]},st.id))})]}),(0,$.jsxs)(`div`,{className:`space-y-2`,children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between`,children:[(0,$.jsx)(`span`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Lyric Color`}),(0,$.jsx)(`span`,{className:`font-mono text-[10px] uppercase text-zinc-300`,children:nxLyrStyle.color})]}),(0,$.jsxs)(`div`,{className:`flex flex-wrap items-center gap-2`,children:[nxLyrApi.COLORS.map(c=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({color:c.hex}),title:c.name,"aria-label":c.name,"data-active":nxLyrStyle.color.toLowerCase()===c.hex.toLowerCase()?`true`:`false`,className:`nx-lyr-swatch`,style:{backgroundColor:c.hex,"--sw-col":c.hex}},c.hex)),(0,$.jsxs)(`label`,{title:`Custom color picker`,className:`relative flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-2.5 text-[10px] font-bold text-white hover:bg-white/15`,children:[(0,$.jsx)(`span`,{children:`Custom`}),(0,$.jsx)(`input`,{type:`color`,value:nxLyrStyle.color,onChange:e=>nxUpdateLyrStyle({color:e.target.value}),className:`h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0`})]})]})]}),(0,$.jsxs)(`div`,{className:`grid grid-cols-2 gap-3`,children:[(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Text Size`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`sm`,`S`],[`md`,`M`],[`lg`,`L`],[`xl`,`XL`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({size:id}),"data-active":nxLyrStyle.size===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]}),(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Neon Glow`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`off`,`Off`],[`soft`,`Soft`],[`strong`,`Max`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({glow:id}),"data-active":nxLyrStyle.glow===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]})]}),(0,$.jsxs)(`div`,{className:`grid grid-cols-2 gap-3`,children:[(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Letter Case`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`auto`,`Auto`],[`on`,`ABC`],[`off`,`Abc`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({uppercase:id}),"data-active":nxLyrStyle.uppercase===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]}),(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Slant`}),(0,$.jsxs)(`div`,{className:`flex gap-1`,children:[(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({italic:!1}),"data-active":!nxLyrStyle.italic?`true`:`false`,className:`nx-lyr-seg-btn`,children:`Normal`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({italic:!0}),"data-active":nxLyrStyle.italic?`true`:`false`,className:`nx-lyr-seg-btn italic`,children:`Italic`})]})]})]}),(0,$.jsxs)(`div`,{className:`grid grid-cols-2 gap-3`,children:[(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Backdrop`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`none`,`None`],[`subtle`,`Soft`],[`dark`,`Dark`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({backdrop:id}),"data-active":nxLyrStyle.backdrop===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]}),(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Art Position`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`upper`,`Top`],[`center`,`Mid`],[`lower`,`Low`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({position:id}),"data-active":nxLyrStyle.position===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxToggleArtLyrics(),className:`flex w-full items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-left text-xs font-semibold text-zinc-100 hover:bg-white/10`,children:[(0,$.jsx)(`span`,{children:`Show lyrics on Artwork & Complete Artwork`}),(0,$.jsx)(`span`,{className:`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${nxArtLyrics?`bg-cyan-500/25 text-cyan-200 border border-cyan-400/50`:`bg-zinc-800 text-zinc-400 border border-zinc-700`}`,children:nxArtLyrics?`ON`:`OFF`})]})]}),(0,$.jsxs)(`div`,{className:`flex items-center justify-between gap-2 border-t border-white/10 px-4 py-3`,children:[(0,$.jsx)(`button`,{type:`button`,onClick:nxResetLyrStyle,className:`min-h-[38px] rounded-xl border border-white/15 px-3.5 text-xs font-semibold text-zinc-300 hover:bg-white/10`,children:`Reset`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetLyrStyleOpen(!1),className:`min-h-[38px] flex-1 rounded-xl px-4 text-xs font-bold text-zinc-950`,style:{backgroundColor:acc},children:`Done`})]})]})})};';
+  html = html.slice(0, helper94Start) + helper94Patch + html.slice(helper94End);
+
+  // 94c. Complete Artwork (Jn) — place nxRenderFsLyrics() OUTSIDE the Yn-controlled HUD container so tapping HUD NEVER hides lyrics!
+  const fsSpaceOrig = '(0,$.jsx)(`div`,{className:`min-h-[120px] flex-1`}),';
+  const fsSpacePatch = 'nxRenderFsLyrics()||(0,$.jsx)(`div`,{className:`min-h-[120px] flex-1`}),';
+  if (!html.includes(fsSpaceOrig)) throw new Error('Missing Step 94 Jn spacer anchor');
+  html = html.replace(fsSpaceOrig, fsSpacePatch);
+
+  // 94d. Put Artwork Lyrics toggle & Lyrics Style & Color inside the three-dots menu (Rn) and Complete Artwork menu (er) instead of floating over artwork
+  const fsMenuLyrOrig =
+    'type:`button`,onClick:()=>{tr(!1),Fi(aa,!1)},className:`flex min-h-[38px] w-full items-center gap-2.5 rounded-xl px-3 text-left text-xs font-medium text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsx)(Be,{className:`h-4 w-4 text-amber-300`}),(0,$.jsx)(`span`,{children:`Lyrics`})]}),';
+  const fsMenuLyrPatch =
+    fsMenuLyrOrig +
+    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{tr(!1),nxToggleArtLyrics()},className:`flex min-h-[38px] w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsxs)(`span`,{className:`flex items-center gap-2.5`,children:[(0,$.jsx)(Be,{className:`h-4 w-4 text-cyan-300`}),(0,$.jsx)(`span`,{children:`Artwork Lyrics`})]}),(0,$.jsx)(`span`,{className:`font-mono text-[10px] font-bold ${nxArtLyrics?`text-cyan-300`:`text-zinc-500`}`,children:nxArtLyrics?`ON`:`OFF`})]}),' +
+    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{tr(!1),nxSetLyrStyleOpen(!0)},className:`flex min-h-[38px] w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsxs)(`span`,{className:`flex items-center gap-2.5`,children:[(0,$.jsx)(St,{className:`h-4 w-4`,style:{color:nxLyrStyle.color}}),(0,$.jsx)(`span`,{children:`Lyrics Style & Color`})]}),(0,$.jsx)(`span`,{className:`truncate text-[10px] font-semibold`,style:{color:nxLyrStyle.color},children:nxLyrPr.name})]}),';
+  if (!html.includes(fsMenuLyrOrig)) throw new Error('Missing Step 94d Complete Artwork menu Lyrics anchor');
+  html = html.replace(fsMenuLyrOrig, fsMenuLyrPatch);
+
+  const dotsMenuLyrOrig =
+    'className:`flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 text-sm text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsx)(Be,{className:`h-4 w-4 text-amber-400`}),(0,$.jsx)(`span`,{children:(qt=Y(Ln).lyrics)!=null&&qt.trim()?`Lyrics (View / Edit)`:`Add Lyrics`})]}),';
+  const dotsMenuLyrPatch =
+    dotsMenuLyrOrig +
+    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{nxToggleArtLyrics(),Rn(null)},className:`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl px-3 text-sm text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsxs)(`span`,{className:`flex items-center gap-3`,children:[(0,$.jsx)(Be,{className:`h-4 w-4 text-cyan-400`}),(0,$.jsx)(`span`,{children:`Artwork Lyrics`})]}),(0,$.jsx)(`span`,{className:`rounded-full border px-2 py-0.5 font-mono text-[10px] font-bold ${nxArtLyrics?`border-cyan-400/50 bg-cyan-500/20 text-cyan-200`:`border-zinc-700 bg-zinc-800 text-zinc-400`}`,children:nxArtLyrics?`ON`:`OFF`})]}),' +
+    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{Rn(null),nxSetLyrStyleOpen(!0)},className:`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl px-3 text-sm text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsxs)(`span`,{className:`flex items-center gap-3`,children:[(0,$.jsx)(St,{className:`h-4 w-4`,style:{color:nxLyrStyle.color}}),(0,$.jsx)(`span`,{children:`Lyrics Style & Color`})]}),(0,$.jsxs)(`span`,{className:`flex items-center gap-1.5 text-xs font-semibold`,style:{color:nxLyrStyle.color},children:[(0,$.jsx)(`span`,{className:`inline-block h-2.5 w-2.5 rounded-full border border-white/30`,style:{backgroundColor:nxLyrStyle.color}}),(0,$.jsx)(`span`,{children:nxLyrPr.name})]})]}),';
+  if (!html.includes(dotsMenuLyrOrig)) throw new Error('Missing Step 94d three-dots menu Lyrics anchor');
+  html = html.replace(dotsMenuLyrOrig, dotsMenuLyrPatch);
+
+  // 94e. Add Style button to Mobile Lyrics modal toolbar
+  const mobToolOrig =
+    'title:`Import .lrc or .txt lyrics file`,children:[(0,$.jsx)(Zt,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:`.lrc`})]}),';
+  const mobToolPatch =
+    mobToolOrig +
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetLyrStyleOpen(!0),title:`Customize lyric style & color`,className:`flex h-9 shrink-0 items-center gap-1 rounded-xl border px-2.5 text-xs font-semibold whitespace-nowrap hover:bg-white/10`,style:{borderColor:`rgba(${nxLyrApi?nxLyrApi.hexRgb(nxLyrStyle.color):`255,255,255`},0.45)`,color:nxLyrStyle.color,backgroundColor:`rgba(255,255,255,0.04)`},children:(0,$.jsx)(`span`,{children:`Style`})}),';
+  if (!html.includes(mobToolOrig)) throw new Error('Missing Step 94 mobile toolbar anchor');
+  html = html.replace(mobToolOrig, mobToolPatch);
+
+  // 94f. Add Style button to PC Lyrics panel toolbar
+  const pcToolOrig =
+    'title:`Import .lrc or .txt`,children:[(0,$.jsx)(Zt,{className:`h-3 w-3`}),(0,$.jsx)(`span`,{children:`.lrc`})]}),';
+  const pcToolPatch =
+    pcToolOrig +
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetLyrStyleOpen(!0),title:`Customize lyric style & color`,className:`flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-xs font-semibold whitespace-nowrap hover:bg-white/10`,style:{borderColor:`rgba(${nxLyrApi?nxLyrApi.hexRgb(nxLyrStyle.color):`255,255,255`},0.45)`,color:nxLyrStyle.color,backgroundColor:`rgba(255,255,255,0.04)`},children:(0,$.jsx)(`span`,{children:`Style`})}),';
+  if (!html.includes(pcToolOrig)) throw new Error('Missing Step 94 PC toolbar anchor');
+  html = html.replace(pcToolOrig, pcToolPatch);
+
+  // 94g. Apply chosen writing style & color to Mobile Lyrics modal lines (synced & plain)
+  const mobLineOrig =
+    'className:`flex w-full items-baseline gap-2.5 rounded-xl px-3 py-2 text-left transition-colors duration-75 ${n?`bg-amber-500/20 text-white`:`text-zinc-300 hover:bg-zinc-900/90 hover:text-white`}`,children:[(0,$.jsx)(`span`,{className:`shrink-0 font-mono text-[11px] tabular-nums ${n?`font-semibold text-amber-300`:`text-zinc-500`}`,children:Ni(e.timeSec)}),(0,$.jsx)(`span`,{className:`text-sm leading-relaxed ${n?`font-semibold text-white`:`text-zinc-200`}`,children:e.text})]}';
+  const mobLinePatch =
+    'className:`flex w-full items-baseline gap-2.5 rounded-xl px-3 py-2 text-left transition-colors duration-75 ${n?`border-l-2`:`hover:bg-zinc-900/90`}`,style:n?{backgroundColor:`rgba(${nxLyrApi?nxLyrApi.hexRgb(nxLyrStyle.color):`255,255,255`},0.14)`,borderColor:nxLyrStyle.color}:void 0,children:[(0,$.jsx)(`span`,{className:`shrink-0 font-mono text-[11px] tabular-nums`,style:{color:n?nxLyrStyle.color:`#71717a`,fontWeight:n?700:400},children:Ni(e.timeSec)}),(0,$.jsx)(`span`,{className:`leading-relaxed break-words`,style:nxLyrSheetCss(n),children:n&&nxLyrPr.id===`mono`?`▸ `+e.text:e.text})]}';
+  if (!html.includes(mobLineOrig)) throw new Error('Missing Step 94 mobile synced line anchor');
+  html = html.replace(mobLineOrig, mobLinePatch);
+
+  const mobPlainOrig = 'className:`px-2 py-0.5 text-[15px] leading-relaxed text-zinc-200`,children:e.text}';
+  const mobPlainPatch = 'className:`px-2 py-1 leading-relaxed break-words`,style:nxLyrSheetCss(!0),children:e.text}';
+  if (!html.includes(mobPlainOrig)) throw new Error('Missing Step 94 mobile plain line anchor');
+  html = html.replace(mobPlainOrig, mobPlainPatch);
+
+  // 94h. Apply chosen writing style & color to PC Lyrics panel lines (synced & plain)
+  const pcLineOrig =
+    'className:`flex w-full items-baseline gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-75 ${n?`bg-white/15`:`hover:bg-white/10`}`,children:[(0,$.jsx)(`span`,{className:`shrink-0 font-mono text-[11px] tabular-nums`,style:{color:n?X.accentLight:Z.mutedText},children:Ni(e.timeSec)}),(0,$.jsx)(`span`,{className:`text-[15px] leading-relaxed ${n?`font-semibold`:`opacity-80`}`,style:{color:Z.text},children:e.text})]}';
+  const pcLinePatch =
+    'className:`flex w-full items-baseline gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-75 ${n?`border-l-2`:`hover:bg-white/10`}`,style:n?{backgroundColor:`rgba(${nxLyrApi?nxLyrApi.hexRgb(nxLyrStyle.color):`255,255,255`},0.16)`,borderColor:nxLyrStyle.color}:void 0,children:[(0,$.jsx)(`span`,{className:`shrink-0 font-mono text-[11px] tabular-nums`,style:{color:n?nxLyrStyle.color:Z.mutedText,fontWeight:n?700:400},children:Ni(e.timeSec)}),(0,$.jsx)(`span`,{className:`leading-relaxed break-words`,style:nxLyrSheetCss(n),children:n&&nxLyrPr.id===`mono`?`▸ `+e.text:e.text})]}';
+  if (!html.includes(pcLineOrig)) throw new Error('Missing Step 94 PC synced line anchor');
+  html = html.replace(pcLineOrig, pcLinePatch);
+
+  const pcPlainOrig = 'className:`px-2 py-0.5 text-[15px] leading-relaxed`,style:{color:Z.text},children:e.text}';
+  const pcPlainPatch = 'className:`px-2 py-1 leading-relaxed break-words`,style:nxLyrSheetCss(!0),children:e.text}';
+  if (!html.includes(pcPlainOrig)) throw new Error('Missing Step 94 PC plain line anchor');
+  html = html.replace(pcPlainOrig, pcPlainPatch);
+
+  // 94i. Mount the Lyrics Style Studio modal cleanly above Now Playing, Complete Artwork & Lyrics sheets
+  const modalMountOrig = '(0,$.jsx)(uE,{entry:ni,videoPlaylist:na,';
+  const modalMountPatch = 'nxRenderLyrStyleModal(),(0,$.jsx)(uE,{entry:ni,videoPlaylist:na,';
+  if (!html.includes(modalMountOrig)) throw new Error('Missing Step 94 modal mount anchor');
+  html = html.replace(modalMountOrig, modalMountPatch);
 
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
