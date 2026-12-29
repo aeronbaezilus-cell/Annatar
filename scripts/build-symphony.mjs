@@ -4884,21 +4884,25 @@ function __nxDefaultLyricQuery(entry,meta){
 
   // Step 86: Frame-accurate steady lyric sync (eliminates ~300ms timeupdate lag with rAF clock reading live audio.currentTime + steady scroll)
   const steadyLyricHelpers = `
+var __nxCachedMainAudio=null;
 function __nxReadLiveAudioSec(fallbackSec,tickRef,isPlaying){
-  let mainAud=null;
+  let mainAud=__nxCachedMainAudio;
   try{
     if(typeof document!='undefined'){
-      let list=document.querySelectorAll('audio');
-      for(let i=0;i<list.length;i++){
-        let a=list[i];
-        if(!a||a.classList.contains('nv2m-result-audio'))continue;
-        let hasSrc=!!(a.currentSrc||a.getAttribute('src'));
-        if(!hasSrc)continue;
-        if(!a.paused&&a.readyState>=1&&isFinite(a.currentTime))return a.currentTime;
-        if(!mainAud)mainAud=a;
+      if(!mainAud||!mainAud.isConnected||mainAud.classList.contains('nv2m-result-audio')||!(mainAud.currentSrc||mainAud.getAttribute('src'))){
+        mainAud=null;
+        let list=document.querySelectorAll('audio');
+        for(let i=0;i<list.length;i++){
+          let a=list[i];
+          if(!a||a.classList.contains('nv2m-result-audio'))continue;
+          if(!(a.currentSrc||a.getAttribute('src')))continue;
+          if(!a.paused){mainAud=a;break;}
+          if(!mainAud)mainAud=a;
+        }
+        __nxCachedMainAudio=mainAud;
       }
-      if(mainAud&&!isPlaying&&mainAud.readyState>=1&&isFinite(mainAud.currentTime)){
-        return mainAud.currentTime;
+      if(mainAud&&mainAud.readyState>=1&&isFinite(mainAud.currentTime)){
+        if(!mainAud.paused||!isPlaying)return mainAud.currentTime;
       }
     }
   }catch{}
@@ -4964,8 +4968,8 @@ function __nxCenterLyricLine(el){
     'nxPcSyncOn=!!((rn&&Kn&&Wr===`lyrics`&&!Kr&&ma.hasTimestamps)||(Kn&&nxArtLyrics&&ma.hasTimestamps)),' +
     'ha=nxPcSyncOn?nxLiveIdx.p:-1;' +
     '(0,L.useEffect)(()=>{ha>=0&&ti.current&&__nxCenterLyricLine(ti.current)},[ha]),' +
-    '(0,L.useEffect)(()=>{if(!nxMobSyncOn&&!nxPcSyncOn)return;let alive=!0,rafId=0,ivId=0,lastM=-2,lastP=-2;let _off=()=>window.__NX_LYR_STYLE__&&window.__NX_LYR_STYLE__.getOffset?window.__NX_LYR_STYLE__.getOffset(u):0;let run=()=>{if(!alive)return;let cur=Math.max(0,__nxReadLiveAudioSec(f,nxTickRef.current,d)+_off());let nm=nxMobSyncOn?SE(da.lines,cur):-1;let np=nxPcSyncOn?SE(ma.lines,cur):-1;if(nm!==lastM||np!==lastP){lastM=nm,lastP=np,nxSetLiveIdx(prev=>prev.m===nm&&prev.p===np?prev:{m:nm,p:np})}};let tick=()=>{if(!alive)return;run();if(d)rafId=requestAnimationFrame(tick)};tick();if(d)ivId=setInterval(run,220);return()=>{alive=!1,rafId&&cancelAnimationFrame(rafId),ivId&&clearInterval(ivId)}},[d,u,nxMobSyncOn,nxPcSyncOn,da,ma]),' +
-    '(0,L.useEffect)(()=>{if(d||(!nxMobSyncOn&&!nxPcSyncOn))return;let _off=window.__NX_LYR_STYLE__&&window.__NX_LYR_STYLE__.getOffset?window.__NX_LYR_STYLE__.getOffset(u):0;let cur=Math.max(0,__nxReadLiveAudioSec(f,nxTickRef.current,!1)+_off);let nm=nxMobSyncOn?SE(da.lines,cur):-1;let np=nxPcSyncOn?SE(ma.lines,cur):-1;nxSetLiveIdx(prev=>prev.m===nm&&prev.p===np?prev:{m:nm,p:np})},[f,d,u,nxMobSyncOn,nxPcSyncOn,da,ma]);';
+    '(0,L.useEffect)(()=>{if(!nxMobSyncOn&&!nxPcSyncOn)return;let alive=!0,lastM=-2,lastP=-2;let _api=window.__NX_LYR_STYLE__;let run=()=>{if(!alive)return;let off=_api&&_api.getOffset?_api.getOffset(u):0;let cur=Math.max(0,__nxReadLiveAudioSec(f,nxTickRef.current,d)+off);let nm=nxMobSyncOn?SE(da.lines,cur):-1;let np=nxPcSyncOn?SE(ma.lines,cur):-1;if(nm!==lastM||np!==lastP){lastM=nm,lastP=np,nxSetLiveIdx(prev=>prev.m===nm&&prev.p===np?prev:{m:nm,p:np})}};run();if(!d)return;let ivId=setInterval(run,120);return()=>{alive=!1,clearInterval(ivId)}},[d,u,nxMobSyncOn,nxPcSyncOn,da,ma,nxLyrOffVer]),' +
+    '(0,L.useEffect)(()=>{if(d||(!nxMobSyncOn&&!nxPcSyncOn))return;let _api=window.__NX_LYR_STYLE__;let off=_api&&_api.getOffset?_api.getOffset(u):0;let cur=Math.max(0,__nxReadLiveAudioSec(f,nxTickRef.current,!1)+off);let nm=nxMobSyncOn?SE(da.lines,cur):-1;let np=nxPcSyncOn?SE(ma.lines,cur):-1;nxSetLiveIdx(prev=>prev.m===nm&&prev.p===np?prev:{m:nm,p:np})},[f,d,u,nxMobSyncOn,nxPcSyncOn,da,ma,nxLyrOffVer]);';
   if (!html.includes(pcHaOrig)) throw new Error('Missing Step 86 PC ha anchor');
   html = html.replace(pcHaOrig, pcHaPatch);
 
@@ -5684,30 +5688,30 @@ html[data-nx-theme="cyberpunk-2077"] #nx-fast-scroll.nx-fs-dragging{
 .nx-lyr-modal-card{
   width:100%;max-width:460px;max-height:88dvh;display:flex;flex-direction:column;
   border-radius:22px 22px 0 0;border:1px solid rgba(255,255,255,0.14);
-  background:#0d1016;color:#f4f4f5;box-shadow:0 24px 64px rgba(0,0,0,0.88);overflow:hidden;
+  background:#0d1016;color:#f4f4f5;box-shadow:0 20px 44px rgba(0,0,0,0.82);overflow:hidden;
+  contain:layout style paint;
 }
 @media(min-width:640px){.nx-lyr-modal-card{border-radius:20px;}}
+.nx-lyr-fs-inner,.nx-lyr-line-box{contain:layout style;}
 .nx-lyr-style-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
 @media(min-width:420px){.nx-lyr-style-grid{grid-template-columns:repeat(3,minmax(0,1fr));}}
 .nx-lyr-style-btn{
   display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:4px;
   padding:10px 10px 9px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);
   background:rgba(255,255,255,0.035);color:#e4e4e7;text-align:left;cursor:pointer;
-  transition:border-color 120ms ease,background-color 120ms ease,transform 100ms ease;
 }
 .nx-lyr-style-btn:hover{background:rgba(255,255,255,0.075);}
 .nx-lyr-style-btn:active{transform:scale(0.97);}
 .nx-lyr-style-btn[data-active="true"]{border-color:var(--nx-lyr-sel,#22d3ee);background:rgba(34,211,238,0.12);}
 .nx-lyr-swatch{
   width:28px;height:28px;border-radius:9999px;border:2px solid rgba(255,255,255,0.22);
-  cursor:pointer;transition:transform 100ms ease,border-color 120ms ease;flex-shrink:0;
+  cursor:pointer;flex-shrink:0;
 }
 .nx-lyr-swatch:active{transform:scale(0.9);}
-.nx-lyr-swatch[data-active="true"]{border-color:#ffffff;box-shadow:0 0 0 2px rgba(255,255,255,0.35),0 0 12px var(--sw-col,#fff);}
+.nx-lyr-swatch[data-active="true"]{border-color:#ffffff;box-shadow:0 0 0 2px rgba(255,255,255,0.35);}
 .nx-lyr-seg-btn{
   flex:1 1 0%;min-height:34px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);
   background:rgba(255,255,255,0.03);color:#d4d4d8;font-size:11px;font-weight:700;cursor:pointer;
-  transition:border-color 120ms ease,background-color 120ms ease,color 120ms ease;
 }
 .nx-lyr-seg-btn[data-active="true"]{border-color:#22d3ee;background:rgba(34,211,238,0.18);color:#ffffff;}
 html[data-nx-console="on"] .nexus-hud-np-art-svg{pointer-events:none!important;}
@@ -5717,31 +5721,32 @@ html[data-nx-console="on"] .nx-lyr-overlay,html[data-nx-hud="on"] .nx-lyr-overla
   display:flex!important;opacity:1!important;visibility:visible!important;
 }
 @keyframes nxLyrCurIn{
-  0%{opacity:0.18;transform:translate3d(0,11px,0) scale(0.96);}
-  100%{opacity:1;transform:translate3d(0,0,0) scale(1);}
+  0%{opacity:0.25;transform:translate3d(0,8px,0);}
+  100%{opacity:1;transform:translate3d(0,0,0);}
 }
 @keyframes nxLyrPrevIn{
-  0%{opacity:0.15;transform:translate3d(0,8px,0);}
+  0%{opacity:0.2;transform:translate3d(0,5px,0);}
   100%{opacity:0.55;transform:translate3d(0,0,0);}
 }
 @keyframes nxLyrNextIn{
-  0%{opacity:0.18;transform:translate3d(0,10px,0);}
+  0%{opacity:0.25;transform:translate3d(0,6px,0);}
   100%{opacity:0.65;transform:translate3d(0,0,0);}
 }
 @keyframes nxLyrRuleGrow{
-  0%{transform:scaleX(0.22);opacity:0.3;}
+  0%{transform:scaleX(0.35);opacity:0.4;}
   100%{transform:scaleX(1);opacity:1;}
 }
-.nx-lyr-anim-cur{animation:nxLyrCurIn 320ms cubic-bezier(0.22,1,0.36,1) both;will-change:transform,opacity;}
-.nx-lyr-anim-prev{animation:nxLyrPrevIn 300ms cubic-bezier(0.22,1,0.36,1) both;will-change:transform,opacity;}
-.nx-lyr-anim-next{animation:nxLyrNextIn 320ms cubic-bezier(0.22,1,0.36,1) both;will-change:transform,opacity;}
-.nx-lyr-rule-anim{animation:nxLyrRuleGrow 340ms cubic-bezier(0.22,1,0.36,1) both;transform-origin:center;}
+.nx-lyr-anim-cur{animation:nxLyrCurIn 220ms ease-out both;}
+.nx-lyr-anim-prev{animation:nxLyrPrevIn 200ms ease-out both;}
+.nx-lyr-anim-next{animation:nxLyrNextIn 220ms ease-out both;}
+.nx-lyr-rule-anim{animation:nxLyrRuleGrow 240ms ease-out both;transform-origin:center;}
 .nx-lyr-prog-track{
   width:72%;max-width:220px;height:2px;margin-top:4px;border-radius:9999px;
   background:rgba(255,255,255,0.16);overflow:hidden;pointer-events:none;
 }
 .nx-lyr-prog-fill{
-  height:100%;border-radius:9999px;transition:width 240ms linear;
+  width:100%;height:100%;border-radius:9999px;transform-origin:left center;
+  transition:transform 220ms linear;
 }
 </style>`;
 
@@ -5792,10 +5797,13 @@ html[data-nx-console="on"] .nx-lyr-overlay,html[data-nx-hud="on"] .nx-lyr-overla
     if (/^#[0-9a-fA-F]{6}$/.test(h)) return h.toLowerCase();
     return DEF.color;
   }
+  var _styleTimer = 0;
+  var _styleCache = null;
   function load(){
+    if (_styleCache) return Object.assign({}, _styleCache);
     try {
       var raw = localStorage.getItem(KEY);
-      if (!raw) return Object.assign({}, DEF);
+      if (!raw) { _styleCache = Object.assign({}, DEF); return Object.assign({}, DEF); }
       var p = JSON.parse(raw) || {};
       var validStyle = STYLES.some(function(s){return s.id === p.fontStyle;}) ? p.fontStyle : DEF.fontStyle;
       var validSize = (p.size==='sm'||p.size==='md'||p.size==='lg'||p.size==='xl') ? p.size : DEF.size;
@@ -5803,7 +5811,7 @@ html[data-nx-console="on"] .nx-lyr-overlay,html[data-nx-hud="on"] .nx-lyr-overla
       var validBg = (p.backdrop==='none'||p.backdrop==='subtle'||p.backdrop==='dark') ? p.backdrop : DEF.backdrop;
       var validPos = (p.position==='upper'||p.position==='center'||p.position==='lower') ? p.position : DEF.position;
       var validCase = (p.uppercase==='auto'||p.uppercase==='on'||p.uppercase==='off') ? p.uppercase : DEF.uppercase;
-      return {
+      _styleCache = {
         fontStyle: validStyle,
         color: sanitizeHex(p.color),
         size: validSize,
@@ -5813,12 +5821,19 @@ html[data-nx-console="on"] .nx-lyr-overlay,html[data-nx-hud="on"] .nx-lyr-overla
         uppercase: validCase,
         italic: !!p.italic
       };
+      return Object.assign({}, _styleCache);
     } catch (e) {
+      _styleCache = Object.assign({}, DEF);
       return Object.assign({}, DEF);
     }
   }
   function save(cfg){
-    try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {}
+    _styleCache = Object.assign({}, cfg);
+    if (_styleTimer) clearTimeout(_styleTimer);
+    _styleTimer = setTimeout(function(){
+      _styleTimer = 0;
+      try { localStorage.setItem(KEY, JSON.stringify(_styleCache)); } catch (e) {}
+    }, 180);
   }
   function presetOf(id){
     for (var i=0;i<STYLES.length;i++) if (STYLES[i].id===id) return STYLES[i];
@@ -5826,19 +5841,19 @@ html[data-nx-console="on"] .nx-lyr-overlay,html[data-nx-hud="on"] .nx-lyr-overla
   }
   function textShadow(cfg, pr, isActive){
     var rgb = hexRgb(cfg.color);
-    if (!isActive) return '0 1px 6px rgba(0,0,0,0.9)';
-    if (cfg.glow === 'off') return '0 2px 10px rgba(0,0,0,0.96), 0 1px 2px rgba(0,0,0,0.95)';
+    if (!isActive) return '0 1px 4px rgba(0,0,0,0.88)';
+    if (cfg.glow === 'off') return '0 1px 6px rgba(0,0,0,0.95)';
     var alt = pr.dualGlow ? hexRgb(pr.dualGlow) : rgb;
     if (cfg.glow === 'strong') {
-      if (pr.id === 'cyberpunk') return '0 2px 10px rgba(0,0,0,0.98), -1px 0 0 rgba(34,211,238,0.65), 1px 0 0 rgba(255,42,133,0.45), 0 0 14px rgba('+rgb+',0.95), 0 0 28px rgba('+alt+',0.62)';
-      if (pr.id === 'blade-runner') return '0 2px 12px rgba(0,0,0,0.98), 0 0 16px rgba('+rgb+',0.92), 0 0 34px rgba(245,158,11,0.58)';
-      if (pr.id === 'roman') return '0 3px 10px rgba(0,0,0,0.98), 0 1px 0 rgba(0,0,0,0.9), 0 0 18px rgba('+rgb+',0.78)';
-      return '0 2px 10px rgba(0,0,0,0.98), 0 0 14px rgba('+rgb+',0.9), 0 0 26px rgba('+rgb+',0.55)';
+      if (pr.id === 'cyberpunk') return '0 1px 6px rgba(0,0,0,0.95), -1px 0 0 rgba(34,211,238,0.6), 0 0 10px rgba('+rgb+',0.88), 0 0 16px rgba('+alt+',0.52)';
+      if (pr.id === 'blade-runner') return '0 1px 6px rgba(0,0,0,0.95), 0 0 12px rgba('+rgb+',0.88), 0 0 18px rgba(245,158,11,0.5)';
+      if (pr.id === 'roman') return '0 2px 6px rgba(0,0,0,0.95), 0 0 12px rgba('+rgb+',0.72)';
+      return '0 1px 6px rgba(0,0,0,0.95), 0 0 12px rgba('+rgb+',0.82)';
     }
-    if (pr.id === 'cyberpunk') return '0 2px 8px rgba(0,0,0,0.96), -0.8px 0 0 rgba(34,211,238,0.45), 0 0 10px rgba('+rgb+',0.62)';
-    if (pr.id === 'blade-runner') return '0 2px 10px rgba(0,0,0,0.96), 0 0 14px rgba('+rgb+',0.56), 0 0 22px rgba(245,158,11,0.28)';
-    if (pr.id === 'roman') return '0 2px 8px rgba(0,0,0,0.96), 0 0 12px rgba('+rgb+',0.45)';
-    return '0 2px 9px rgba(0,0,0,0.95), 0 0 11px rgba('+rgb+',0.48)';
+    if (pr.id === 'cyberpunk') return '0 1px 5px rgba(0,0,0,0.94), 0 0 7px rgba('+rgb+',0.55)';
+    if (pr.id === 'blade-runner') return '0 1px 5px rgba(0,0,0,0.94), 0 0 8px rgba('+rgb+',0.48)';
+    if (pr.id === 'roman') return '0 1px 5px rgba(0,0,0,0.94), 0 0 7px rgba('+rgb+',0.4)';
+    return '0 1px 5px rgba(0,0,0,0.94), 0 0 7px rgba('+rgb+',0.42)';
   }
   function fontSizeFor(cfg, isActive, ctx){
     var map = {
@@ -5894,17 +5909,20 @@ html[data-nx-console="on"] .nx-lyr-overlay,html[data-nx-hud="on"] .nx-lyr-overla
     return '';
   }
   var OFF_KEY = 'nexus_lyric_offsets_v1';
+  var _offCache = null;
+  var _offTimer = 0;
   function loadOffsets(){
+    if (_offCache) return _offCache;
     try {
       var raw = localStorage.getItem(OFF_KEY);
       var obj = raw ? JSON.parse(raw) : {};
-      return obj && typeof obj === 'object' ? obj : {};
-    } catch (e) { return {}; }
+      _offCache = obj && typeof obj === 'object' ? obj : {};
+    } catch (e) { _offCache = {}; }
+    return _offCache;
   }
   function getOffset(trackId){
     if (!trackId) return 0;
-    var map = loadOffsets();
-    var v = Number(map[String(trackId)]);
+    var v = Number(loadOffsets()[String(trackId)]);
     return isFinite(v) ? Math.max(-30, Math.min(30, v)) : 0;
   }
   function setOffset(trackId, sec){
@@ -5913,7 +5931,11 @@ html[data-nx-console="on"] .nx-lyr-overlay,html[data-nx-hud="on"] .nx-lyr-overla
     var v = Math.round(Math.max(-30, Math.min(30, Number(sec) || 0)) * 100) / 100;
     if (Math.abs(v) < 0.01) { delete map[String(trackId)]; v = 0; }
     else map[String(trackId)] = v;
-    try { localStorage.setItem(OFF_KEY, JSON.stringify(map)); } catch (e) {}
+    if (_offTimer) clearTimeout(_offTimer);
+    _offTimer = setTimeout(function(){
+      _offTimer = 0;
+      try { localStorage.setItem(OFF_KEY, JSON.stringify(_offCache)); } catch (e) {}
+    }, 180);
     return v;
   }
   window.__NX_LYR_STYLE__ = {
@@ -5960,12 +5982,13 @@ html[data-nx-console="on"] .nx-lyr-overlay,html[data-nx-hud="on"] .nx-lyr-overla
     'nxLyrPr=nxLyrApi?nxLyrApi.presetOf(nxLyrStyle.fontStyle):{id:`default`,name:`Modern`,rule:``},' +
     'nxLyrSheetCss=isAct=>nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,isAct,`sheet`):{},' +
     'nxToggleArtLyrics=()=>nxSetArtLyrics(prev=>{let next=!prev;try{localStorage.setItem(`nexus_artwork_lyrics_v1`,next?`1`:`0`)}catch{}return next}),' +
+    'nxNonEmptyMemo=(0,L.useMemo)(()=>{let list=[],idxMap=Object.create(null);if(ma&&ma.lines){for(let i=0;i<ma.lines.length;i++){let ln=ma.lines[i];if(ln&&ln.text&&ln.text.trim()){idxMap[i]=list.length;list.push(ln.text)}}}return{list,idxMap}},[ma]),' +
     'nxGetOffset=()=>nxLyrApi&&nxLyrApi.getOffset&&aa?nxLyrApi.getOffset(aa.id):0,' +
-    'nxNudgeOffset=delta=>{if(!aa||!nxLyrApi||!nxLyrApi.setOffset)return;let cur=nxLyrApi.getOffset(aa.id),next=delta===0?0:cur+delta;nxLyrApi.setOffset(aa.id,next),nxSetLyrOffVer(v=>v+1);if(ma&&ma.hasTimestamps){let adj=Math.max(0,__nxReadLiveAudioSec(f,nxTickRef.current,d)+(delta===0?0:Math.round(Math.max(-30,Math.min(30,next))*100)/100)),np=SE(ma.lines,adj);nxSetLiveIdx(prev=>({...prev,p:np}))}},' +
-    'nxGetLyricSlice=()=>{if(!aa||!ma||!ma.lines||ma.lines.length===0)return null;let nonEmpty=ma.lines.map((ln,i)=>({ln,i})).filter(x=>x.ln&&x.ln.text&&x.ln.text.trim());if(!nonEmpty.length)return null;let rawSec=__nxReadLiveAudioSec(f,nxTickRef.current,d),offSec=nxGetOffset(),curSec=Math.max(0,rawSec+offSec),dur=sa>0?sa:(Number(aa.duration)||0),pct=dur>0?Math.max(0,Math.min(100,(rawSec/dur)*100)):0,curPos=-1,prevTxt=``,curTxt=``,nextTxt=``;if(ma.hasTimestamps){let actIdx=nxLiveIdx.p;if(actIdx<0&&curSec>0)actIdx=SE(ma.lines,curSec);if(Math.abs(offSec)>0.01)actIdx=SE(ma.lines,curSec);curPos=nonEmpty.findIndex(x=>x.i===actIdx);if(curPos>=0){prevTxt=curPos>0?nonEmpty[curPos-1].ln.text:``;curTxt=nonEmpty[curPos].ln.text;nextTxt=curPos+1<nonEmpty.length?nonEmpty[curPos+1].ln.text:``}else{curTxt=``;nextTxt=nonEmpty[0].ln.text}}else{if(dur>0){let introPad=Math.min(14,dur*0.1),outroPad=Math.min(10,dur*0.07),span=Math.max(1,dur-introPad-outroPad);if(curSec<introPad){curPos=-1;prevTxt=``;curTxt=``;nextTxt=nonEmpty[0].ln.text}else{let prog=Math.max(0,Math.min(0.9999,(curSec-introPad)/span));curPos=Math.min(nonEmpty.length-1,Math.floor(prog*nonEmpty.length));prevTxt=curPos>0?nonEmpty[curPos-1].ln.text:``;curTxt=nonEmpty[curPos].ln.text;nextTxt=curPos+1<nonEmpty.length?nonEmpty[curPos+1].ln.text:``}}else{curPos=0;prevTxt=``;curTxt=nonEmpty[0].ln.text;nextTxt=nonEmpty.length>1?nonEmpty[1].ln.text:``}}return{nonEmpty,hasTs:!!ma.hasTimestamps,offSec,curPos,pct,prevTxt,curTxt,nextTxt}},' +
-    'nxRenderArtLyrics=isPc=>{if(!nxArtLyrics)return null;let sl=nxGetLyricSlice();if(!sl)return null;let openLyr=()=>{isPc?Gr(`lyrics`):Fi(aa,!1)};let rule=nxLyrApi?nxLyrApi.ruleBg(nxLyrStyle):``;let rk=String(aa.id||``)+`-`+String(sl.curPos)+`-`+String(nxLyrOffVer);return(0,$.jsxs)(`div`,{onClick:e=>{e.stopPropagation(),openLyr()},role:`button`,tabIndex:0,"aria-label":`Open full lyrics`,onKeyDown:e=>{(e.key===`Enter`||e.key===` `)&&(e.preventDefault(),e.stopPropagation(),openLyr())},className:`nx-lyr-overlay`,style:{background:nxLyrApi?nxLyrApi.cardBg(nxLyrStyle):`linear-gradient(to top,rgba(0,0,0,0.85),transparent)`},children:[(0,$.jsxs)(`div`,{className:`nx-lyr-line-box flex flex-col items-center justify-end gap-1.5 pb-1`,children:[sl.prevTxt&&(0,$.jsx)(`p`,{className:`nx-lyr-anim-prev max-w-full truncate`,style:{...(nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!1,`card`):{}),opacity:0.55},children:sl.prevTxt},`cp-`+rk),sl.curTxt?(0,$.jsxs)($.Fragment,{children:[rule&&nxLyrPr.id===`roman`&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule nx-lyr-rule-anim`,style:{background:rule}},`cr1-`+rk),(0,$.jsx)(`p`,{className:`nx-lyr-anim-cur max-w-full break-words`,style:nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!0,`card`):{},children:nxLyrPr.id===`mono`?`▸ `+sl.curTxt:sl.curTxt},`cc-`+rk),rule&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule nx-lyr-rule-anim`,style:{background:rule}},`cr2-`+rk)]}):(0,$.jsx)(`p`,{className:`font-mono text-[11px] uppercase tracking-widest`,style:{color:nxLyrStyle.color,opacity:0.75},children:`♪`}),sl.nextTxt&&(0,$.jsx)(`p`,{className:`nx-lyr-anim-next max-w-full line-clamp-2`,style:{...(nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!1,`card`):{}),opacity:0.65},children:sl.nextTxt},`cn-`+rk),sl.pct>0&&(0,$.jsx)(`div`,{className:`nx-lyr-prog-track`,children:(0,$.jsx)(`div`,{className:`nx-lyr-prog-fill`,style:{width:sl.pct.toFixed(1)+`%`,backgroundColor:nxLyrStyle.color}})})]})]})},' +
-    'nxRenderFsLyrics=()=>{if(!nxArtLyrics)return null;let sl=nxGetLyricSlice();if(!sl)return null;let posCls=nxLyrStyle.position===`upper`?`justify-start pt-4`:nxLyrStyle.position===`lower`?`justify-end pb-4`:`justify-center`;let rule=nxLyrApi?nxLyrApi.ruleBg(nxLyrStyle):``;let boxSt=nxLyrApi?nxLyrApi.fsBoxStyle(nxLyrStyle):{};let rk=String(aa.id||``)+`-`+String(sl.curPos)+`-`+String(nxLyrOffVer);return(0,$.jsx)(`div`,{className:`nx-lyr-fs-wrap ${posCls}`,children:(0,$.jsxs)(`div`,{onClick:e=>e.stopPropagation(),className:`nx-lyr-fs-inner`,style:boxSt,children:[sl.prevTxt&&(0,$.jsx)(`p`,{className:`nx-lyr-anim-prev max-w-full line-clamp-2`,style:{...(nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!1,`fs`):{}),opacity:0.54},children:sl.prevTxt},`fp-`+rk),sl.curTxt?(0,$.jsxs)($.Fragment,{children:[rule&&(nxLyrPr.id===`roman`||nxLyrPr.id===`blade-runner`)&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule nx-lyr-rule-anim`,style:{background:rule}},`fr1-`+rk),(0,$.jsx)(`p`,{className:`nx-lyr-anim-cur max-w-full break-words`,style:nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!0,`fs`):{},children:nxLyrPr.id===`mono`?`▸ `+sl.curTxt:sl.curTxt},`fc-`+rk),rule&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule nx-lyr-rule-anim`,style:{background:rule}},`fr2-`+rk)]}):(0,$.jsx)(`p`,{className:`font-mono text-sm uppercase tracking-[0.25em]`,style:{color:nxLyrStyle.color,opacity:0.8},children:`♪`}),sl.nextTxt&&(0,$.jsx)(`p`,{className:`nx-lyr-anim-next max-w-full line-clamp-2`,style:{...(nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!1,`fs`):{}),opacity:0.62},children:sl.nextTxt},`fn-`+rk),sl.pct>0&&(0,$.jsx)(`div`,{className:`nx-lyr-prog-track`,children:(0,$.jsx)(`div`,{className:`nx-lyr-prog-fill`,style:{width:sl.pct.toFixed(1)+`%`,backgroundColor:nxLyrStyle.color}})})]})})},' +
-    'nxRenderLyrStyleModal=()=>{if(!nxLyrStyleOpen||!nxLyrApi)return null;let sl=nxGetLyricSlice(),pvPrev=(sl&&sl.prevTxt)||`In the neon rain we stand`,pvCur=(sl&&sl.curTxt)||(sl&&sl.nonEmpty[0]&&sl.nonEmpty[0].ln.text)||nxLyrPr.sample||`Lost inside the midnight signal`,pvNext=(sl&&sl.nextTxt)||`Echoes fading through the haze`,rule=nxLyrApi.ruleBg(nxLyrStyle),acc=nxLyrStyle.color,offVal=nxGetOffset(),offLbl=(offVal>0?`+`:``)+offVal.toFixed(1)+`s`;return(0,$.jsx)(`div`,{className:`nx-lyr-modal-bg`,onClick:e=>{e.stopPropagation(),nxSetLyrStyleOpen(!1)},role:`dialog`,"aria-modal":`true`,"aria-label":`Lyrics Style Studio`,children:(0,$.jsxs)(`div`,{className:`nx-lyr-modal-card`,onClick:e=>e.stopPropagation(),children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between border-b border-white/10 px-4 py-3`,children:[(0,$.jsxs)(`div`,{className:`min-w-0`,children:[(0,$.jsx)(`h3`,{className:`text-sm font-bold tracking-wide text-white`,children:`Lyrics Style Studio`}),(0,$.jsx)(`p`,{className:`text-[11px] text-zinc-400`,children:`Writing style, color, glow & timing sync`})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetLyrStyleOpen(!1),"aria-label":`Close style studio`,className:`flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-white`,children:(0,$.jsx)(nn,{className:`h-4 w-4`})})]}),(0,$.jsxs)(`div`,{className:`steady-scroll flex-1 space-y-4 overflow-y-auto px-4 py-3.5`,children:[(0,$.jsxs)(`div`,{className:`relative flex min-h-[118px] flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl border border-white/15 p-4 text-center`,style:{background:`radial-gradient(circle at 50% 35%, rgba(${nxLyrApi.hexRgb(acc)},0.22), rgba(5,8,14,0.96) 72%)`},children:[(0,$.jsx)(`p`,{className:`max-w-full truncate`,style:{...nxLyrApi.lineCss(nxLyrStyle,!1,`prev`),opacity:0.55},children:pvPrev}),rule&&(nxLyrPr.id===`roman`||nxLyrPr.id===`blade-runner`)&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule`,style:{background:rule}}),(0,$.jsx)(`p`,{className:`max-w-full break-words`,style:nxLyrApi.lineCss(nxLyrStyle,!0,`prev`),children:nxLyrPr.id===`mono`?`▸ `+pvCur:pvCur}),rule&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule`,style:{background:rule}}),(0,$.jsx)(`p`,{className:`max-w-full truncate`,style:{...nxLyrApi.lineCss(nxLyrStyle,!1,`prev`),opacity:0.65},children:pvNext})]}),aa&&(0,$.jsxs)(`div`,{className:`space-y-1.5 rounded-xl border border-white/12 bg-white/[0.04] p-3`,children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between`,children:[(0,$.jsx)(`span`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Timing vs Singer`}),(0,$.jsx)(`span`,{className:`font-mono text-[11px] font-bold`,style:{color:offVal!==0?acc:`#a1a1aa`},children:offLbl})]}),(0,$.jsx)(`p`,{className:`text-[10px] text-zinc-400`,children:`Lyrics too fast? Tap − to wait for the singer.`}),(0,$.jsx)(`div`,{className:`flex flex-wrap gap-1 pt-0.5`,children:[[-2,`-2s`],[-1,`-1s`],[-0.5,`-.5s`],[0,`0s`],[0.5,`+.5s`],[1,`+1s`],[2,`+2s`]].map(([dl,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxNudgeOffset(dl),"data-active":dl===0&&Math.abs(offVal)<0.01?`true`:`false`,className:`nx-lyr-seg-btn`,style:{minHeight:`32px`,fontSize:`10px`},children:lbl},String(dl)))})]}),(0,$.jsxs)(`div`,{className:`space-y-2`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Writing Style`}),(0,$.jsx)(`div`,{className:`nx-lyr-style-grid`,children:nxLyrApi.STYLES.map(st=>(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({fontStyle:st.id}),"data-active":nxLyrStyle.fontStyle===st.id?`true`:`false`,className:`nx-lyr-style-btn`,style:{"--nx-lyr-sel":acc},children:[(0,$.jsx)(`span`,{className:`w-full truncate text-[12px] leading-tight`,style:{fontFamily:st.font,letterSpacing:st.track,textTransform:st.upper?`uppercase`:`none`,fontWeight:st.weight,color:nxLyrStyle.fontStyle===st.id?acc:`#f4f4f5`},children:st.name}),(0,$.jsx)(`span`,{className:`text-[10px] text-zinc-400`,children:st.desc})]},st.id))})]}),(0,$.jsxs)(`div`,{className:`space-y-2`,children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between`,children:[(0,$.jsx)(`span`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Lyric Color`}),(0,$.jsx)(`span`,{className:`font-mono text-[10px] uppercase text-zinc-300`,children:nxLyrStyle.color})]}),(0,$.jsxs)(`div`,{className:`flex flex-wrap items-center gap-2`,children:[nxLyrApi.COLORS.map(c=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({color:c.hex}),title:c.name,"aria-label":c.name,"data-active":nxLyrStyle.color.toLowerCase()===c.hex.toLowerCase()?`true`:`false`,className:`nx-lyr-swatch`,style:{backgroundColor:c.hex,"--sw-col":c.hex}},c.hex)),(0,$.jsxs)(`label`,{title:`Custom color picker`,className:`relative flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-2.5 text-[10px] font-bold text-white hover:bg-white/15`,children:[(0,$.jsx)(`span`,{children:`Custom`}),(0,$.jsx)(`input`,{type:`color`,value:nxLyrStyle.color,onChange:e=>nxUpdateLyrStyle({color:e.target.value}),className:`h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0`})]})]})]}),(0,$.jsxs)(`div`,{className:`grid grid-cols-2 gap-3`,children:[(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Text Size`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`sm`,`S`],[`md`,`M`],[`lg`,`L`],[`xl`,`XL`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({size:id}),"data-active":nxLyrStyle.size===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]}),(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Neon Glow`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`off`,`Off`],[`soft`,`Soft`],[`strong`,`Max`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({glow:id}),"data-active":nxLyrStyle.glow===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]})]}),(0,$.jsxs)(`div`,{className:`grid grid-cols-2 gap-3`,children:[(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Letter Case`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`auto`,`Auto`],[`on`,`ABC`],[`off`,`Abc`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({uppercase:id}),"data-active":nxLyrStyle.uppercase===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]}),(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Slant`}),(0,$.jsxs)(`div`,{className:`flex gap-1`,children:[(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({italic:!1}),"data-active":!nxLyrStyle.italic?`true`:`false`,className:`nx-lyr-seg-btn`,children:`Normal`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({italic:!0}),"data-active":nxLyrStyle.italic?`true`:`false`,className:`nx-lyr-seg-btn italic`,children:`Italic`})]})]})]}),(0,$.jsxs)(`div`,{className:`grid grid-cols-2 gap-3`,children:[(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Backdrop`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`none`,`None`],[`subtle`,`Soft`],[`dark`,`Dark`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({backdrop:id}),"data-active":nxLyrStyle.backdrop===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]}),(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Art Position`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`upper`,`Top`],[`center`,`Mid`],[`lower`,`Low`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({position:id}),"data-active":nxLyrStyle.position===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxToggleArtLyrics(),className:`flex w-full items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-left text-xs font-semibold text-zinc-100 hover:bg-white/10`,children:[(0,$.jsx)(`span`,{children:`Show lyrics on Artwork & Complete Artwork`}),(0,$.jsx)(`span`,{className:`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${nxArtLyrics?`bg-cyan-500/25 text-cyan-200 border border-cyan-400/50`:`bg-zinc-800 text-zinc-400 border border-zinc-700`}`,children:nxArtLyrics?`ON`:`OFF`})]})]}),(0,$.jsxs)(`div`,{className:`flex items-center justify-between gap-2 border-t border-white/10 px-4 py-3`,children:[(0,$.jsx)(`button`,{type:`button`,onClick:nxResetLyrStyle,className:`min-h-[38px] rounded-xl border border-white/15 px-3.5 text-xs font-semibold text-zinc-300 hover:bg-white/10`,children:`Reset`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetLyrStyleOpen(!1),className:`min-h-[38px] flex-1 rounded-xl px-4 text-xs font-bold text-zinc-950`,style:{backgroundColor:acc},children:`Done`})]})]})})};';
+    'nxNudgeOffset=delta=>{if(!aa||!nxLyrApi||!nxLyrApi.setOffset)return;let cur=nxLyrApi.getOffset(aa.id),next=delta===0?0:cur+delta;let saved=nxLyrApi.setOffset(aa.id,next);nxSetLyrOffVer(v=>v+1);if(ma&&ma.hasTimestamps){let adj=Math.max(0,__nxReadLiveAudioSec(f,nxTickRef.current,d)+saved),np=SE(ma.lines,adj);nxSetLiveIdx(prev=>prev.p===np?prev:{...prev,p:np})}},' +
+    'nxGetLyricSlice=()=>{if(!aa||!nxNonEmptyMemo.list.length)return null;let list=nxNonEmptyMemo.list,idxMap=nxNonEmptyMemo.idxMap,rawSec=__nxReadLiveAudioSec(f,nxTickRef.current,d),offSec=nxGetOffset(),curSec=Math.max(0,rawSec+offSec),dur=sa>0?sa:(Number(aa.duration)||0),scale=dur>0?Math.max(0,Math.min(1,rawSec/dur)):0,curPos=-1,prevTxt=``,curTxt=``,nextTxt=``;if(ma.hasTimestamps){let actIdx=nxLiveIdx.p;if(actIdx<0&&curSec>0)actIdx=SE(ma.lines,curSec);if(Math.abs(offSec)>0.01)actIdx=SE(ma.lines,curSec);curPos=actIdx>=0&&idxMap[actIdx]!==void 0?idxMap[actIdx]:-1;if(curPos>=0){prevTxt=curPos>0?list[curPos-1]:``;curTxt=list[curPos];nextTxt=curPos+1<list.length?list[curPos+1]:``}else{curTxt=``;nextTxt=list[0]}}else{if(dur>0){let introPad=Math.min(14,dur*0.1),outroPad=Math.min(10,dur*0.07),span=Math.max(1,dur-introPad-outroPad);if(curSec<introPad){curPos=-1;prevTxt=``;curTxt=``;nextTxt=list[0]}else{let prog=Math.max(0,Math.min(0.9999,(curSec-introPad)/span));curPos=Math.min(list.length-1,Math.floor(prog*list.length));prevTxt=curPos>0?list[curPos-1]:``;curTxt=list[curPos];nextTxt=curPos+1<list.length?list[curPos+1]:``}}else{curPos=0;prevTxt=``;curTxt=list[0];nextTxt=list.length>1?list[1]:``}}return{list,hasTs:!!ma.hasTimestamps,offSec,curPos,scale,prevTxt,curTxt,nextTxt}},' +
+    'nxRenderArtLyrics=isPc=>{if(!nxArtLyrics)return null;let sl=nxGetLyricSlice();if(!sl)return null;let openLyr=()=>{isPc?Gr(`lyrics`):Fi(aa,!1)};let rule=nxLyrApi?nxLyrApi.ruleBg(nxLyrStyle):``;let rk=String(aa.id||``)+`-`+String(sl.curPos)+`-`+String(nxLyrOffVer);return(0,$.jsxs)(`div`,{onClick:e=>{e.stopPropagation(),openLyr()},role:`button`,tabIndex:0,"aria-label":`Open full lyrics`,onKeyDown:e=>{(e.key===`Enter`||e.key===` `)&&(e.preventDefault(),e.stopPropagation(),openLyr())},className:`nx-lyr-overlay`,style:{background:nxLyrApi?nxLyrApi.cardBg(nxLyrStyle):`linear-gradient(to top,rgba(0,0,0,0.85),transparent)`},children:[(0,$.jsxs)(`div`,{className:`nx-lyr-line-box flex flex-col items-center justify-end gap-1.5 pb-1`,children:[sl.prevTxt&&(0,$.jsx)(`p`,{className:`nx-lyr-anim-prev max-w-full truncate`,style:{...(nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!1,`card`):{}),opacity:0.55},children:sl.prevTxt},`cp-`+rk),sl.curTxt?(0,$.jsxs)($.Fragment,{children:[rule&&nxLyrPr.id===`roman`&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule nx-lyr-rule-anim`,style:{background:rule}},`cr1-`+rk),(0,$.jsx)(`p`,{className:`nx-lyr-anim-cur max-w-full break-words`,style:nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!0,`card`):{},children:nxLyrPr.id===`mono`?`▸ `+sl.curTxt:sl.curTxt},`cc-`+rk),rule&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule nx-lyr-rule-anim`,style:{background:rule}},`cr2-`+rk)]}):(0,$.jsx)(`p`,{className:`font-mono text-[11px] uppercase tracking-widest`,style:{color:nxLyrStyle.color,opacity:0.75},children:`♪`}),sl.nextTxt&&(0,$.jsx)(`p`,{className:`nx-lyr-anim-next max-w-full line-clamp-2`,style:{...(nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!1,`card`):{}),opacity:0.65},children:sl.nextTxt},`cn-`+rk),sl.scale>0&&(0,$.jsx)(`div`,{className:`nx-lyr-prog-track`,children:(0,$.jsx)(`div`,{className:`nx-lyr-prog-fill`,style:{transform:`scaleX(`+sl.scale.toFixed(4)+`)`,backgroundColor:nxLyrStyle.color}})})]})]})},' +
+    'nxRenderFsLyrics=()=>{if(!nxArtLyrics)return null;let sl=nxGetLyricSlice();if(!sl)return null;let posCls=nxLyrStyle.position===`upper`?`justify-start pt-4`:nxLyrStyle.position===`lower`?`justify-end pb-4`:`justify-center`;let rule=nxLyrApi?nxLyrApi.ruleBg(nxLyrStyle):``;let boxSt=nxLyrApi?nxLyrApi.fsBoxStyle(nxLyrStyle):{};let rk=String(aa.id||``)+`-`+String(sl.curPos)+`-`+String(nxLyrOffVer);return(0,$.jsx)(`div`,{className:`nx-lyr-fs-wrap ${posCls}`,children:(0,$.jsxs)(`div`,{onClick:e=>e.stopPropagation(),className:`nx-lyr-fs-inner`,style:boxSt,children:[sl.prevTxt&&(0,$.jsx)(`p`,{className:`nx-lyr-anim-prev max-w-full line-clamp-2`,style:{...(nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!1,`fs`):{}),opacity:0.54},children:sl.prevTxt},`fp-`+rk),sl.curTxt?(0,$.jsxs)($.Fragment,{children:[rule&&(nxLyrPr.id===`roman`||nxLyrPr.id===`blade-runner`)&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule nx-lyr-rule-anim`,style:{background:rule}},`fr1-`+rk),(0,$.jsx)(`p`,{className:`nx-lyr-anim-cur max-w-full break-words`,style:nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!0,`fs`):{},children:nxLyrPr.id===`mono`?`▸ `+sl.curTxt:sl.curTxt},`fc-`+rk),rule&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule nx-lyr-rule-anim`,style:{background:rule}},`fr2-`+rk)]}):(0,$.jsx)(`p`,{className:`font-mono text-sm uppercase tracking-[0.25em]`,style:{color:nxLyrStyle.color,opacity:0.8},children:`♪`}),sl.nextTxt&&(0,$.jsx)(`p`,{className:`nx-lyr-anim-next max-w-full line-clamp-2`,style:{...(nxLyrApi?nxLyrApi.lineCss(nxLyrStyle,!1,`fs`):{}),opacity:0.62},children:sl.nextTxt},`fn-`+rk),sl.scale>0&&(0,$.jsx)(`div`,{className:`nx-lyr-prog-track`,children:(0,$.jsx)(`div`,{className:`nx-lyr-prog-fill`,style:{transform:`scaleX(`+sl.scale.toFixed(4)+`)`,backgroundColor:nxLyrStyle.color}})})]})})},' +
+    'nxRenderLyrStyleModal=()=>{if(!nxLyrStyleOpen||!nxLyrApi)return null;let sl=nxGetLyricSlice(),pvPrev=(sl&&sl.prevTxt)||`In the neon rain we stand`,pvCur=(sl&&sl.curTxt)||(sl&&sl.list&&sl.list[0])||nxLyrPr.sample||`Lost inside the midnight signal`,pvNext=(sl&&sl.nextTxt)||`Echoes fading through the haze`,rule=nxLyrApi.ruleBg(nxLyrStyle),acc=nxLyrStyle.color,offVal=nxGetOffset(),offLbl=(offVal>0?`+`:``)+offVal.toFixed(1)+`s`;return(0,$.jsx)(`div`,{className:`nx-lyr-modal-bg`,onClick:e=>{e.stopPropagation(),nxSetLyrStyleOpen(!1)},role:`dialog`,"aria-modal":`true`,"aria-label":`Lyrics Style Studio`,children:(0,$.jsxs)(`div`,{className:`nx-lyr-modal-card`,onClick:e=>e.stopPropagation(),children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between border-b border-white/10 px-4 py-3`,children:[(0,$.jsxs)(`div`,{className:`min-w-0`,children:[(0,$.jsx)(`h3`,{className:`text-sm font-bold tracking-wide text-white`,children:`Lyrics Style Studio`}),(0,$.jsx)(`p`,{className:`text-[11px] text-zinc-400`,children:`Writing style, color, glow & timing sync`})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetLyrStyleOpen(!1),"aria-label":`Close style studio`,className:`flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-white`,children:(0,$.jsx)(nn,{className:`h-4 w-4`})})]}),(0,$.jsxs)(`div`,{className:`steady-scroll flex-1 space-y-4 overflow-y-auto px-4 py-3.5`,children:[(0,$.jsxs)(`div`,{className:`relative flex min-h-[118px] flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl border border-white/15 p-4 text-center`,style:{background:`radial-gradient(circle at 50% 35%, rgba(${nxLyrApi.hexRgb(acc)},0.22), rgba(5,8,14,0.96) 72%)`},children:[(0,$.jsx)(`p`,{className:`max-w-full truncate`,style:{...nxLyrApi.lineCss(nxLyrStyle,!1,`prev`),opacity:0.55},children:pvPrev}),rule&&(nxLyrPr.id===`roman`||nxLyrPr.id===`blade-runner`)&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule`,style:{background:rule}}),(0,$.jsx)(`p`,{className:`max-w-full break-words`,style:nxLyrApi.lineCss(nxLyrStyle,!0,`prev`),children:nxLyrPr.id===`mono`?`▸ `+pvCur:pvCur}),rule&&(0,$.jsx)(`span`,{className:`nx-lyr-active-rule`,style:{background:rule}}),(0,$.jsx)(`p`,{className:`max-w-full truncate`,style:{...nxLyrApi.lineCss(nxLyrStyle,!1,`prev`),opacity:0.65},children:pvNext})]}),aa&&(0,$.jsxs)(`div`,{className:`space-y-1.5 rounded-xl border border-white/12 bg-white/[0.04] p-3`,children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between`,children:[(0,$.jsx)(`span`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Timing vs Singer`}),(0,$.jsx)(`span`,{className:`font-mono text-[11px] font-bold`,style:{color:offVal!==0?acc:`#a1a1aa`},children:offLbl})]}),(0,$.jsx)(`p`,{className:`text-[10px] text-zinc-400`,children:`Lyrics too fast? Tap − to wait for the singer.`}),(0,$.jsx)(`div`,{className:`flex flex-wrap gap-1 pt-0.5`,children:[[-2,`-2s`],[-1,`-1s`],[-0.5,`-.5s`],[0,`0s`],[0.5,`+.5s`],[1,`+1s`],[2,`+2s`]].map(([dl,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxNudgeOffset(dl),"data-active":dl===0&&Math.abs(offVal)<0.01?`true`:`false`,className:`nx-lyr-seg-btn`,style:{minHeight:`32px`,fontSize:`10px`},children:lbl},String(dl)))})]}),(0,$.jsxs)(`div`,{className:`space-y-2`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Writing Style`}),(0,$.jsx)(`div`,{className:`nx-lyr-style-grid`,children:nxLyrApi.STYLES.map(st=>(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({fontStyle:st.id}),"data-active":nxLyrStyle.fontStyle===st.id?`true`:`false`,className:`nx-lyr-style-btn`,style:{"--nx-lyr-sel":acc},children:[(0,$.jsx)(`span`,{className:`w-full truncate text-[12px] leading-tight`,style:{fontFamily:st.font,letterSpacing:st.track,textTransform:st.upper?`uppercase`:`none`,fontWeight:st.weight,color:nxLyrStyle.fontStyle===st.id?acc:`#f4f4f5`},children:st.name}),(0,$.jsx)(`span`,{className:`text-[10px] text-zinc-400`,children:st.desc})]},st.id))})]}),(0,$.jsxs)(`div`,{className:`space-y-2`,children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between`,children:[(0,$.jsx)(`span`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Lyric Color`}),(0,$.jsx)(`span`,{className:`font-mono text-[10px] uppercase text-zinc-300`,children:nxLyrStyle.color})]}),(0,$.jsxs)(`div`,{className:`flex flex-wrap items-center gap-2`,children:[nxLyrApi.COLORS.map(c=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({color:c.hex}),title:c.name,"aria-label":c.name,"data-active":nxLyrStyle.color.toLowerCase()===c.hex.toLowerCase()?`true`:`false`,className:`nx-lyr-swatch`,style:{backgroundColor:c.hex,"--sw-col":c.hex}},c.hex)),(0,$.jsxs)(`label`,{title:`Custom color picker`,className:`relative flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-2.5 text-[10px] font-bold text-white hover:bg-white/15`,children:[(0,$.jsx)(`span`,{children:`Custom`}),(0,$.jsx)(`input`,{type:`color`,value:nxLyrStyle.color,onChange:e=>nxUpdateLyrStyle({color:e.target.value}),className:`h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0`})]})]})]}),(0,$.jsxs)(`div`,{className:`grid grid-cols-2 gap-3`,children:[(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Text Size`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`sm`,`S`],[`md`,`M`],[`lg`,`L`],[`xl`,`XL`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({size:id}),"data-active":nxLyrStyle.size===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]}),(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Neon Glow`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`off`,`Off`],[`soft`,`Soft`],[`strong`,`Max`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({glow:id}),"data-active":nxLyrStyle.glow===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]})]}),(0,$.jsxs)(`div`,{className:`grid grid-cols-2 gap-3`,children:[(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Letter Case`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`auto`,`Auto`],[`on`,`ABC`],[`off`,`Abc`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({uppercase:id}),"data-active":nxLyrStyle.uppercase===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]}),(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Slant`}),(0,$.jsxs)(`div`,{className:`flex gap-1`,children:[(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({italic:!1}),"data-active":!nxLyrStyle.italic?`true`:`false`,className:`nx-lyr-seg-btn`,children:`Normal`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({italic:!0}),"data-active":nxLyrStyle.italic?`true`:`false`,className:`nx-lyr-seg-btn italic`,children:`Italic`})]})]})]}),(0,$.jsxs)(`div`,{className:`grid grid-cols-2 gap-3`,children:[(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Backdrop`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`none`,`None`],[`subtle`,`Soft`],[`dark`,`Dark`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({backdrop:id}),"data-active":nxLyrStyle.backdrop===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]}),(0,$.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,$.jsx)(`div`,{className:`text-[10px] font-bold uppercase tracking-widest text-zinc-400`,children:`Art Position`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[[`upper`,`Top`],[`center`,`Mid`],[`lower`,`Low`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxUpdateLyrStyle({position:id}),"data-active":nxLyrStyle.position===id?`true`:`false`,className:`nx-lyr-seg-btn`,children:lbl},id))})]})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxToggleArtLyrics(),className:`flex w-full items-center justify-between rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-left text-xs font-semibold text-zinc-100 hover:bg-white/10`,children:[(0,$.jsx)(`span`,{children:`Show lyrics on Artwork & Complete Artwork`}),(0,$.jsx)(`span`,{className:`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${nxArtLyrics?`bg-cyan-500/25 text-cyan-200 border border-cyan-400/50`:`bg-zinc-800 text-zinc-400 border border-zinc-700`}`,children:nxArtLyrics?`ON`:`OFF`})]})]}),(0,$.jsxs)(`div`,{className:`flex items-center justify-between gap-2 border-t border-white/10 px-4 py-3`,children:[(0,$.jsx)(`button`,{type:`button`,onClick:nxResetLyrStyle,className:`min-h-[38px] rounded-xl border border-white/15 px-3.5 text-xs font-semibold text-zinc-300 hover:bg-white/10`,children:`Reset`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetLyrStyleOpen(!1),className:`min-h-[38px] flex-1 rounded-xl px-4 text-xs font-bold text-zinc-950`,style:{backgroundColor:acc},children:`Done`})]})]})})};';
   html = html.slice(0, helper94Start) + helper94Patch + html.slice(helper94End);
 
   // 94c. Complete Artwork (Jn) — place nxRenderFsLyrics() OUTSIDE the Yn-controlled HUD container so tapping HUD NEVER hides lyrics!
