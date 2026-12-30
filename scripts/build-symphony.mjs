@@ -6066,6 +6066,69 @@ html[data-nx-console="on"] .nx-lyr-overlay,html[data-nx-hud="on"] .nx-lyr-overla
   if (!html.includes(modalMountOrig)) throw new Error('Missing Step 94 modal mount anchor');
   html = html.replace(modalMountOrig, modalMountPatch);
 
+  // Step 95: Preserve full artwork sharpness & contrast in Complete Artwork + higher custom cover resolution cap
+  const fsArtCss = `<style id="nexus-fs-art-quality-css">
+.nx-fs-art-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;opacity:0.34;transform:scale(1.1);filter:blur(26px) saturate(1.2);pointer-events:none;user-select:none;}
+html[data-nx-bg="oled"] .nx-fs-art-bg,html[data-nx-bg="oled-hc"] .nx-fs-art-bg{display:none!important;}
+.nx-fs-art-main{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;user-select:none;}
+.nx-fs-art-img-fit{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;object-position:center;user-select:none;}
+.nx-fs-art-img-fill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;user-select:none;}
+</style>`;
+  const fsArtHeadIdx = html.indexOf('</head>');
+  if (fsArtHeadIdx === -1) throw new Error('Missing </head> for Step 95 CSS');
+  html = html.slice(0, fsArtHeadIdx) + fsArtCss + html.slice(fsArtHeadIdx);
+
+  // 95a. Add persisted Sharp Fit / Fill mode state (default: 'fit' so zero cropping / zero blurry over-zoom)
+  const fsFitStateOrig = '[nxLyrOffVer,nxSetLyrOffVer]=(0,L.useState)(0),';
+  const fsFitStatePatch =
+    fsFitStateOrig +
+    '[nxFsArtFit,nxSetFsArtFit]=(0,L.useState)(()=>{try{return localStorage.getItem(`nexus_fs_art_fit_v1`)===`fill`?`fill`:`fit`}catch{return`fit`}}),';
+  if (!html.includes(fsFitStateOrig)) throw new Error('Missing Step 95 state anchor');
+  html = html.replace(fsFitStateOrig, fsFitStatePatch);
+
+  // 95b. Add toggle helper next to nxToggleArtLyrics
+  const fsFitHelperOrig =
+    'nxToggleArtLyrics=()=>nxSetArtLyrics(prev=>{let next=!prev;try{localStorage.setItem(`nexus_artwork_lyrics_v1`,next?`1`:`0`)}catch{}return next}),';
+  const fsFitHelperPatch =
+    fsFitHelperOrig +
+    'nxToggleFsArtFit=()=>nxSetFsArtFit(prev=>{let next=prev===`fit`?`fill`:`fit`;try{localStorage.setItem(`nexus_fs_art_fit_v1`,next)}catch{}return next}),';
+  if (!html.includes(fsFitHelperOrig)) throw new Error('Missing Step 95 helper anchor');
+  html = html.replace(fsFitHelperOrig, fsFitHelperPatch);
+
+  // 95c. Complete Artwork (Jn): crisp full-frame Sharp Fit (object-contain) + subtle ambient backdrop + edge-only scrim tied to Yn
+  const fsJnOrig =
+    'className:`nexus-hud-fs-root relative flex flex-1 flex-col overflow-hidden bg-zinc-950 text-white select-none`,children:[!ir&&oa.coverUrl?(0,$.jsx)(`img`,{src:oa.coverUrl,alt:oa.title,referrerPolicy:`no-referrer`,className:`absolute inset-0 h-full w-full object-cover select-none`}):(0,$.jsx)(`div`,{className:`absolute inset-0 flex items-center justify-center bg-gradient-to-b from-zinc-900 via-[#0d0d12] to-black`,children:(0,$.jsx)(_t,{className:`h-24 w-24 text-zinc-700/60`})}),(0,$.jsx)(`div`,{"aria-hidden":`true`,className:`pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/25 to-black/80`}),';
+  const fsJnPatch =
+    'className:`nexus-hud-fs-root relative flex flex-1 flex-col overflow-hidden bg-black text-white select-none`,children:[!ir&&oa.coverUrl?nxFsArtFit===`fit`?(0,$.jsxs)($.Fragment,{children:[(0,$.jsx)(`img`,{src:oa.coverUrl,alt:``,"aria-hidden":`true`,decoding:`async`,referrerPolicy:`no-referrer`,className:`nx-fs-art-bg`}),(0,$.jsx)(`div`,{className:`nx-fs-art-main`,children:(0,$.jsx)(`img`,{src:oa.coverUrl,alt:oa.title,referrerPolicy:`no-referrer`,className:`nx-fs-art-img-fit`})})]}):(0,$.jsx)(`img`,{src:oa.coverUrl,alt:oa.title,referrerPolicy:`no-referrer`,className:`nx-fs-art-img-fill`}):(0,$.jsx)(`div`,{className:`absolute inset-0 flex items-center justify-center bg-gradient-to-b from-zinc-900 via-[#0d0d12] to-black`,children:(0,$.jsx)(_t,{className:`h-24 w-24 text-zinc-700/60`})}),(0,$.jsx)(`div`,{"aria-hidden":`true`,className:`pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/55 to-transparent transition-opacity duration-200 ${Yn?`opacity-100`:`opacity-0`}`}),(0,$.jsx)(`div`,{"aria-hidden":`true`,className:`pointer-events-none absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-black/80 via-black/35 to-transparent transition-opacity duration-200 ${Yn?`opacity-100`:`opacity-0`}`}),';
+  if (!html.includes(fsJnOrig)) throw new Error('Missing Step 95 Jn artwork anchor');
+  html = html.replace(fsJnOrig, fsJnPatch);
+
+  // 95d. Add Artwork View (Sharp Fit / Fill) toggle inside Complete Artwork NEXUS #1 menu
+  const fsMenuFitOrig =
+    'children:[(0,$.jsxs)(`span`,{className:`flex items-center gap-2.5`,children:[(0,$.jsx)(St,{className:`h-4 w-4`,style:{color:nxLyrStyle.color}}),(0,$.jsx)(`span`,{children:`Lyrics Style & Color`})]}),(0,$.jsx)(`span`,{className:`truncate text-[10px] font-semibold`,style:{color:nxLyrStyle.color},children:nxLyrPr.name})]}),';
+  const fsMenuFitPatch =
+    fsMenuFitOrig +
+    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{tr(!1),nxToggleFsArtFit()},className:`flex min-h-[38px] w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsxs)(`span`,{className:`flex items-center gap-2.5`,children:[(0,$.jsx)(ft,{className:`h-4 w-4 text-emerald-300`}),(0,$.jsx)(`span`,{children:`Artwork View`})]}),(0,$.jsx)(`span`,{className:`font-mono text-[10px] font-bold text-emerald-300`,children:nxFsArtFit===`fit`?`FIT`:`FILL`})]}),';
+  if (!html.includes(fsMenuFitOrig)) throw new Error('Missing Step 95 FS menu anchor');
+  html = html.replace(fsMenuFitOrig, fsMenuFitPatch);
+
+  // 95e. Raise custom artwork normalizer (Dw) cap from 1080px / 768KB / 0.9 to 2048px / 2MB / 0.94 so high-res art stays sharp full-screen
+  const dwDefOrig = 'let __cap=Math.min(t||1080,1080),__ab=await e.arrayBuffer()';
+  const dwDefPatch = 'let __cap=Math.min(t||2048,2048),__ab=await e.arrayBuffer()';
+  if (!html.includes(dwDefOrig)) throw new Error('Missing Step 95 Dw def anchor');
+  html = html.replace(dwDefOrig, dwDefPatch);
+
+  const dwRawOrig = 'if(__raw.byteLength<=786432&&(__mime===`image/jpeg`||__mime===`image/png`))';
+  const dwRawPatch = 'if(__raw.byteLength<=2097152&&(__mime===`image/jpeg`||__mime===`image/png`))';
+  if (!html.includes(dwRawOrig)) throw new Error('Missing Step 95 Dw raw cap anchor');
+  html = html.replace(dwRawOrig, dwRawPatch);
+
+  html = html.replace('l.toBlob(b=>res(b),`image/jpeg`,.9)', 'l.toBlob(b=>res(b),`image/jpeg`,.94)');
+  html = html.replace('l.toDataURL(`image/jpeg`,.9)', 'l.toDataURL(`image/jpeg`,.94)');
+  html = html.replace('Dw(e,1080)', 'Dw(e,2048)');
+  html = html.replace('Dw(__srcIn,1080)', 'Dw(__srcIn,2048)');
+  html = html.replace('Dw(d,1080)', 'Dw(d,2048)');
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
