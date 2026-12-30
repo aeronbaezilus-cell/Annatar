@@ -533,15 +533,31 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     try {
-      try { session.defaultSession.setPermissionCheckHandler(() => true); } catch {}
+      try {
+        session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
+          if (
+            permission === 'audioCapture' ||
+            permission === 'microphone' ||
+            permission === 'speech-recognition'
+          ) {
+            return false;
+          }
+          return true;
+        });
+      } catch {}
       session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
         if (
-          permission === 'persistent-storage' ||
-          permission === 'storage-access' ||
-          permission === 'media' ||
           permission === 'audioCapture' ||
           permission === 'microphone' ||
           permission === 'speech-recognition'
+        ) {
+          callback(false);
+          return;
+        }
+        if (
+          permission === 'persistent-storage' ||
+          permission === 'storage-access' ||
+          permission === 'media'
         ) {
           callback(true);
           return;

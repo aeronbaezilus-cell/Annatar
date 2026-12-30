@@ -4361,18 +4361,7 @@ async function main() {
   if (!html.includes(subHeadOrig)) throw new Error('Missing Step 81 Subtitles modal Live CC hook');
   html = html.replace(subHeadOrig, subHeadPatch);
 
-  // Step 82: Add Voice & microphone permission row inside THE RECONING OF ALL THINGS (vT) permissions modal
-  const vtStateOrig = 'let C=(0,L.useRef)(null),w=(0,L.useRef)(null),T=(0,L.useRef)(null);if(!e)return null;';
-  const vtStatePatch =
-    'let C=(0,L.useRef)(null),w=(0,L.useRef)(null),T=(0,L.useRef)(null),[nxVoicePerm,nxSetVoicePerm]=(0,L.useState)(()=>(typeof window<`u`&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.getVoicePermissionState)?window.__NEXUS_HUB__.getVoicePermissionState():`prompt`);(0,L.useEffect)(()=>{let onVp=ev=>{try{nxSetVoicePerm((ev&&ev.detail&&ev.detail.state)||((window.__NEXUS_HUB__&&window.__NEXUS_HUB__.getVoicePermissionState)?window.__NEXUS_HUB__.getVoicePermissionState():`prompt`))}catch{}};window.addEventListener(`nexus:voice-perm-updated`,onVp);if(e&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.checkVoicePermission){window.__NEXUS_HUB__.checkVoicePermission().then(st=>{if(st)nxSetVoicePerm(st)}).catch(()=>{})}return()=>window.removeEventListener(`nexus:voice-perm-updated`,onVp)},[e]);if(!e)return null;';
-  if (!html.includes(vtStateOrig)) throw new Error('Missing Step 82 vT state hook');
-  html = html.replace(vtStateOrig, vtStatePatch);
-
-  const vtOverlayOrig = 'Display over other apps`}),(0,$.jsx)(`p`,{className:`text-xs text-zinc-400`,children:n.displayOverOtherApps?`Floating mini-player overlay active across other apps`:`Tap to grant overlay access & float player controls`})]})]}),(0,$.jsx)(`span`,{className:`h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors ${n.displayOverOtherApps?`bg-amber-300`:`bg-zinc-700`}`,children:(0,$.jsx)(`span`,{className:`block h-5 w-5 rounded-full bg-zinc-950 transition-transform ${n.displayOverOtherApps?`translate-x-5`:`translate-x-0`}`})})]}),';
-  const vtVoiceRow =
-    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{let hub=window.__NEXUS_HUB__;if(!hub)return;if(nxVoicePerm===`denied`&&hub.openVoiceAppSettings){hub.openVoiceAppSettings().then(ok=>{if(!ok&&hub.requestVoicePermission)hub.requestVoicePermission()}).catch(()=>{hub.requestVoicePermission&&hub.requestVoicePermission()})}else if(hub.requestVoicePermission){hub.requestVoicePermission()}},className:`flex w-full min-h-[56px] items-center justify-between gap-4 rounded-xl px-2 py-2 text-left hover:bg-zinc-900/70`,children:[(0,$.jsxs)(`div`,{className:`flex items-center gap-4`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-5 w-5 shrink-0 text-zinc-300`,children:[(0,$.jsx)(`path`,{d:`M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z`}),(0,$.jsx)(`path`,{d:`M19 10v2a7 7 0 0 1-14 0v-2`}),(0,$.jsx)(`line`,{x1:12,y1:19,x2:12,y2:23}),(0,$.jsx)(`line`,{x1:8,y1:23,x2:16,y2:23})]}),(0,$.jsxs)(`div`,{children:[(0,$.jsx)(`p`,{className:`text-base text-zinc-100`,children:`Voice & microphone`}),(0,$.jsx)(`p`,{className:`text-xs text-zinc-400`,children:nxVoicePerm===`granted`?`Allowed for Live Captions & speech recognition`:nxVoicePerm===`denied`?`Blocked — tap to request or open app settings`:`Tap to allow microphone & voice access`})]})]}),(0,$.jsx)(`span`,{className:`h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors ${nxVoicePerm===`granted`?`bg-amber-300`:`bg-zinc-700`}`,children:(0,$.jsx)(`span`,{className:`block h-5 w-5 rounded-full bg-zinc-950 transition-transform ${nxVoicePerm===`granted`?`translate-x-5`:`translate-x-0`}`})})]}),';
-  if (!html.includes(vtOverlayOrig)) throw new Error('Missing Step 82 vT Display over other apps hook');
-  html = html.replace(vtOverlayOrig, vtOverlayOrig + vtVoiceRow);
+  // Step 82: Voice & microphone permission row intentionally removed (no microphone permission requested)
 
   // Step 83: Full .ogg/.oga audio recognition, playback fallback (FFmpeg when native audio/ogg unsupported), and visible format badge (OGG, MP3, FLAC, etc.) in Song Player
   // 83a. Include application/ogg & application/x-ogg in accept list (q7) and e9() category helper
@@ -6066,68 +6055,409 @@ html[data-nx-console="on"] .nx-lyr-overlay,html[data-nx-hud="on"] .nx-lyr-overla
   if (!html.includes(modalMountOrig)) throw new Error('Missing Step 94 modal mount anchor');
   html = html.replace(modalMountOrig, modalMountPatch);
 
-  // Step 95: Preserve full artwork sharpness & contrast in Complete Artwork + higher custom cover resolution cap
-  const fsArtCss = `<style id="nexus-fs-art-quality-css">
-.nx-fs-art-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;opacity:0.34;transform:scale(1.1);filter:blur(26px) saturate(1.2);pointer-events:none;user-select:none;}
-html[data-nx-bg="oled"] .nx-fs-art-bg,html[data-nx-bg="oled-hc"] .nx-fs-art-bg{display:none!important;}
-.nx-fs-art-main{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;user-select:none;}
-.nx-fs-art-img-fit{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;object-position:center;user-select:none;}
-.nx-fs-art-img-fill{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;user-select:none;}
+  // Step 95: Full Notepad & To-do experience alongside Artists & Albums (no mic, localStorage + Backup safe)
+  const notesCss = `<style id="nexus-notes-css">
+.nx-np-root{display:flex;flex-direction:column;height:100%;min-height:0;background:#000000;color:#f4f4f5;position:relative;}
+.nx-np-scroll{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;}
+.nx-np-header-btn{display:inline-flex;align-items:center;gap:8px;font-size:24px;font-weight:700;letter-spacing:-0.02em;color:#f4f4f5;background:transparent;border:0;padding:4px 0;cursor:pointer;}
+.nx-np-search-wrap{display:flex;align-items:center;gap:10px;border-radius:16px;background:#1a1a1c;padding:11px 14px;border:1px solid rgba(255,255,255,0.04);}
+.nx-np-search{flex:1;min-width:0;background:transparent;border:0;outline:none;color:#f4f4f5;font-size:15px;}
+.nx-np-search::placeholder{color:#8e8e93;}
+.nx-np-card{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;border-radius:20px;background:#1a1a1c;padding:18px 18px;text-align:left;border:1px solid rgba(255,255,255,0.04);cursor:pointer;transition:background-color 120ms ease;}
+.nx-np-card:active,.nx-np-card:hover{background:#232327;}
+.nx-np-thumb{width:64px;height:64px;border-radius:14px;object-fit:cover;flex-shrink:0;background:#0d0d0f;border:1px solid rgba(255,255,255,0.08);}
+.nx-np-folder-menu{position:absolute;left:16px;top:52px;z-index:45;min-width:210px;max-width:290px;border-radius:16px;background:#1f1f23;border:1px solid rgba(255,255,255,0.12);box-shadow:0 16px 40px rgba(0,0,0,0.75);padding:6px;overflow:hidden;}
+.nx-np-menu-item{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border-radius:11px;padding:10px 12px;font-size:14px;color:#e4e4e7;text-align:left;background:transparent;border:0;cursor:pointer;}
+.nx-np-menu-item:hover,.nx-np-menu-item[data-active="true"]{background:rgba(59,130,246,0.16);color:#93c5fd;}
+.nx-np-fab{position:absolute;right:20px;bottom:78px;z-index:35;width:58px;height:58px;border-radius:9999px;background:#2a2a2e;color:#3b82f6;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,0.08);box-shadow:0 10px 28px rgba(0,0,0,0.65);cursor:pointer;transition:transform 120ms ease,background-color 120ms ease;}
+.nx-np-fab:active{transform:scale(0.93);background:#34343a;}
+.nx-np-botbar{display:flex;align-items:center;justify-content:space-around;height:62px;flex-shrink:0;background:#0a0a0c;border-top:1px solid rgba(255,255,255,0.07);}
+.nx-np-bottab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:96px;padding:6px 12px;font-size:11px;font-weight:600;color:#8e8e93;background:transparent;border:0;cursor:pointer;}
+.nx-np-bottab[data-active="true"]{color:#3b82f6;}
+.nx-np-editor{position:fixed;inset:0;z-index:94;display:flex;flex-direction:column;background:#141414;color:#f4f4f5;contain:layout style paint;}
+.nx-np-ed-top{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 10px 0 8px;flex-shrink:0;}
+.nx-np-ed-ic{display:flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:9999px;color:#e4e4e7;background:transparent;border:0;cursor:pointer;}
+.nx-np-ed-ic:disabled{opacity:0.32;cursor:default;}
+.nx-np-ed-ic:not(:disabled):active,.nx-np-ed-ic:not(:disabled):hover{background:rgba(255,255,255,0.09);}
+.nx-np-folder-pill{display:inline-flex;align-items:center;gap:7px;border-radius:9999px;border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.03);padding:6px 14px;font-size:13px;font-weight:500;color:#d4d4d8;cursor:pointer;}
+.nx-np-title{width:100%;background:transparent;border:0;outline:none;color:#ffffff;font-size:26px;font-weight:600;line-height:1.25;padding:6px 0 4px;caret-color:#3b82f6;}
+.nx-np-title::placeholder{color:#71717a;}
+.nx-np-body{width:100%;min-height:240px;flex:1;background:transparent;border:0;outline:none;resize:none;color:#e4e4e7;line-height:1.6;padding:8px 0 28px;caret-color:#3b82f6;}
+.nx-np-body::placeholder{color:#71717a;}
+.nx-np-toolbar{display:flex;align-items:center;justify-content:space-around;height:58px;flex-shrink:0;background:#141414;border-top:1px solid rgba(255,255,255,0.07);padding-bottom:env(safe-area-inset-bottom,0px);}
+.nx-np-tool{display:flex;align-items:center;justify-content:center;width:48px;height:44px;border-radius:12px;color:#d4d4d8;background:transparent;border:0;cursor:pointer;}
+.nx-np-tool:hover,.nx-np-tool:active,.nx-np-tool[data-active="true"]{color:#3b82f6;background:rgba(59,130,246,0.12);}
+.nx-np-subbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;background:#1c1c1f;border-top:1px solid rgba(255,255,255,0.09);flex-shrink:0;}
+.nx-np-seg{border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:rgba(255,255,255,0.04);color:#d4d4d8;padding:6px 11px;font-size:12px;font-weight:600;cursor:pointer;}
+.nx-np-seg[data-active="true"]{border-color:#3b82f6;background:rgba(59,130,246,0.22);color:#93c5fd;}
+.nx-np-todo-row{display:flex;align-items:center;gap:12px;border-radius:18px;background:#1a1a1c;padding:14px 16px;border:1px solid rgba(255,255,255,0.04);}
+.nx-np-chk{width:22px;height:22px;border-radius:9999px;border:2px solid #71717a;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:transparent;cursor:pointer;color:#ffffff;padding:0;}
+.nx-np-chk[data-done="true"]{background:#3b82f6;border-color:#3b82f6;}
+.nx-np-menu-bg{position:fixed;inset:0;z-index:96;background:transparent;}
+.nx-np-ed-menu{position:fixed;right:12px;top:52px;z-index:97;min-width:196px;border-radius:16px;background:#1f1f23;border:1px solid rgba(255,255,255,0.14);box-shadow:0 16px 40px rgba(0,0,0,0.8);padding:6px;}
+.nx-np-media-sec{margin-bottom:14px;display:flex;flex-direction:column;gap:8px;}
+.nx-np-media-hdr{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#8e8e93;padding:0 2px;}
+.nx-np-media-row{display:flex;align-items:center;gap:11px;border-radius:14px;background:#1f1f23;border:1px solid rgba(255,255,255,0.07);padding:8px 10px;transition:background-color 120ms ease,border-color 120ms ease;}
+.nx-np-media-row[data-playing="true"]{border-color:rgba(59,130,246,0.55);background:rgba(59,130,246,0.12);}
+.nx-np-media-play{display:flex;min-width:0;flex:1;align-items:center;gap:11px;background:transparent;border:0;padding:0;text-align:left;cursor:pointer;color:inherit;}
+.nx-np-mthumb{width:44px;height:44px;border-radius:10px;background:#0d0d0f;border:1px solid rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;position:relative;color:#a1a1aa;}
+.nx-np-mthumb-vid{width:62px;height:40px;border-radius:9px;}
+.nx-np-mthumb img{width:100%;height:100%;object-fit:cover;display:block;}
+.nx-np-mthumb-ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.36);color:#ffffff;}
+.nx-np-media-rm{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9999px;background:transparent;border:0;color:#8e8e93;cursor:pointer;flex-shrink:0;font-size:18px;line-height:1;}
+.nx-np-media-rm:hover,.nx-np-media-rm:active{background:rgba(255,255,255,0.09);color:#f4f4f5;}
+.nx-np-picker-bg{position:fixed;inset:0;z-index:98;background:rgba(0,0,0,0.72);display:flex;align-items:flex-end;justify-content:center;}
+@media (min-width:640px){.nx-np-picker-bg{align-items:center;padding:20px;}}
+.nx-np-picker{width:100%;max-width:560px;height:82vh;max-height:700px;display:flex;flex-direction:column;border-radius:24px 24px 0 0;background:#161618;border:1px solid rgba(255,255,255,0.12);overflow:hidden;color:#f4f4f5;}
+@media (min-width:640px){.nx-np-picker{border-radius:24px;height:76vh;}}
+.nx-np-ptabs{display:flex;gap:6px;padding:4px;border-radius:14px;background:#0d0d0f;border:1px solid rgba(255,255,255,0.06);}
+.nx-np-ptab{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;padding:8px 10px;font-size:13px;font-weight:600;color:#a1a1aa;background:transparent;border:0;cursor:pointer;}
+.nx-np-ptab[data-active="true"]{background:#252529;color:#ffffff;}
+.nx-np-prow{display:flex;align-items:center;gap:11px;width:100%;border-radius:14px;padding:9px 10px;background:transparent;border:1px solid transparent;text-align:left;cursor:pointer;color:inherit;}
+.nx-np-prow:hover,.nx-np-prow:active{background:rgba(255,255,255,0.06);}
+.nx-np-prow[data-added="true"]{background:rgba(59,130,246,0.12);border-color:rgba(59,130,246,0.34);}
+.nx-np-pchk{width:26px;height:26px;border-radius:9999px;border:1.5px solid #52525b;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#d4d4d8;font-size:15px;font-weight:600;}
+.nx-np-pchk[data-added="true"]{background:#3b82f6;border-color:#3b82f6;color:#ffffff;}
 </style>`;
-  const fsArtHeadIdx = html.indexOf('</head>');
-  if (fsArtHeadIdx === -1) throw new Error('Missing </head> for Step 95 CSS');
-  html = html.slice(0, fsArtHeadIdx) + fsArtCss + html.slice(fsArtHeadIdx);
+  const notesHeadIdx = html.indexOf('</head>');
+  if (notesHeadIdx === -1) throw new Error('Missing </head> for Step 95 Notes CSS');
+  html = html.slice(0, notesHeadIdx) + notesCss + html.slice(notesHeadIdx);
 
-  // 95a. Add persisted Sharp Fit / Fill mode state (default: 'fit' so zero cropping / zero blurry over-zoom)
-  const fsFitStateOrig = '[nxLyrOffVer,nxSetLyrOffVer]=(0,L.useState)(0),';
-  const fsFitStatePatch =
-    fsFitStateOrig +
-    '[nxFsArtFit,nxSetFsArtFit]=(0,L.useState)(()=>{try{return localStorage.getItem(`nexus_fs_art_fit_v1`)===`fill`?`fill`:`fit`}catch{return`fit`}}),';
-  if (!html.includes(fsFitStateOrig)) throw new Error('Missing Step 95 state anchor');
-  html = html.replace(fsFitStateOrig, fsFitStatePatch);
+  const notesJs = `<script id="nexus-notes-js">
+(function(){
+  var KEY = 'nexus_player_notes_v1';
+  var TODO_KEY = 'nexus_player_todos_v1';
+  var FOLD_KEY = 'nexus_player_note_folders_v1';
+  var _cache = null, _todoCache = null, _foldCache = null;
+  var _t1 = 0, _t2 = 0;
 
-  // 95b. Add toggle helper next to nxToggleArtLyrics
-  const fsFitHelperOrig =
-    'nxToggleArtLyrics=()=>nxSetArtLyrics(prev=>{let next=!prev;try{localStorage.setItem(`nexus_artwork_lyrics_v1`,next?`1`:`0`)}catch{}return next}),';
-  const fsFitHelperPatch =
-    fsFitHelperOrig +
-    'nxToggleFsArtFit=()=>nxSetFsArtFit(prev=>{let next=prev===`fit`?`fill`:`fit`;try{localStorage.setItem(`nexus_fs_art_fit_v1`,next)}catch{}return next}),';
-  if (!html.includes(fsFitHelperOrig)) throw new Error('Missing Step 95 helper anchor');
-  html = html.replace(fsFitHelperOrig, fsFitHelperPatch);
+  function normSongs(arr, legacyId, legacyTitle, legacyArtist){
+    var seen = {};
+    var out = [];
+    if (Array.isArray(arr)) {
+      for (var i = 0; i < arr.length && out.length < 30; i++) {
+        var sg = arr[i];
+        if (!sg || typeof sg.id !== 'string' || !sg.id || seen[sg.id]) continue;
+        seen[sg.id] = 1;
+        out.push({
+          id: sg.id,
+          title: typeof sg.title === 'string' ? sg.title : '',
+          artist: typeof sg.artist === 'string' ? sg.artist : '',
+          duration: typeof sg.duration === 'number' && isFinite(sg.duration) && sg.duration > 0 ? sg.duration : 0
+        });
+      }
+    }
+    if (!out.length && typeof legacyId === 'string' && legacyId) {
+      out.push({
+        id: legacyId,
+        title: typeof legacyTitle === 'string' ? legacyTitle : '',
+        artist: typeof legacyArtist === 'string' ? legacyArtist : '',
+        duration: 0
+      });
+    }
+    return out;
+  }
+  function normVideos(arr){
+    var seen = {};
+    var out = [];
+    if (Array.isArray(arr)) {
+      for (var i = 0; i < arr.length && out.length < 30; i++) {
+        var vd = arr[i];
+        if (!vd || typeof vd.id !== 'string' || !vd.id || seen[vd.id]) continue;
+        seen[vd.id] = 1;
+        out.push({
+          id: vd.id,
+          title: typeof vd.title === 'string' ? vd.title : '',
+          folder: typeof vd.folder === 'string' ? vd.folder : '',
+          duration: typeof vd.duration === 'number' && isFinite(vd.duration) && vd.duration > 0 ? vd.duration : 0
+        });
+      }
+    }
+    return out;
+  }
+  function normNote(n){
+    var legacyId = typeof n.trackId === 'string' ? n.trackId : '';
+    var legacyTitle = typeof n.trackTitle === 'string' ? n.trackTitle : '';
+    var legacyArtist = typeof n.trackArtist === 'string' ? n.trackArtist : '';
+    var songs = normSongs(n.songs, legacyId, legacyTitle, legacyArtist);
+    var videos = normVideos(n.videos);
+    return {
+      id: n.id,
+      title: typeof n.title === 'string' ? n.title : '',
+      body: typeof n.body === 'string' ? n.body : '',
+      folder: (typeof n.folder === 'string' && n.folder.trim()) ? n.folder.trim() : 'Untitled',
+      pinned: !!n.pinned,
+      images: Array.isArray(n.images) ? n.images.filter(function(u){ return typeof u === 'string' && u.length > 0; }).slice(0, 4) : [],
+      checklist: Array.isArray(n.checklist) ? n.checklist.filter(function(c){ return c && typeof c.id === 'string'; }).map(function(c){
+        return { id: c.id, text: typeof c.text === 'string' ? c.text : '', done: !!c.done };
+      }) : [],
+      songs: songs,
+      videos: videos,
+      reminderAt: typeof n.reminderAt === 'number' && n.reminderAt > 0 ? n.reminderAt : 0,
+      fontSize: n.fontSize === 'sm' || n.fontSize === 'lg' ? n.fontSize : 'md',
+      fontFamily: n.fontFamily === 'serif' || n.fontFamily === 'mono' ? n.fontFamily : 'sans',
+      trackId: songs[0] ? songs[0].id : '',
+      trackTitle: songs[0] ? songs[0].title : '',
+      trackArtist: songs[0] ? songs[0].artist : '',
+      createdAt: typeof n.createdAt === 'number' ? n.createdAt : Date.now(),
+      updatedAt: typeof n.updatedAt === 'number' ? n.updatedAt : Date.now()
+    };
+  }
+  function fmtDur(sec){
+    if (!sec || !isFinite(sec) || sec <= 0) return '';
+    var s = Math.floor(sec), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+    var p = function(v){ return v < 10 ? '0' + v : String(v); };
+    return h > 0 ? h + ':' + p(m) + ':' + p(r) : m + ':' + p(r);
+  }
+  function load(){
+    if (_cache) return _cache;
+    try {
+      var raw = localStorage.getItem(KEY);
+      var parsed = raw ? JSON.parse(raw) : [];
+      _cache = Array.isArray(parsed) ? parsed.filter(function(n){ return n && typeof n.id === 'string'; }).map(normNote) : [];
+    } catch (e) { _cache = []; }
+    return _cache;
+  }
+  function loadTodos(){
+    if (_todoCache) return _todoCache;
+    try {
+      var raw = localStorage.getItem(TODO_KEY);
+      var parsed = raw ? JSON.parse(raw) : [];
+      _todoCache = Array.isArray(parsed) ? parsed.filter(function(t){ return t && typeof t.id === 'string'; }).map(function(t){
+        return {
+          id: t.id,
+          text: typeof t.text === 'string' ? t.text : '',
+          done: !!t.done,
+          createdAt: typeof t.createdAt === 'number' ? t.createdAt : Date.now(),
+          updatedAt: typeof t.updatedAt === 'number' ? t.updatedAt : Date.now()
+        };
+      }) : [];
+    } catch (e) { _todoCache = []; }
+    return _todoCache;
+  }
+  function loadFolders(){
+    if (_foldCache) return _foldCache;
+    try {
+      var raw = localStorage.getItem(FOLD_KEY);
+      var parsed = raw ? JSON.parse(raw) : [];
+      var set = { 'Untitled': 1 };
+      var out = ['Untitled'];
+      if (Array.isArray(parsed)) parsed.forEach(function(f){
+        var nm = String(f || '').trim();
+        if (nm && !set[nm]) { set[nm] = 1; out.push(nm); }
+      });
+      load().forEach(function(n){
+        if (n.folder && !set[n.folder]) { set[n.folder] = 1; out.push(n.folder); }
+      });
+      _foldCache = out;
+    } catch (e) { _foldCache = ['Untitled']; }
+    return _foldCache;
+  }
+  function flush(){
+    if (_t1) { clearTimeout(_t1); _t1 = 0; }
+    if (_t2) { clearTimeout(_t2); _t2 = 0; }
+    if (_cache) try { localStorage.setItem(KEY, JSON.stringify(_cache)); } catch (e) {}
+    if (_todoCache) try { localStorage.setItem(TODO_KEY, JSON.stringify(_todoCache)); } catch (e) {}
+    if (_foldCache) try { localStorage.setItem(FOLD_KEY, JSON.stringify(_foldCache)); } catch (e) {}
+  }
+  function save(list, imm){
+    _cache = Array.isArray(list) ? list : [];
+    if (imm) { flush(); return; }
+    if (_t1) clearTimeout(_t1);
+    _t1 = setTimeout(function(){ _t1 = 0; try { localStorage.setItem(KEY, JSON.stringify(_cache)); } catch (e) {} }, 180);
+  }
+  function saveTodos(list, imm){
+    _todoCache = Array.isArray(list) ? list : [];
+    if (imm) { flush(); return; }
+    if (_t2) clearTimeout(_t2);
+    _t2 = setTimeout(function(){ _t2 = 0; try { localStorage.setItem(TODO_KEY, JSON.stringify(_todoCache)); } catch (e) {} }, 180);
+  }
+  function saveFolders(list){
+    var set = { 'Untitled': 1 };
+    var out = ['Untitled'];
+    (list || []).forEach(function(f){ var nm = String(f || '').trim(); if (nm && !set[nm]) { set[nm] = 1; out.push(nm); } });
+    _foldCache = out;
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify(_foldCache)); } catch (e) {}
+    return _foldCache;
+  }
+  function makeId(p){ return (p || 'n_') + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7); }
+  function sortNotes(list){
+    return list.slice().sort(function(a, b){
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      return (b.updatedAt || 0) - (a.updatedAt || 0);
+    });
+  }
+  function fmtListDate(ts){
+    if (!ts) return '';
+    var d = new Date(ts), now = new Date();
+    var sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+    if (sameDay) {
+      var h = d.getHours(), m = d.getMinutes(), ap = h >= 12 ? 'PM' : 'AM';
+      h = h % 12; if (h === 0) h = 12;
+      return h + ':' + (m < 10 ? '0' + m : m) + ' ' + ap;
+    }
+    var mo = d.getMonth() + 1, da = d.getDate();
+    if (d.getFullYear() === now.getFullYear()) return mo + '/' + da;
+    return mo + '/' + da + '/' + d.getFullYear();
+  }
+  function fmtFullDate(ts){
+    var d = new Date(ts || Date.now());
+    var mo = d.getMonth() + 1, da = d.getDate(), yr = d.getFullYear();
+    var h = d.getHours(), m = d.getMinutes(), ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12; if (h === 0) h = 12;
+    return mo + '/' + da + '/' + yr + ', ' + h + ':' + (m < 10 ? '0' + m : m) + ' ' + ap;
+  }
+  function toDatetimeLocal(ts){
+    if (!ts) return '';
+    var d = new Date(ts);
+    var p = function(n){ return n < 10 ? '0' + n : String(n); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function compressImage(file, cb){
+    try {
+      var rd = new FileReader();
+      rd.onload = function(){
+        var img = new Image();
+        img.onload = function(){
+          var maxDim = 720, w = img.naturalWidth || img.width || 1, h = img.naturalHeight || img.height || 1;
+          var sc = Math.min(1, maxDim / Math.max(w, h));
+          var cw = Math.max(1, Math.round(w * sc)), ch = Math.max(1, Math.round(h * sc));
+          var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+          var ctx = cv.getContext('2d');
+          if (!ctx) { cb(''); return; }
+          ctx.drawImage(img, 0, 0, cw, ch);
+          var out = '';
+          try { out = cv.toDataURL('image/jpeg', 0.72); } catch (e) { out = ''; }
+          cb(out);
+        };
+        img.onerror = function(){ cb(''); };
+        img.src = String(rd.result || '');
+      };
+      rd.onerror = function(){ cb(''); };
+      rd.readAsDataURL(file);
+    } catch (e) { cb(''); }
+  }
+  function fontCss(sz, fam){
+    var px = sz === 'sm' ? '14px' : sz === 'lg' ? '19px' : '16px';
+    var ff = fam === 'serif' ? '"Cormorant Garamond", Georgia, serif' : fam === 'mono' ? '"JetBrains Mono", monospace' : 'inherit';
+    return { fontSize: px, fontFamily: ff };
+  }
+  try {
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+  } catch (e) {}
+  window.__NX_NOTES__ = {
+    KEY: KEY, TODO_KEY: TODO_KEY, FOLD_KEY: FOLD_KEY,
+    load: load, save: save,
+    loadTodos: loadTodos, saveTodos: saveTodos,
+    loadFolders: loadFolders, saveFolders: saveFolders,
+    flush: flush, makeId: makeId, sortNotes: sortNotes,
+    fmtListDate: fmtListDate, fmtFullDate: fmtFullDate, fmtDur: fmtDur,
+    toDatetimeLocal: toDatetimeLocal, compressImage: compressImage,
+    fontCss: fontCss
+  };
+})();
+</script>`;
+  const notesJsIdx = html.indexOf('</head>');
+  html = html.slice(0, notesJsIdx) + notesJs + html.slice(notesJsIdx);
 
-  // 95c. Complete Artwork (Jn): crisp full-frame Sharp Fit (object-contain) + subtle ambient backdrop + edge-only scrim tied to Yn
-  const fsJnOrig =
-    'className:`nexus-hud-fs-root relative flex flex-1 flex-col overflow-hidden bg-zinc-950 text-white select-none`,children:[!ir&&oa.coverUrl?(0,$.jsx)(`img`,{src:oa.coverUrl,alt:oa.title,referrerPolicy:`no-referrer`,className:`absolute inset-0 h-full w-full object-cover select-none`}):(0,$.jsx)(`div`,{className:`absolute inset-0 flex items-center justify-center bg-gradient-to-b from-zinc-900 via-[#0d0d12] to-black`,children:(0,$.jsx)(_t,{className:`h-24 w-24 text-zinc-700/60`})}),(0,$.jsx)(`div`,{"aria-hidden":`true`,className:`pointer-events-none absolute inset-0 bg-gradient-to-b from-black/55 via-black/25 to-black/80`}),';
-  const fsJnPatch =
-    'className:`nexus-hud-fs-root relative flex flex-1 flex-col overflow-hidden bg-black text-white select-none`,children:[!ir&&oa.coverUrl?nxFsArtFit===`fit`?(0,$.jsxs)($.Fragment,{children:[(0,$.jsx)(`img`,{src:oa.coverUrl,alt:``,"aria-hidden":`true`,decoding:`async`,referrerPolicy:`no-referrer`,className:`nx-fs-art-bg`}),(0,$.jsx)(`div`,{className:`nx-fs-art-main`,children:(0,$.jsx)(`img`,{src:oa.coverUrl,alt:oa.title,referrerPolicy:`no-referrer`,className:`nx-fs-art-img-fit`})})]}):(0,$.jsx)(`img`,{src:oa.coverUrl,alt:oa.title,referrerPolicy:`no-referrer`,className:`nx-fs-art-img-fill`}):(0,$.jsx)(`div`,{className:`absolute inset-0 flex items-center justify-center bg-gradient-to-b from-zinc-900 via-[#0d0d12] to-black`,children:(0,$.jsx)(_t,{className:`h-24 w-24 text-zinc-700/60`})}),(0,$.jsx)(`div`,{"aria-hidden":`true`,className:`pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/55 to-transparent transition-opacity duration-200 ${Yn?`opacity-100`:`opacity-0`}`}),(0,$.jsx)(`div`,{"aria-hidden":`true`,className:`pointer-events-none absolute inset-x-0 bottom-0 h-64 bg-gradient-to-t from-black/80 via-black/35 to-transparent transition-opacity duration-200 ${Yn?`opacity-100`:`opacity-0`}`}),';
-  if (!html.includes(fsJnOrig)) throw new Error('Missing Step 95 Jn artwork anchor');
-  html = html.replace(fsJnOrig, fsJnPatch);
+  // 95a. Add 'notes' to tab carousel CE and backup keys x7
+  const nCeOrig = 'var CE=[`videos`,`songs`,`audiobooks`,`most-played`,`recent`,`library`,`folders`,`artists`,`albums`],';
+  const nCePatch = 'var CE=[`videos`,`songs`,`audiobooks`,`most-played`,`recent`,`library`,`folders`,`artists`,`albums`,`notes`],';
+  if (!html.includes(nCeOrig)) throw new Error('Missing Step 95 CE anchor');
+  html = html.replace(nCeOrig, nCePatch);
 
-  // 95d. Add Artwork View (Sharp Fit / Fill) toggle inside Complete Artwork NEXUS #1 menu
-  const fsMenuFitOrig =
-    'children:[(0,$.jsxs)(`span`,{className:`flex items-center gap-2.5`,children:[(0,$.jsx)(St,{className:`h-4 w-4`,style:{color:nxLyrStyle.color}}),(0,$.jsx)(`span`,{children:`Lyrics Style & Color`})]}),(0,$.jsx)(`span`,{className:`truncate text-[10px] font-semibold`,style:{color:nxLyrStyle.color},children:nxLyrPr.name})]}),';
-  const fsMenuFitPatch =
-    fsMenuFitOrig +
-    '(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{tr(!1),nxToggleFsArtFit()},className:`flex min-h-[38px] w-full items-center justify-between gap-2 rounded-xl px-3 text-left text-xs font-medium text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsxs)(`span`,{className:`flex items-center gap-2.5`,children:[(0,$.jsx)(ft,{className:`h-4 w-4 text-emerald-300`}),(0,$.jsx)(`span`,{children:`Artwork View`})]}),(0,$.jsx)(`span`,{className:`font-mono text-[10px] font-bold text-emerald-300`,children:nxFsArtFit===`fit`?`FIT`:`FILL`})]}),';
-  if (!html.includes(fsMenuFitOrig)) throw new Error('Missing Step 95 FS menu anchor');
-  html = html.replace(fsMenuFitOrig, fsMenuFitPatch);
+  const x7Orig = '`symphony_video_sort_v1`]';
+  const x7Patch = '`symphony_video_sort_v1`,`nexus_player_notes_v1`,`nexus_player_todos_v1`,`nexus_player_note_folders_v1`]';
+  if (!html.includes(x7Orig)) throw new Error('Missing Step 95 x7 backup anchor');
+  html = html.replace(x7Orig, x7Patch);
 
-  // 95e. Raise custom artwork normalizer (Dw) cap from 1080px / 768KB / 0.9 to 2048px / 2MB / 0.94 so high-res art stays sharp full-screen
-  const dwDefOrig = 'let __cap=Math.min(t||1080,1080),__ab=await e.arrayBuffer()';
-  const dwDefPatch = 'let __cap=Math.min(t||2048,2048),__ab=await e.arrayBuffer()';
-  if (!html.includes(dwDefOrig)) throw new Error('Missing Step 95 Dw def anchor');
-  html = html.replace(dwDefOrig, dwDefPatch);
+  // 95b. Add Notepad & To-do state hooks
+  const nStateOrig = '[nxLyrOffVer,nxSetLyrOffVer]=(0,L.useState)(0),';
+  const nStatePatch =
+    nStateOrig +
+    '[nxNotes,nxSetNotes]=(0,L.useState)(()=>window.__NX_NOTES__?window.__NX_NOTES__.sortNotes(window.__NX_NOTES__.load()):[]),' +
+    '[nxTodos,nxSetTodos]=(0,L.useState)(()=>window.__NX_NOTES__?window.__NX_NOTES__.loadTodos():[]),' +
+    '[nxNoteFolders,nxSetNoteFolders]=(0,L.useState)(()=>window.__NX_NOTES__?window.__NX_NOTES__.loadFolders():[`Untitled`]),' +
+    '[nxNpView,nxSetNpView]=(0,L.useState)(`notes`),' +
+    '[nxNoteFolder,nxSetNoteFolder]=(0,L.useState)(`__ALL__`),' +
+    '[nxNoteFoldMenu,nxSetNoteFoldMenu]=(0,L.useState)(!1),' +
+    '[nxNewFoldOpen,nxSetNewFoldOpen]=(0,L.useState)(!1),' +
+    '[nxNewFoldName,nxSetNewFoldName]=(0,L.useState)(``),' +
+    '[nxNoteQuery,nxSetNoteQuery]=(0,L.useState)(``),' +
+    '[nxTodoInput,nxSetTodoInput]=(0,L.useState)(``),' +
+    '[nxTodoAdding,nxSetTodoAdding]=(0,L.useState)(!1),' +
+    '[nxNoteEdit,nxSetNoteEdit]=(0,L.useState)(null),' +
+    '[nxNoteUndo,nxSetNoteUndo]=(0,L.useState)([]),' +
+    '[nxNoteRedo,nxSetNoteRedo]=(0,L.useState)([]),' +
+    '[nxNoteEdTool,nxSetNoteEdTool]=(0,L.useState)(``),' +
+    '[nxNoteEdMenu,nxSetNoteEdMenu]=(0,L.useState)(!1),' +
+    '[nxNoteDelArm,nxSetNoteDelArm]=(0,L.useState)(!1),' +
+    '[nxNoteSavedAt,nxSetNoteSavedAt]=(0,L.useState)(0),' +
+    '[nxNotePickOpen,nxSetNotePickOpen]=(0,L.useState)(!1),' +
+    '[nxNotePickTab,nxSetNotePickTab]=(0,L.useState)(`songs`),' +
+    '[nxNotePickQ,nxSetNotePickQ]=(0,L.useState)(``),' +
+    'nxNoteImgRef=(0,L.useRef)(null),';
+  if (!html.includes(nStateOrig)) throw new Error('Missing Step 95 state anchor');
+  html = html.replace(nStateOrig, nStatePatch);
 
-  const dwRawOrig = 'if(__raw.byteLength<=786432&&(__mime===`image/jpeg`||__mime===`image/png`))';
-  const dwRawPatch = 'if(__raw.byteLength<=2097152&&(__mime===`image/jpeg`||__mime===`image/png`))';
-  if (!html.includes(dwRawOrig)) throw new Error('Missing Step 95 Dw raw cap anchor');
-  html = html.replace(dwRawOrig, dwRawPatch);
+  // 95c. Add Notepad & To-do helpers + renderers (zero lag, real undo/redo, songs & videos, zero mic)
+  const nHelpOrig = 'let nxUpdateLyrStyle=patch=>';
+  const nHelpPatch =
+    'let nxNpApi=window.__NX_NOTES__,' +
+    'nxNoteHasContent=d=>!!((d.title&&d.title.trim())||(d.body&&d.body.trim())||(d.images&&d.images.length)||(d.checklist&&d.checklist.length)||(d.songs&&d.songs.length)||(d.videos&&d.videos.length)),' +
+    'nxSnapNote=d=>({title:d.title||``,body:d.body||``,checklist:Array.isArray(d.checklist)?d.checklist.map(c=>({...c})):[],songs:Array.isArray(d.songs)?d.songs.map(sg=>({...sg})):[],videos:Array.isArray(d.videos)?d.videos.map(vd=>({...vd})):[]}),' +
+    'nxPersistNotes=(next,imm)=>{let sorted=nxNpApi?nxNpApi.sortNotes(next):next;nxNpApi&&nxNpApi.save(sorted,!!imm),nxSetNotes(sorted),nxSetNoteSavedAt(Date.now())},' +
+    'nxPersistTodos=(next,imm)=>{nxNpApi&&nxNpApi.saveTodos(next,!!imm),nxSetTodos(next)},' +
+    'nxAddNoteFolder=name=>{let nm=String(name||``).trim();if(!nm)return``;let list=nxNpApi?nxNpApi.saveFolders([...nxNoteFolders,nm]):Array.from(new Set([...nxNoteFolders,nm]));nxSetNoteFolders(list),nxSetNewFoldName(``),nxSetNewFoldOpen(!1);return nm},' +
+    'nxOpenNewNote=()=>{let now=Date.now(),defFold=nxNoteFolder!==`__ALL__`?nxNoteFolder:`Untitled`;let draft={id:nxNpApi?nxNpApi.makeId(`n_`):`n_`+now,title:``,body:``,folder:defFold,pinned:!1,images:[],checklist:[],songs:[],videos:[],reminderAt:0,fontSize:`md`,fontFamily:`sans`,trackId:``,trackTitle:``,trackArtist:``,createdAt:now,updatedAt:now,__isNew:!0};nxSetNoteUndo([]),nxSetNoteRedo([]),nxSetNoteEdTool(``),nxSetNoteEdMenu(!1),nxSetNoteDelArm(!1),nxSetNoteFoldMenu(!1),nxSetNotePickOpen(!1),nxSetNotePickQ(``),nxSetNoteEdit(draft)},' +
+    'nxOpenNote=note=>{nxSetNoteUndo([]),nxSetNoteRedo([]),nxSetNoteEdTool(``),nxSetNoteEdMenu(!1),nxSetNoteDelArm(!1),nxSetNoteFoldMenu(!1),nxSetNotePickOpen(!1),nxSetNotePickQ(``),nxSetNoteEdit({...note,images:Array.isArray(note.images)?[...note.images]:[],checklist:Array.isArray(note.checklist)?note.checklist.map(c=>({...c})):[],songs:Array.isArray(note.songs)?note.songs.map(sg=>({...sg})):[],videos:Array.isArray(note.videos)?note.videos.map(vd=>({...vd})):[],__isNew:!1})},' +
+    'nxCommitNoteDraft=(draft,imm)=>{if(!draft)return;if(!nxNoteHasContent(draft)&&draft.__isNew)return;let sList=Array.isArray(draft.songs)?draft.songs:[],vList=Array.isArray(draft.videos)?draft.videos:[];let firstS=sList[0];let clean={id:draft.id,title:draft.title||``,body:draft.body||``,folder:draft.folder||`Untitled`,pinned:!!draft.pinned,images:Array.isArray(draft.images)?draft.images:[],checklist:Array.isArray(draft.checklist)?draft.checklist:[],songs:sList,videos:vList,reminderAt:draft.reminderAt||0,fontSize:draft.fontSize||`md`,fontFamily:draft.fontFamily||`sans`,trackId:firstS?firstS.id:``,trackTitle:firstS?firstS.title:``,trackArtist:firstS?firstS.artist:``,createdAt:draft.createdAt||Date.now(),updatedAt:Date.now()};nxSetNotes(prev=>{let idx=prev.findIndex(x=>x.id===clean.id);let next=idx>=0?prev.map(x=>x.id===clean.id?clean:x):[clean,...prev];let sorted=nxNpApi?nxNpApi.sortNotes(next):next;nxNpApi&&nxNpApi.save(sorted,!!imm);return sorted}),nxSetNoteSavedAt(Date.now())},' +
+    'nxPatchNoteDraft=(patch,imm,recHist)=>{nxSetNoteEdit(prev=>{if(!prev)return null;if(recHist){nxSetNoteUndo(h=>[...h.slice(-24),nxSnapNote(prev)]),nxSetNoteRedo([])}let merged={...prev,...patch,updatedAt:Date.now()};let hasC=nxNoteHasContent(merged);merged.__isNew=hasC?!1:prev.__isNew;nxCommitNoteDraft(merged,imm);return merged})},' +
+    'nxDoNoteUndo=()=>{if(!nxNoteEdit||!nxNoteUndo.length)return;let prevSnap=nxNoteUndo[nxNoteUndo.length-1],curSnap=nxSnapNote(nxNoteEdit);nxSetNoteUndo(h=>h.slice(0,-1)),nxSetNoteRedo(h=>[...h.slice(-24),curSnap]),nxPatchNoteDraft(prevSnap,!0,!1)},' +
+    'nxDoNoteRedo=()=>{if(!nxNoteEdit||!nxNoteRedo.length)return;let nextSnap=nxNoteRedo[nxNoteRedo.length-1],curSnap=nxSnapNote(nxNoteEdit);nxSetNoteRedo(h=>h.slice(0,-1)),nxSetNoteUndo(h=>[...h.slice(-24),curSnap]),nxPatchNoteDraft(nextSnap,!0,!1)},' +
+    'nxCloseNoteEdit=()=>{if(nxNoteEdit){nxCommitNoteDraft(nxNoteEdit,!0)}nxNpApi&&nxNpApi.flush&&nxNpApi.flush(),nxSetNoteEdTool(``),nxSetNoteEdMenu(!1),nxSetNoteDelArm(!1),nxSetNotePickOpen(!1),nxSetNotePickQ(``),nxSetNoteEdit(null)},' +
+    'nxDeleteNote=id=>{let next=nxNotes.filter(note=>note.id!==id);nxPersistNotes(next,!0),nxSetNoteEdMenu(!1),nxSetNoteDelArm(!1),nxSetNotePickOpen(!1),nxSetNoteEdit(null)},' +
+    'nxPickNoteImages=files=>{if(!files||!files.length||!nxNpApi||!nxNoteEdit)return;let room=Math.max(0,4-((nxNoteEdit.images&&nxNoteEdit.images.length)||0));if(room<=0)return;Array.from(files).slice(0,room).forEach(f=>{nxNpApi.compressImage(f,dataUrl=>{if(!dataUrl)return;nxSetNoteEdit(prev=>{if(!prev)return null;let imgs=[...(prev.images||[]),dataUrl].slice(0,4);let next={...prev,images:imgs,updatedAt:Date.now(),__isNew:!1};nxCommitNoteDraft(next,!0);return next})})})},' +
+    'nxAddNoteCheckItem=()=>{nxSetNoteEdit(prev=>{if(!prev)return null;let id=nxNpApi?nxNpApi.makeId(`c_`):`c_`+Date.now();let list=[...(prev.checklist||[]),{id,text:``,done:!1}];let next={...prev,checklist:list,updatedAt:Date.now(),__isNew:!1};nxCommitNoteDraft(next,!0);return next})},' +
+    'nxToggleNoteSong=sgEntry=>{if(!sgEntry||!nxNoteEdit)return;let mt=Y(sgEntry);let cur=Array.isArray(nxNoteEdit.songs)?nxNoteEdit.songs:[];let exists=cur.some(x=>x.id===sgEntry.id);let nextList=exists?cur.filter(x=>x.id!==sgEntry.id):[...cur,{id:sgEntry.id,title:mt.title||sgEntry.name.replace(/\\.[^.]+$/,``),artist:(mt.artist&&mt.artist!==`<unknown>`)?mt.artist:``,duration:mt.duration||0}].slice(0,30);nxPatchNoteDraft({songs:nextList},!0,!0)},' +
+    'nxToggleNoteVideo=vdEntry=>{if(!vdEntry||!nxNoteEdit)return;let vm=n[vdEntry.id];let cur=Array.isArray(nxNoteEdit.videos)?nxNoteEdit.videos:[];let exists=cur.some(x=>x.id===vdEntry.id);let fld=(vdEntry.folderPath&&vdEntry.folderPath.split(`/`).pop())||(vdEntry.extension||``).toUpperCase()||`Video`;let dur=(vm&&vm.duration>0?vm.duration:0)||vdEntry.durationSec||0;let nextList=exists?cur.filter(x=>x.id!==vdEntry.id):[...cur,{id:vdEntry.id,title:vdEntry.name.replace(/\\.[^.]+$/,``),folder:fld,duration:dur}].slice(0,30);nxPatchNoteDraft({videos:nextList},!0,!0)},' +
+    'nxPlayNoteSong=(sgId,listIds)=>{if(!sgId||!wa||!wa._nxPlay)return;if(aa&&aa.id===sgId&&wa._nxToggle){wa._nxToggle();return}let qIds=(Array.isArray(listIds)&&listIds.length)?listIds.filter(id=>!!Li[id]):ia;if(!Li[sgId])return;wa._nxPlay(sgId,qIds.length?qIds:ia)},' +
+    'nxPlayNoteVideo=vdId=>{let liveVd=Ta[vdId];if(!liveVd)return;nxCloseNoteEdit(),ri(liveVd)},' +
+    'nxAddTodo=()=>{let txt=nxTodoInput.trim();if(!txt)return;let now=Date.now(),id=nxNpApi?nxNpApi.makeId(`t_`):`t_`+now;let next=[{id,text:txt,done:!1,createdAt:now,updatedAt:now},...nxTodos];nxPersistTodos(next,!0),nxSetTodoInput(``),nxSetTodoAdding(!1)},' +
+    'nxToggleTodo=id=>{let next=nxTodos.map(td=>td.id===id?{...td,done:!td.done,updatedAt:Date.now()}:td);nxPersistTodos(next,!0)},' +
+    'nxDeleteTodo=id=>{let next=nxTodos.filter(td=>td.id!==id);nxPersistTodos(next,!0)},' +
+    'nxFoldSvg=(sz=13)=>(0,$.jsx)(`svg`,{width:sz,height:sz,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:1.8,strokeLinecap:`round`,strokeLinejoin:`round`,className:`shrink-0`,children:(0,$.jsx)(`path`,{d:`M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z`})}),' +
+    'nxMusicSvg=(sz=18)=>(0,$.jsxs)(`svg`,{width:sz,height:sz,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:1.9,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`path`,{d:`M9 18V5l12-2v13`}),(0,$.jsx)(`circle`,{cx:6,cy:18,r:3}),(0,$.jsx)(`circle`,{cx:18,cy:16,r:3})]}),' +
+    'nxVidSvg=(sz=18)=>(0,$.jsxs)(`svg`,{width:sz,height:sz,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:1.9,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`rect`,{x:2.5,y:5,width:14,height:14,rx:2.5}),(0,$.jsx)(`polygon`,{points:`16.5 9.5 21.5 6.5 21.5 17.5 16.5 14.5`,fill:`currentColor`,stroke:`none`})]}),' +
+    'nxGetNoteThumb=note=>{if(note.images&&note.images[0])return note.images[0];if(Array.isArray(note.songs)){for(let k=0;k<note.songs.length;k++){let live=Li[note.songs[k].id];if(live){let mt=Y(live);if(mt&&mt.coverUrl)return mt.coverUrl}}}if(Array.isArray(note.videos)){for(let k=0;k<note.videos.length;k++){let vm=n[note.videos[k].id];if(vm&&vm.coverUrl)return vm.coverUrl}}return``},' +
+    'nxRenderNotesTab=()=>{let q=nxNoteQuery.trim().toLowerCase();let activeTitle=nxNoteFolder===`__ALL__`?`All Notes`:nxNoteFolder;let filteredNotes=nxNotes.filter(note=>{if(nxNoteFolder!==`__ALL__`&&(note.folder||`Untitled`)!==nxNoteFolder)return!1;if(!q)return!0;let ck=(note.checklist||[]).map(c=>c.text).join(` `);let sgQ=(note.songs||[]).map(x=>x.title+` `+x.artist).join(` `);let vdQ=(note.videos||[]).map(x=>x.title+` `+x.folder).join(` `);return(note.title+` `+note.body+` `+ck+` `+sgQ+` `+vdQ+` `+(note.folder||``)+` `+(note.trackTitle||``)).toLowerCase().includes(q)});let filteredTodos=nxTodos.filter(td=>!q||td.text.toLowerCase().includes(q));let todoSorted=[...filteredTodos.filter(td=>!td.done),...filteredTodos.filter(td=>td.done)];return(0,$.jsxs)(`div`,{className:`nx-np-root`,children:[(0,$.jsx)(`div`,{className:`nx-np-scroll steady-scroll`,children:(0,$.jsxs)(`div`,{className:rn?`mx-auto max-w-4xl px-6 pt-4 pb-28 space-y-4`:`mx-auto max-w-2xl px-4 pt-3.5 pb-28 space-y-3.5`,children:[nxNpView===`notes`?(0,$.jsxs)($.Fragment,{children:[(0,$.jsxs)(`div`,{className:`relative flex items-center justify-between`,children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxSetNoteFoldMenu(v=>!v),className:`nx-np-header-btn`,children:[(0,$.jsx)(`span`,{children:activeTitle}),(0,$.jsx)(`svg`,{width:18,height:18,viewBox:`0 0 24 24`,fill:`currentColor`,className:`text-zinc-400`,children:(0,$.jsx)(`path`,{d:`M7 10l5 5 5-5z`})})]}),nxNoteFoldMenu&&(0,$.jsxs)(`div`,{className:`nx-np-folder-menu`,children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{nxSetNoteFolder(`__ALL__`),nxSetNoteFoldMenu(!1)},"data-active":nxNoteFolder===`__ALL__`?`true`:`false`,className:`nx-np-menu-item`,children:[(0,$.jsx)(`span`,{children:`All Notes`}),(0,$.jsx)(`span`,{className:`font-mono text-xs text-zinc-500`,children:nxNotes.length})]}),nxNoteFolders.map(fl=>(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{nxSetNoteFolder(fl),nxSetNoteFoldMenu(!1)},"data-active":nxNoteFolder===fl?`true`:`false`,className:`nx-np-menu-item`,children:[(0,$.jsxs)(`span`,{className:`flex items-center gap-2 truncate`,children:[nxFoldSvg(14),(0,$.jsx)(`span`,{className:`truncate`,children:fl})]}),(0,$.jsx)(`span`,{className:`font-mono text-xs text-zinc-500`,children:nxNotes.filter(note=>(note.folder||`Untitled`)===fl).length})]},fl)),(0,$.jsx)(`div`,{className:`my-1 border-t border-white/10`}),nxNewFoldOpen?(0,$.jsxs)(`div`,{className:`flex items-center gap-1.5 p-1`,children:[(0,$.jsx)(`input`,{type:`text`,value:nxNewFoldName,onChange:ev=>nxSetNewFoldName(ev.target.value),onKeyDown:ev=>{if(ev.key===`Enter`){let nm=nxAddNoteFolder(nxNewFoldName);nm&&(nxSetNoteFolder(nm),nxSetNoteFoldMenu(!1))}},placeholder:`Folder name`,className:`min-w-0 flex-1 rounded-lg border border-white/15 bg-black/40 px-2.5 py-1.5 text-xs text-white outline-none`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{let nm=nxAddNoteFolder(nxNewFoldName);nm&&(nxSetNoteFolder(nm),nxSetNoteFoldMenu(!1))},className:`rounded-lg bg-blue-500 px-2.5 py-1.5 text-xs font-semibold text-white`,children:`Add`})]}):(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetNewFoldOpen(!0),className:`nx-np-menu-item text-blue-400`,children:(0,$.jsx)(`span`,{children:`+ New folder`})})]})]}),(0,$.jsxs)(`div`,{className:`nx-np-search-wrap`,children:[(0,$.jsxs)(`svg`,{width:18,height:18,viewBox:`0 0 24 24`,fill:`none`,stroke:`#8e8e93`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`shrink-0`,children:[(0,$.jsx)(`circle`,{cx:11,cy:11,r:7}),(0,$.jsx)(`line`,{x1:20,y1:20,x2:16.2,y2:16.2})]}),(0,$.jsx)(`input`,{type:`search`,value:nxNoteQuery,onChange:ev=>nxSetNoteQuery(ev.target.value),placeholder:`Search`,className:`nx-np-search`})]}),filteredNotes.length===0?(0,$.jsxs)(`div`,{className:`py-20 text-center`,children:[(0,$.jsx)(`p`,{className:`text-base font-medium text-zinc-400`,children:q?`No matching notes`:`No notes yet`}),(0,$.jsx)(`p`,{className:`mt-1 text-xs text-zinc-500`,children:q?`Try another search word`:`Tap + to start writing`})]}):(0,$.jsx)(`div`,{className:`space-y-3`,children:filteredNotes.map(note=>{let titleTxt=(note.title&&note.title.trim())||(note.body&&note.body.trim().split(/\\r?\\n/)[0])||(note.checklist&&note.checklist[0]&&note.checklist[0].text)||(note.songs&&note.songs[0]&&note.songs[0].title)||(note.videos&&note.videos[0]&&note.videos[0].title)||`Untitled`;let thumb=nxGetNoteThumb(note);let dateTxt=nxNpApi?nxNpApi.fmtListDate(note.updatedAt):``;let sgCnt=note.songs?note.songs.length:0;let vdCnt=note.videos?note.videos.length:0;return(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxOpenNote(note),className:`nx-np-card`,children:[(0,$.jsxs)(`div`,{className:`min-w-0 flex-1 space-y-2`,children:[(0,$.jsxs)(`div`,{className:`flex items-center gap-1.5`,children:[note.pinned&&(0,$.jsx)(`span`,{className:`text-xs text-amber-400`,children:`★`}),(0,$.jsx)(`p`,{className:`truncate text-[17px] font-medium text-zinc-100`,children:titleTxt})]}),(0,$.jsxs)(`div`,{className:`flex flex-wrap items-center gap-2 text-[13px] text-zinc-400`,children:[(0,$.jsx)(`span`,{children:dateTxt}),note.reminderAt>0&&(0,$.jsx)(`span`,{className:`text-[11px] text-blue-400`,children:`⏰`}),note.checklist&&note.checklist.length>0&&(0,$.jsxs)(`span`,{className:`text-[11px] text-zinc-400`,children:[`☑ `,note.checklist.filter(c=>c.done).length,`/`,note.checklist.length]}),sgCnt>0&&(0,$.jsxs)(`span`,{className:`text-[11px] text-blue-300`,children:[`♪ `,sgCnt]}),vdCnt>0&&(0,$.jsxs)(`span`,{className:`text-[11px] text-sky-300`,children:[`▶ `,vdCnt]})]}),(0,$.jsxs)(`div`,{className:`flex items-center gap-1.5 text-[12px] text-zinc-500`,children:[nxFoldSvg(12),(0,$.jsx)(`span`,{className:`truncate`,children:note.folder||`Untitled`})]})]}),thumb&&(0,$.jsx)(`img`,{src:thumb,alt:``,className:`nx-np-thumb`,loading:`lazy`,decoding:`async`})]},note.id)})})]}):(0,$.jsxs)($.Fragment,{children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between`,children:[(0,$.jsx)(`h2`,{className:`text-[24px] font-bold tracking-tight text-zinc-100`,children:`To-do`}),(0,$.jsxs)(`span`,{className:`font-mono text-xs text-zinc-500`,children:[nxTodos.filter(td=>!td.done).length,` left`]})]}),(0,$.jsxs)(`div`,{className:`nx-np-search-wrap`,children:[(0,$.jsxs)(`svg`,{width:18,height:18,viewBox:`0 0 24 24`,fill:`none`,stroke:`#8e8e93`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`shrink-0`,children:[(0,$.jsx)(`circle`,{cx:11,cy:11,r:7}),(0,$.jsx)(`line`,{x1:20,y1:20,x2:16.2,y2:16.2})]}),(0,$.jsx)(`input`,{type:`search`,value:nxNoteQuery,onChange:ev=>nxSetNoteQuery(ev.target.value),placeholder:`Search to-do`,className:`nx-np-search`})]}),nxTodoAdding&&(0,$.jsxs)(`div`,{className:`flex items-center gap-2 rounded-2xl border border-blue-500/40 bg-[#1a1a1c] p-2.5`,children:[(0,$.jsx)(`input`,{type:`text`,autoFocus:!0,value:nxTodoInput,onChange:ev=>nxSetTodoInput(ev.target.value),onKeyDown:ev=>{ev.key===`Enter`&&nxAddTodo(),ev.key===`Escape`&&nxSetTodoAdding(!1)},placeholder:`Add a to-do item...`,className:`min-w-0 flex-1 bg-transparent px-2 text-sm text-white outline-none`}),(0,$.jsx)(`button`,{type:`button`,onClick:nxAddTodo,className:`rounded-xl bg-blue-500 px-3.5 py-2 text-xs font-bold text-white`,children:`Add`})]}),todoSorted.length===0&&!nxTodoAdding?(0,$.jsxs)(`div`,{className:`py-20 text-center`,children:[(0,$.jsx)(`p`,{className:`text-base font-medium text-zinc-400`,children:`No to-do items`}),(0,$.jsx)(`p`,{className:`mt-1 text-xs text-zinc-500`,children:`Tap + to add one`})]}):(0,$.jsx)(`div`,{className:`space-y-2.5`,children:todoSorted.map(td=>(0,$.jsxs)(`div`,{className:`nx-np-todo-row`,children:[(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxToggleTodo(td.id),"data-done":td.done?`true`:`false`,"aria-label":td.done?`Mark undone`:`Mark done`,className:`nx-np-chk`,children:td.done&&(0,$.jsx)(`svg`,{width:13,height:13,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:3,strokeLinecap:`round`,strokeLinejoin:`round`,children:(0,$.jsx)(`polyline`,{points:`20 6 9 17 4 12`})})}),(0,$.jsx)(`span`,{onClick:()=>nxToggleTodo(td.id),className:`min-w-0 flex-1 cursor-pointer break-words text-[15px] ${td.done?`line-through text-zinc-500`:`text-zinc-100`}`,children:td.text}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxDeleteTodo(td.id),"aria-label":`Delete to-do`,className:`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:bg-white/10 hover:text-zinc-200`,children:`×`})]},td.id))})]})]})}),(0,$.jsxs)(`div`,{className:`nx-np-botbar`,children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{nxSetNpView(`notes`),nxSetTodoAdding(!1)},"data-active":nxNpView===`notes`?`true`:`false`,className:`nx-np-bottab`,children:[(0,$.jsxs)(`svg`,{width:22,height:22,viewBox:`0 0 24 24`,fill:nxNpView===`notes`?`currentColor`:`none`,stroke:`currentColor`,strokeWidth:1.8,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`rect`,{x:4,y:3,width:16,height:18,rx:3}),(0,$.jsx)(`line`,{x1:8,y1:9,x2:16,y2:9,stroke:nxNpView===`notes`?`#0a0a0c`:`currentColor`,strokeWidth:2}),(0,$.jsx)(`line`,{x1:8,y1:13,x2:14,y2:13,stroke:nxNpView===`notes`?`#0a0a0c`:`currentColor`,strokeWidth:2})]}),(0,$.jsx)(`span`,{children:`Notes`})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{nxSetNpView(`todo`),nxSetNoteFoldMenu(!1)},"data-active":nxNpView===`todo`?`true`:`false`,className:`nx-np-bottab`,children:[(0,$.jsxs)(`svg`,{width:22,height:22,viewBox:`0 0 24 24`,fill:nxNpView===`todo`?`currentColor`:`none`,stroke:`currentColor`,strokeWidth:1.8,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`circle`,{cx:12,cy:12,r:9}),(0,$.jsx)(`polyline`,{points:`8.5 12.5 11 15 15.5 9.5`,stroke:nxNpView===`todo`?`#0a0a0c`:`currentColor`,strokeWidth:2.1,fill:`none`})]}),(0,$.jsx)(`span`,{children:`To-do`})]})]}),an===`notes`&&!nxNoteEdit&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>{nxNpView===`notes`?nxOpenNewNote():nxSetTodoAdding(!0)},"aria-label":nxNpView===`notes`?`New note`:`New to-do`,className:`nx-np-fab`,children:(0,$.jsxs)(`svg`,{width:26,height:26,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2.4,strokeLinecap:`round`,children:[(0,$.jsx)(`line`,{x1:12,y1:5,x2:12,y2:19}),(0,$.jsx)(`line`,{x1:5,y1:12,x2:19,y2:12})]})})]})},' +
+    'nxRenderNotePicker=()=>{if(!nxNotePickOpen||!nxNoteEdit)return null;let dr=nxNoteEdit;let pq=nxNotePickQ.trim().toLowerCase();let addedS=new Set((dr.songs||[]).map(x=>x.id));let addedV=new Set((dr.videos||[]).map(x=>x.id));let allSongs=Array.isArray(e)?e:[];let allVids=Array.isArray(t)?t:[];let matchSongs=nxNotePickTab===`songs`?allSongs.filter(sg=>{if(!pq)return!0;let mt=Y(sg);return((mt.title||``)+` `+(mt.artist||``)+` `+(mt.album||``)+` `+(sg.name||``)).toLowerCase().includes(pq)}):[];let matchVids=nxNotePickTab===`videos`?allVids.filter(vd=>{if(!pq)return!0;return((vd.name||``)+` `+(vd.folderPath||``)).toLowerCase().includes(pq)}):[];let cap=120;let shownS=matchSongs.slice(0,cap),shownV=matchVids.slice(0,cap);return(0,$.jsx)(`div`,{className:`nx-np-picker-bg`,onClick:()=>{nxSetNotePickOpen(!1),nxSetNotePickQ(``)},children:(0,$.jsxs)(`div`,{className:`nx-np-picker`,onClick:ev=>ev.stopPropagation(),children:[(0,$.jsxs)(`div`,{className:`flex items-center justify-between px-4 pt-4 pb-3`,children:[(0,$.jsxs)(`div`,{children:[(0,$.jsx)(`h3`,{className:`text-[17px] font-bold text-white`,children:`Add to note`}),(0,$.jsxs)(`p`,{className:`text-[11px] text-zinc-400`,children:[addedS.size,` song`,addedS.size===1?``:`s`,` · `,addedV.size,` video`,addedV.size===1?``:`s`,` attached`]})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{nxSetNotePickOpen(!1),nxSetNotePickQ(``)},className:`rounded-full bg-blue-500 px-4 py-1.5 text-xs font-bold text-white`,children:`Done`})]}),(0,$.jsx)(`div`,{className:`px-4 pb-3`,children:(0,$.jsxs)(`div`,{className:`nx-np-ptabs`,children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxSetNotePickTab(`songs`),"data-active":nxNotePickTab===`songs`?`true`:`false`,className:`nx-np-ptab`,children:[nxMusicSvg(15),(0,$.jsxs)(`span`,{children:[`Songs (`,allSongs.length,`)`]})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxSetNotePickTab(`videos`),"data-active":nxNotePickTab===`videos`?`true`:`false`,className:`nx-np-ptab`,children:[nxVidSvg(15),(0,$.jsxs)(`span`,{children:[`Videos (`,allVids.length,`)`]})]})]})}),(0,$.jsx)(`div`,{className:`px-4 pb-2.5`,children:(0,$.jsxs)(`div`,{className:`nx-np-search-wrap`,children:[(0,$.jsxs)(`svg`,{width:17,height:17,viewBox:`0 0 24 24`,fill:`none`,stroke:`#8e8e93`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,className:`shrink-0`,children:[(0,$.jsx)(`circle`,{cx:11,cy:11,r:7}),(0,$.jsx)(`line`,{x1:20,y1:20,x2:16.2,y2:16.2})]}),(0,$.jsx)(`input`,{type:`search`,value:nxNotePickQ,onChange:ev=>nxSetNotePickQ(ev.target.value),placeholder:nxNotePickTab===`songs`?`Search songs`:`Search videos`,className:`nx-np-search`})]})}),(0,$.jsxs)(`div`,{className:`steady-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-4 space-y-1`,children:[nxNotePickTab===`songs`?(shownS.length===0?(0,$.jsx)(`p`,{className:`py-14 text-center text-sm text-zinc-500`,children:allSongs.length?`No matching songs`:`No songs in your library yet`}):(0,$.jsxs)($.Fragment,{children:[shownS.map(sg=>{let mt=Y(sg);let isAdd=addedS.has(sg.id);let durT=nxNpApi?nxNpApi.fmtDur(mt.duration||0):``;let art=mt.artist&&mt.artist!==`<unknown>`?mt.artist:``;return(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxToggleNoteSong(sg),"data-added":isAdd?`true`:`false`,className:`nx-np-prow`,children:[(0,$.jsx)(`div`,{className:`nx-np-mthumb`,children:mt.coverUrl?(0,$.jsx)(`img`,{src:mt.coverUrl,alt:``,loading:`lazy`,decoding:`async`}):nxMusicSvg(18)}),(0,$.jsxs)(`div`,{className:`min-w-0 flex-1`,children:[(0,$.jsx)(`p`,{className:`truncate text-[14px] font-medium text-zinc-100`,children:mt.title||sg.name.replace(/\\.[^.]+$/,``)}),(0,$.jsx)(`p`,{className:`truncate text-[12px] text-zinc-400`,children:[art,durT].filter(Boolean).join(` · `)||`Audio`})]}),(0,$.jsx)(`span`,{className:`nx-np-pchk`,"data-added":isAdd?`true`:`false`,children:isAdd?`✓`:`+`})]},sg.id)}),matchSongs.length>cap&&(0,$.jsxs)(`p`,{className:`py-2 text-center text-[11px] text-zinc-500`,children:[`Showing first `,cap,` of `,matchSongs.length,` — search to narrow`]})]})):(shownV.length===0?(0,$.jsx)(`p`,{className:`py-14 text-center text-sm text-zinc-500`,children:allVids.length?`No matching videos`:`No videos in your library yet`}):(0,$.jsxs)($.Fragment,{children:[shownV.map(vd=>{let vm=n[vd.id];let isAdd=addedV.has(vd.id);let dur=(vm&&vm.duration>0?vm.duration:0)||vd.durationSec||0;let durT=nxNpApi?nxNpApi.fmtDur(dur):``;let fld=(vd.folderPath&&vd.folderPath.split(`/`).pop())||(vd.extension||``).toUpperCase()||`Video`;return(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxToggleNoteVideo(vd),"data-added":isAdd?`true`:`false`,className:`nx-np-prow`,children:[(0,$.jsxs)(`div`,{className:`nx-np-mthumb nx-np-mthumb-vid`,children:[vm&&vm.coverUrl?(0,$.jsx)(`img`,{src:vm.coverUrl,alt:``,loading:`lazy`,decoding:`async`}):nxVidSvg(18),(0,$.jsx)(`span`,{className:`nx-np-mthumb-ov`,children:(0,$.jsx)(`svg`,{width:13,height:13,viewBox:`0 0 24 24`,fill:`currentColor`,children:(0,$.jsx)(`polygon`,{points:`6 4 20 12 6 20`})})})]}),(0,$.jsxs)(`div`,{className:`min-w-0 flex-1`,children:[(0,$.jsx)(`p`,{className:`truncate text-[14px] font-medium text-zinc-100`,children:vd.name.replace(/\\.[^.]+$/,``)}),(0,$.jsx)(`p`,{className:`truncate text-[12px] text-zinc-400`,children:[fld,durT].filter(Boolean).join(` · `)})]}),(0,$.jsx)(`span`,{className:`nx-np-pchk`,"data-added":isAdd?`true`:`false`,children:isAdd?`✓`:`+`})]},vd.id)}),matchVids.length>cap&&(0,$.jsxs)(`p`,{className:`py-2 text-center text-[11px] text-zinc-500`,children:[`Showing first `,cap,` of `,matchVids.length,` — search to narrow`]})]}))]})]})})},' +
+    'nxRenderNoteEditor=()=>{if(!nxNoteEdit)return null;let dr=nxNoteEdit;let fontSt=nxNpApi?nxNpApi.fontCss(dr.fontSize,dr.fontFamily):{fontSize:`16px`};let fullDt=nxNpApi?nxNpApi.fmtFullDate(dr.updatedAt||dr.createdAt):``;let drSongs=Array.isArray(dr.songs)?dr.songs:[];let drVideos=Array.isArray(dr.videos)?dr.videos:[];let drSongIds=drSongs.map(x=>x.id);let linkedHere=!!(aa&&drSongs.some(x=>x.id===aa.id));let mediaCnt=drSongs.length+drVideos.length;return(0,$.jsxs)(`div`,{className:`nx-np-editor`,role:`dialog`,"aria-modal":`true`,"aria-label":`Notepad`,children:[(0,$.jsxs)(`div`,{className:`nx-np-ed-top`,children:[(0,$.jsxs)(`div`,{className:`flex items-center gap-1`,children:[(0,$.jsx)(`button`,{type:`button`,onClick:nxCloseNoteEdit,"aria-label":`Back to notes`,className:`nx-np-ed-ic`,children:(0,$.jsxs)(`svg`,{width:22,height:22,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`line`,{x1:19,y1:12,x2:5,y2:12}),(0,$.jsx)(`polyline`,{points:`12 19 5 12 12 5`})]})}),(0,$.jsx)(`span`,{className:`text-[18px] font-semibold text-zinc-100`,children:`Notes`})]}),(0,$.jsxs)(`div`,{className:`flex items-center gap-0.5`,children:[(0,$.jsx)(`button`,{type:`button`,disabled:!nxNoteUndo.length,onClick:nxDoNoteUndo,"aria-label":`Undo`,title:`Undo`,className:`nx-np-ed-ic`,children:(0,$.jsxs)(`svg`,{width:20,height:20,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:1.9,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`polyline`,{points:`9 14 4 9 9 4`}),(0,$.jsx)(`path`,{d:`M20 20v-7a4 4 0 0 0-4-4H4`})]})}),(0,$.jsx)(`button`,{type:`button`,disabled:!nxNoteRedo.length,onClick:nxDoNoteRedo,"aria-label":`Redo`,title:`Redo`,className:`nx-np-ed-ic`,children:(0,$.jsxs)(`svg`,{width:20,height:20,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:1.9,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`polyline`,{points:`15 14 20 9 15 4`}),(0,$.jsx)(`path`,{d:`M4 20v-7a4 4 0 0 1 4-4h12`})]})}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetNoteEdMenu(v=>!v),"aria-label":`Note options`,className:`nx-np-ed-ic`,children:(0,$.jsxs)(`svg`,{width:19,height:19,viewBox:`0 0 24 24`,fill:`currentColor`,children:[(0,$.jsx)(`circle`,{cx:12,cy:5,r:1.8}),(0,$.jsx)(`circle`,{cx:12,cy:12,r:1.8}),(0,$.jsx)(`circle`,{cx:12,cy:19,r:1.8})]})})]})]}),nxNoteEdMenu&&(0,$.jsxs)($.Fragment,{children:[(0,$.jsx)(`div`,{className:`nx-np-menu-bg`,onClick:()=>nxSetNoteEdMenu(!1)}),(0,$.jsxs)(`div`,{className:`nx-np-ed-menu`,children:[(0,$.jsx)(`button`,{type:`button`,onClick:()=>{nxPatchNoteDraft({pinned:!dr.pinned},!0,!1),nxSetNoteEdMenu(!1)},className:`nx-np-menu-item`,children:(0,$.jsx)(`span`,{children:dr.pinned?`★ Unpin note`:`☆ Pin note`})}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{nxSetNotePickTab(`songs`),nxSetNotePickOpen(!0),nxSetNoteEdMenu(!1)},className:`nx-np-menu-item`,children:(0,$.jsx)(`span`,{children:`♪ Add songs`})}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{nxSetNotePickTab(`videos`),nxSetNotePickOpen(!0),nxSetNoteEdMenu(!1)},className:`nx-np-menu-item`,children:(0,$.jsx)(`span`,{children:`▶ Add videos`})}),aa&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>{nxToggleNoteSong(aa),nxSetNoteEdMenu(!1)},className:`nx-np-menu-item`,children:(0,$.jsx)(`span`,{children:linkedHere?`Remove playing song`:`Add playing song`})}),!dr.__isNew&&(0,$.jsxs)($.Fragment,{children:[(0,$.jsx)(`div`,{className:`my-1 border-t border-white/10`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{nxNoteDelArm?nxDeleteNote(dr.id):nxSetNoteDelArm(!0)},className:`nx-np-menu-item text-rose-400`,children:(0,$.jsx)(`span`,{children:nxNoteDelArm?`Tap again to delete`:`Delete note`})})]})]})]}),(0,$.jsxs)(`div`,{className:`steady-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pt-2`,children:[(0,$.jsxs)(`div`,{className:`relative pb-4`,children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxSetNoteEdTool(tp=>tp===`folder`?``:`folder`),className:`nx-np-folder-pill`,children:[nxFoldSvg(14),(0,$.jsx)(`span`,{children:dr.folder||`Untitled`}),(0,$.jsx)(`svg`,{width:14,height:14,viewBox:`0 0 24 24`,fill:`currentColor`,children:(0,$.jsx)(`path`,{d:`M7 10l5 5 5-5z`})})]}),nxNoteEdTool===`folder`&&(0,$.jsxs)(`div`,{className:`mt-2 w-60 rounded-2xl border border-white/12 bg-[#1f1f23] p-1.5 shadow-xl`,children:[nxNoteFolders.map(fl=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>{nxPatchNoteDraft({folder:fl},!0,!1),nxSetNoteEdTool(``)},"data-active":(dr.folder||`Untitled`)===fl?`true`:`false`,className:`nx-np-menu-item`,children:(0,$.jsx)(`span`,{className:`truncate`,children:fl})},fl)),(0,$.jsxs)(`div`,{className:`mt-1 flex items-center gap-1.5 border-t border-white/10 p-1.5`,children:[(0,$.jsx)(`input`,{type:`text`,value:nxNewFoldName,onChange:ev=>nxSetNewFoldName(ev.target.value),onKeyDown:ev=>{if(ev.key===`Enter`){let nm=nxAddNoteFolder(nxNewFoldName);nm&&(nxPatchNoteDraft({folder:nm},!0,!1),nxSetNoteEdTool(``))}},placeholder:`New folder`,className:`min-w-0 flex-1 rounded-lg border border-white/15 bg-black/40 px-2 py-1 text-xs text-white outline-none`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{let nm=nxAddNoteFolder(nxNewFoldName);nm&&(nxPatchNoteDraft({folder:nm},!0,!1),nxSetNoteEdTool(``))},className:`rounded-lg bg-blue-500 px-2 py-1 text-xs font-semibold text-white`,children:`Add`})]})]})]}),(0,$.jsx)(`input`,{type:`text`,value:dr.title,onChange:ev=>nxPatchNoteDraft({title:ev.target.value},!1,!0),placeholder:`Title`,className:`nx-np-title`}),(0,$.jsxs)(`div`,{className:`mb-4 flex flex-wrap items-center gap-2 text-[12px] text-zinc-500`,children:[(0,$.jsx)(`span`,{children:fullDt}),dr.reminderAt>0&&(0,$.jsxs)(`span`,{className:`inline-flex items-center gap-1 rounded-full bg-blue-500/15 px-2.5 py-0.5 text-[11px] font-medium text-blue-300`,children:[`⏰ `,nxNpApi?nxNpApi.fmtFullDate(dr.reminderAt):``,(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxPatchNoteDraft({reminderAt:0},!0,!1),className:`ml-1 text-blue-200 hover:text-white`,children:`×`})]})]}),dr.images&&dr.images.length>0&&(0,$.jsx)(`div`,{className:`mb-4 grid gap-2.5 ${dr.images.length>1?`grid-cols-2`:`grid-cols-1`}`,children:dr.images.map((src,idx)=>(0,$.jsxs)(`div`,{className:`relative overflow-hidden rounded-2xl border border-white/10 bg-black`,children:[(0,$.jsx)(`img`,{src,alt:``,className:`max-h-72 w-full object-contain`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{let imgs=dr.images.filter((_,k)=>k!==idx);nxPatchNoteDraft({images:imgs},!0,!1)},"aria-label":`Remove image`,className:`absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/75 text-sm text-white hover:bg-black`,children:`×`})]},idx))}),drSongs.length>0&&(0,$.jsxs)(`div`,{className:`nx-np-media-sec`,children:[(0,$.jsxs)(`div`,{className:`nx-np-media-hdr`,children:[(0,$.jsxs)(`span`,{children:[`Songs · `,drSongs.length]}),drSongs.length>1&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>{let firstAvail=drSongs.find(x=>!!Li[x.id]);firstAvail&&nxPlayNoteSong(firstAvail.id,drSongIds)},className:`text-[11px] font-semibold normal-case tracking-normal text-blue-400 hover:text-blue-300`,children:`▶ Play all`})]}),drSongs.map(sg=>{let live=Li[sg.id];let mt=live?Y(live):null;let titleTxt=(mt&&mt.title)||sg.title||`Song`;let artTxt=(mt&&mt.artist&&mt.artist!==`<unknown>`?mt.artist:``)||sg.artist||``;let durT=nxNpApi?nxNpApi.fmtDur((mt&&mt.duration)||sg.duration||0):``;let isCur=!!(aa&&aa.id===sg.id);return(0,$.jsxs)(`div`,{className:`nx-np-media-row`,"data-playing":isCur?`true`:`false`,children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxPlayNoteSong(sg.id,drSongIds),className:`nx-np-media-play`,disabled:!live,children:[(0,$.jsxs)(`div`,{className:`nx-np-mthumb`,children:[mt&&mt.coverUrl?(0,$.jsx)(`img`,{src:mt.coverUrl,alt:``,loading:`lazy`,decoding:`async`}):nxMusicSvg(17),isCur&&(0,$.jsx)(`span`,{className:`nx-np-mthumb-ov`,children:d?(0,$.jsx)(`svg`,{width:14,height:14,viewBox:`0 0 24 24`,fill:`currentColor`,children:[(0,$.jsx)(`rect`,{x:6,y:5,width:4,height:14,rx:1}),(0,$.jsx)(`rect`,{x:14,y:5,width:4,height:14,rx:1})]}):(0,$.jsx)(`svg`,{width:14,height:14,viewBox:`0 0 24 24`,fill:`currentColor`,children:(0,$.jsx)(`polygon`,{points:`6 4 20 12 6 20`})})})]}),(0,$.jsxs)(`div`,{className:`min-w-0 flex-1`,children:[(0,$.jsx)(`p`,{className:`truncate text-[14px] font-medium ${isCur?`text-blue-300`:live?`text-zinc-100`:`text-zinc-500`}`,children:titleTxt}),(0,$.jsx)(`p`,{className:`truncate text-[12px] text-zinc-400`,children:live?([isCur?(d?`Playing`:`Paused`):``,artTxt,durT].filter(Boolean).join(` · `)||`Audio`):`File not found`})]})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxPatchNoteDraft({songs:drSongs.filter(x=>x.id!==sg.id)},!0,!0),"aria-label":`Remove song`,className:`nx-np-media-rm`,children:`×`})]},sg.id)})]}),drVideos.length>0&&(0,$.jsxs)(`div`,{className:`nx-np-media-sec`,children:[(0,$.jsxs)(`div`,{className:`nx-np-media-hdr`,children:[(0,$.jsxs)(`span`,{children:[`Videos · `,drVideos.length]})]}),drVideos.map(vd=>{let live=Ta[vd.id];let vm=live?n[vd.id]:null;let titleTxt=live?live.name.replace(/\\.[^.]+$/,``):(vd.title||`Video`);let dur=(vm&&vm.duration>0?vm.duration:0)||(live&&live.durationSec)||vd.duration||0;let durT=nxNpApi?nxNpApi.fmtDur(dur):``;return(0,$.jsxs)(`div`,{className:`nx-np-media-row`,children:[(0,$.jsxs)(`button`,{type:`button`,onClick:()=>nxPlayNoteVideo(vd.id),className:`nx-np-media-play`,disabled:!live,children:[(0,$.jsxs)(`div`,{className:`nx-np-mthumb nx-np-mthumb-vid`,children:[vm&&vm.coverUrl?(0,$.jsx)(`img`,{src:vm.coverUrl,alt:``,loading:`lazy`,decoding:`async`}):nxVidSvg(17),(0,$.jsx)(`span`,{className:`nx-np-mthumb-ov`,children:(0,$.jsx)(`svg`,{width:13,height:13,viewBox:`0 0 24 24`,fill:`currentColor`,children:(0,$.jsx)(`polygon`,{points:`6 4 20 12 6 20`})})})]}),(0,$.jsxs)(`div`,{className:`min-w-0 flex-1`,children:[(0,$.jsx)(`p`,{className:`truncate text-[14px] font-medium ${live?`text-zinc-100`:`text-zinc-500`}`,children:titleTxt}),(0,$.jsx)(`p`,{className:`truncate text-[12px] text-zinc-400`,children:live?([vd.folder||`Video`,durT].filter(Boolean).join(` · `)):`File not found`})]})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxPatchNoteDraft({videos:drVideos.filter(x=>x.id!==vd.id)},!0,!0),"aria-label":`Remove video`,className:`nx-np-media-rm`,children:`×`})]},vd.id)})]}),dr.checklist&&dr.checklist.length>0&&(0,$.jsxs)(`div`,{className:`mb-3 space-y-2`,children:[dr.checklist.map(item=>(0,$.jsxs)(`div`,{className:`flex items-center gap-2.5`,children:[(0,$.jsx)(`button`,{type:`button`,onClick:()=>{let ck=dr.checklist.map(c=>c.id===item.id?{...c,done:!c.done}:c);nxPatchNoteDraft({checklist:ck},!0,!0)},"data-done":item.done?`true`:`false`,className:`nx-np-chk`,children:item.done&&(0,$.jsx)(`svg`,{width:13,height:13,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:3,strokeLinecap:`round`,strokeLinejoin:`round`,children:(0,$.jsx)(`polyline`,{points:`20 6 9 17 4 12`})})}),(0,$.jsx)(`input`,{type:`text`,value:item.text,onChange:ev=>{let ck=dr.checklist.map(c=>c.id===item.id?{...c,text:ev.target.value}:c);nxPatchNoteDraft({checklist:ck},!1,!0)},placeholder:`Checklist item`,className:`min-w-0 flex-1 bg-transparent text-[15px] outline-none ${item.done?`line-through text-zinc-500`:`text-zinc-100`}`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{let ck=dr.checklist.filter(c=>c.id!==item.id);nxPatchNoteDraft({checklist:ck},!0,!0)},className:`px-1.5 text-zinc-500 hover:text-zinc-200`,children:`×`})]},item.id)),(0,$.jsx)(`button`,{type:`button`,onClick:nxAddNoteCheckItem,className:`text-xs font-semibold text-blue-400 hover:text-blue-300`,children:`+ Add item`})]}),(0,$.jsx)(`textarea`,{value:dr.body,onChange:ev=>nxPatchNoteDraft({body:ev.target.value},!1,!0),placeholder:`Note something down`,className:`nx-np-body`,style:fontSt})]}),nxNoteEdTool===`aa`&&(0,$.jsxs)(`div`,{className:`nx-np-subbar`,children:[(0,$.jsx)(`div`,{className:`flex items-center gap-1.5`,children:[[`sm`,`S`],[`md`,`M`],[`lg`,`L`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxPatchNoteDraft({fontSize:id},!0,!1),"data-active":(dr.fontSize||`md`)===id?`true`:`false`,className:`nx-np-seg`,children:lbl},id))}),(0,$.jsx)(`div`,{className:`flex items-center gap-1.5`,children:[[`sans`,`Sans`],[`serif`,`Serif`],[`mono`,`Mono`]].map(([id,lbl])=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxPatchNoteDraft({fontFamily:id},!0,!1),"data-active":(dr.fontFamily||`sans`)===id?`true`:`false`,className:`nx-np-seg`,children:lbl},id))})]}),nxNoteEdTool===`rem`&&(0,$.jsxs)(`div`,{className:`nx-np-subbar`,children:[(0,$.jsx)(`input`,{type:`datetime-local`,value:nxNpApi?nxNpApi.toDatetimeLocal(dr.reminderAt):``,onChange:ev=>{let ms=ev.target.value?new Date(ev.target.value).getTime():0;nxPatchNoteDraft({reminderAt:isFinite(ms)?ms:0},!0,!1)},className:`min-w-0 flex-1 rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white outline-none`}),dr.reminderAt>0&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxPatchNoteDraft({reminderAt:0},!0,!1),className:`nx-np-seg text-rose-300`,children:`Clear`})]}),(0,$.jsx)(`input`,{ref:nxNoteImgRef,type:`file`,accept:`image/*`,multiple:!0,className:`hidden`,onChange:ev=>{nxPickNoteImages(ev.target.files),ev.target.value=``}}),(0,$.jsxs)(`div`,{className:`nx-np-toolbar`,children:[(0,$.jsx)(`button`,{type:`button`,title:`Add image`,"aria-label":`Add image`,onClick:()=>{nxNoteImgRef.current&&nxNoteImgRef.current.click()},className:`nx-np-tool`,children:(0,$.jsxs)(`svg`,{width:22,height:22,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:1.8,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`rect`,{x:3,y:4,width:18,height:16,rx:2}),(0,$.jsx)(`circle`,{cx:8.5,cy:9.5,r:1.5}),(0,$.jsx)(`path`,{d:`M21 15l-5-5L5 20`})]})}),(0,$.jsx)(`button`,{type:`button`,title:`Add songs & videos`,"aria-label":`Add songs and videos`,"data-active":nxNotePickOpen||mediaCnt>0?`true`:`false`,onClick:()=>{nxSetNoteEdTool(``),nxSetNotePickOpen(!0)},className:`nx-np-tool`,children:nxMusicSvg(21)}),(0,$.jsx)(`button`,{type:`button`,title:`Text style`,"aria-label":`Text style`,"data-active":nxNoteEdTool===`aa`?`true`:`false`,onClick:()=>nxSetNoteEdTool(tp=>tp===`aa`?``:`aa`),className:`nx-np-tool`,children:(0,$.jsx)(`span`,{className:`text-[18px] font-medium leading-none`,children:`Aa`})}),(0,$.jsx)(`button`,{type:`button`,title:`Add checklist`,"aria-label":`Add checklist`,onClick:nxAddNoteCheckItem,className:`nx-np-tool`,children:(0,$.jsxs)(`svg`,{width:22,height:22,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:1.8,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`circle`,{cx:12,cy:12,r:9}),(0,$.jsx)(`polyline`,{points:`8.5 12.5 11 15 15.5 9.5`})]})}),(0,$.jsx)(`button`,{type:`button`,title:`Set reminder`,"aria-label":`Set reminder`,"data-active":nxNoteEdTool===`rem`||dr.reminderAt>0?`true`:`false`,onClick:()=>nxSetNoteEdTool(tp=>tp===`rem`?``:`rem`),className:`nx-np-tool`,children:(0,$.jsxs)(`svg`,{width:22,height:22,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:1.8,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`circle`,{cx:12,cy:13,r:8}),(0,$.jsx)(`path`,{d:`M12 9v4l2.5 1.5`}),(0,$.jsx)(`path`,{d:`M5 3L2 6M22 6l-3-3`})]})})]}),nxRenderNotePicker()]})};' +
+    'let nxUpdateLyrStyle=patch=>';
+  if (!html.includes(nHelpOrig)) throw new Error('Missing Step 95 helper anchor');
+  html = html.replace(nHelpOrig, nHelpPatch);
 
-  html = html.replace('l.toBlob(b=>res(b),`image/jpeg`,.9)', 'l.toBlob(b=>res(b),`image/jpeg`,.94)');
-  html = html.replace('l.toDataURL(`image/jpeg`,.9)', 'l.toDataURL(`image/jpeg`,.94)');
-  html = html.replace('Dw(e,1080)', 'Dw(e,2048)');
-  html = html.replace('Dw(__srcIn,1080)', 'Dw(__srcIn,2048)');
-  html = html.replace('Dw(d,1080)', 'Dw(d,2048)');
+  // 95d. Add Notes tab button right alongside Artists and Albums
+  const tabItemOrig = '{id:`artists`,label:`Artists`},{id:`albums`,label:`Albums`}].map(e=>{';
+  const tabItemPatch = '{id:`artists`,label:`Artists`},{id:`albums`,label:`Albums`},{id:`notes`,label:`Notes`,count:nxNotes.length>0?nxNotes.length:void 0}].map(e=>{';
+  if (!html.includes(tabItemOrig)) throw new Error('Missing Step 95 tab bar anchor');
+  html = html.replace(tabItemOrig, tabItemPatch);
+
+  // 95e. Append Notes carousel slide right after Albums (CE[9] === 'notes')
+  const albumsEndOrig = '(0,$.jsx)(Oe,{className:`h-4 w-4 text-zinc-500`})]})]},e)})})})]})})),!nxSO&&(Ca.pickMode';
+  const albumsEndPatch =
+    '(0,$.jsx)(Oe,{className:`h-4 w-4 text-zinc-500`})]})]},e)})})}),' +
+    '(0,$.jsx)(`div`,{className:`h-full w-full shrink-0 overflow-hidden ${aa?rn?`pb-20`:`pb-16`:``}`,children:Math.abs(qi-9)<=1&&nxRenderNotesTab()})' +
+    ']})})),!nxSO&&(Ca.pickMode';
+  if (!html.includes(albumsEndOrig)) throw new Error('Missing Step 95 Albums end anchor');
+  html = html.replace(albumsEndOrig, albumsEndPatch);
+
+  // 95f. Mount full-screen Notepad editor cleanly above player sheets
+  const nMountOrig = 'nxRenderLyrStyleModal(),(0,$.jsx)(uE,{entry:ni,videoPlaylist:na,';
+  const nMountPatch = 'nxRenderLyrStyleModal(),nxRenderNoteEditor(),(0,$.jsx)(uE,{entry:ni,videoPlaylist:na,';
+  if (!html.includes(nMountOrig)) throw new Error('Missing Step 95 modal mount anchor');
+  html = html.replace(nMountOrig, nMountPatch);
 
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(

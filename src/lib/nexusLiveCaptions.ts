@@ -276,109 +276,20 @@ export function getVoicePermissionLabel(state: VoicePermissionStatus = voicePerm
 }
 
 export async function checkVoicePermission(): Promise<VoicePermissionStatus> {
-  const nativePlugin = getVoicePlugin();
-  if (nativePlugin && typeof nativePlugin.checkVoicePermission === 'function') {
-    try {
-      const res = await nativePlugin.checkVoicePermission();
-      const st = normalizeVoiceState(res?.state, Boolean(res?.granted));
-      setCachedVoicePerm(st);
-      return st;
-    } catch {
-      // fallback below
-    }
-  }
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.permissions?.query === 'function') {
-      const status = await navigator.permissions.query({ name: 'microphone' as PermissionName });
-      const st = normalizeVoiceState(status.state, status.state === 'granted');
-      setCachedVoicePerm(st);
-      return st;
-    }
-  } catch {
-    // some WebViews/browsers don't support querying 'microphone'
-  }
-  if (typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function') {
-    return voicePermCache;
-  }
-  if (!getSpeechCtor() && !hasNativeAndroidSpeech()) {
-    setCachedVoicePerm('unsupported');
-    return 'unsupported';
-  }
-  return voicePermCache;
+  setCachedVoicePerm('unsupported');
+  return 'unsupported';
 }
 
 export async function openVoiceAppSettings(): Promise<boolean> {
-  const nativePlugin = getVoicePlugin();
-  if (nativePlugin && typeof nativePlugin.openVoiceAppSettings === 'function') {
-    try {
-      const res = await nativePlugin.openVoiceAppSettings();
-      return Boolean(res?.opened);
-    } catch {
-      return false;
-    }
-  }
   return false;
 }
 
-export async function requestVoicePermission(opts?: {
+export async function requestVoicePermission(_opts?: {
   silent?: boolean;
   onToast?: (msg: string) => void;
 }): Promise<{ granted: boolean; state: VoicePermissionStatus }> {
-  const toast = opts?.onToast || activeOpts.onToast;
-  const nativePlugin = getVoicePlugin();
-
-  if (nativePlugin && typeof nativePlugin.requestVoicePermission === 'function') {
-    try {
-      const res = await nativePlugin.requestVoicePermission();
-      const st = normalizeVoiceState(res?.state, Boolean(res?.granted));
-      setCachedVoicePerm(st);
-      if (st === 'granted') {
-        if (!opts?.silent) toast?.('Voice & microphone permission allowed');
-        return { granted: true, state: 'granted' };
-      }
-      if (!opts?.silent) {
-        toast?.(
-          st === 'denied'
-            ? 'Microphone blocked in Android settings — open App Settings > Permissions to allow'
-            : 'Voice & microphone permission is required for mic captions',
-        );
-      }
-      return { granted: false, state: st };
-    } catch {
-      // fall through
-    }
-  }
-
-  if (typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getUserMedia === 'function') {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      try {
-        stream.getTracks().forEach((t) => t.stop());
-      } catch {
-        // ignore
-      }
-      setCachedVoicePerm('granted');
-      if (!opts?.silent) toast?.('Voice & microphone permission allowed');
-      return { granted: true, state: 'granted' };
-    } catch (err) {
-      const name = String((err as { name?: string })?.name || '');
-      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
-        setCachedVoicePerm('denied');
-        if (!opts?.silent) {
-          toast?.('Microphone blocked by browser/app permissions — allow Microphone in site or system settings');
-        }
-        return { granted: false, state: 'denied' };
-      }
-      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-        setCachedVoicePerm('prompt');
-        if (!opts?.silent) toast?.('No microphone input detected on this device');
-        return { granted: false, state: 'prompt' };
-      }
-    }
-  }
-
-  const probed = await checkVoicePermission();
-  return { granted: probed === 'granted', state: probed };
+  setCachedVoicePerm('unsupported');
+  return { granted: false, state: 'unsupported' };
 }
 
 function getSpeechCtor(): SpeechRecognitionCtor | null {
@@ -2601,47 +2512,7 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
     bgField.append(bgLbl, bgChips);
     sheet.appendChild(bgField);
 
-    // Voice / Microphone permission row (compact, needed only for Mic / Offline fallback)
-    const permState = getCachedVoicePermission();
-    if (permState !== 'granted') {
-      const permCard = document.createElement('div');
-      permCard.className = 'nxlc-perm-card';
-      const permLeft = document.createElement('div');
-      const permTitleRow = document.createElement('div');
-      permTitleRow.style.display = 'flex';
-      permTitleRow.style.alignItems = 'center';
-      permTitleRow.style.gap = '8px';
-      const permTitle = document.createElement('span');
-      permTitle.className = 'nxlc-inline-title';
-      permTitle.textContent = 'Mic Permission';
-      const permBadge = document.createElement('span');
-      permBadge.className = 'nxlc-perm-badge';
-      permBadge.dataset.state = permState;
-      permBadge.textContent = getVoicePermissionLabel(permState);
-      permTitleRow.append(permTitle, permBadge);
-      const permSub = document.createElement('div');
-      permSub.className = 'nxlc-inline-sub';
-      permSub.textContent = 'Only needed for Mic / Offline fallback (Video Audio skips mic)';
-      permLeft.append(permTitleRow, permSub);
-
-      const permActions = document.createElement('div');
-      permActions.className = 'nxlc-inline-btns';
-      const allowBtn = document.createElement('button');
-      allowBtn.type = 'button';
-      allowBtn.className = 'nxlc-inline-btn';
-      allowBtn.dataset.active = 'true';
-      allowBtn.textContent = permState === 'denied' && getVoicePlugin()?.openVoiceAppSettings ? 'App Settings' : 'Allow';
-      allowBtn.onclick = () => {
-        if (permState === 'denied' && getVoicePlugin()?.openVoiceAppSettings) {
-          void openVoiceAppSettings();
-        } else {
-          void requestVoicePermission({ onToast: activeOpts.onToast }).then(() => renderSheet());
-        }
-      };
-      permActions.appendChild(allowBtn);
-      permCard.append(permLeft, permActions);
-      sheet.appendChild(permCard);
-    }
+    // Mic permission card removed (no microphone permission requested)
 
     // Live Transcript log (tap any line to jump straight to that timestamp in the video!)
     const actField = document.createElement('div');
@@ -2708,7 +2579,6 @@ export function openLiveCaptionsPanel(opts: LiveCaptionOptions = {}): void {
   renderSheet();
   backdrop.appendChild(sheet);
   document.body.appendChild(backdrop);
-  void checkVoicePermission();
 
   const onState = () => {
     if (!document.getElementById(PANEL_ID)) {
@@ -2783,7 +2653,6 @@ export function mountLiveCaptionsModalSection(
   };
 
   render();
-  void checkVoicePermission();
   const onState = () => {
     if (!host.isConnected) {
       window.removeEventListener(STATE_EVENT, onState);

@@ -44,7 +44,6 @@ function patchManifest() {
     'android.permission.FOREGROUND_SERVICE',
     'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
     'android.permission.POST_NOTIFICATIONS',
-    'android.permission.RECORD_AUDIO',
     'android.permission.MODIFY_AUDIO_SETTINGS',
     'android.permission.WAKE_LOCK',
     'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
@@ -2034,10 +2033,7 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 
 @CapacitorPlugin(
-    name = "MediaNotification",
-    permissions = {
-        @Permission(alias = "microphone", strings = { Manifest.permission.RECORD_AUDIO })
-    }
+    name = "MediaNotification"
 )
 public class MediaNotificationPlugin extends Plugin {
     private static WeakReference<MediaNotificationPlugin> activeInstance = new WeakReference<>(null);
@@ -2760,26 +2756,14 @@ public class MediaNotificationPlugin extends Plugin {
     }
 
     private boolean hasRecordAudioPermission() {
-        try {
-            return ContextCompat.checkSelfPermission(getContext(), Manifest.permission.RECORD_AUDIO)
-                == PackageManager.PERMISSION_GRANTED;
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return false;
     }
 
     private JSObject buildVoicePermStatus() {
         JSObject res = new JSObject();
-        boolean granted = hasRecordAudioPermission();
-        PermissionState capState = getPermissionState("microphone");
-        String stateStr = granted ? "granted" : (capState != null ? capState.toString() : "prompt");
-        boolean speechAvail = false;
-        try {
-            speechAvail = SpeechRecognizer.isRecognitionAvailable(getContext());
-        } catch (Throwable ignored) {}
-        res.put("granted", granted);
-        res.put("state", stateStr);
-        res.put("speechAvailable", speechAvail);
+        res.put("granted", false);
+        res.put("state", "unsupported");
+        res.put("speechAvailable", false);
         return res;
     }
 
@@ -2790,11 +2774,7 @@ public class MediaNotificationPlugin extends Plugin {
 
     @PluginMethod
     public void requestVoicePermission(PluginCall call) {
-        if (hasRecordAudioPermission()) {
-            call.resolve(buildVoicePermStatus());
-            return;
-        }
-        requestPermissionForAlias("microphone", call, "onVoicePermResult");
+        call.resolve(buildVoicePermStatus());
     }
 
     @PermissionCallback
