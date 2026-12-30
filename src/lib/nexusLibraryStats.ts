@@ -40,6 +40,7 @@ export interface StatsTrackMetaInput {
   isFavorite?: boolean;
   addedAt?: number;
   importedAt?: number;
+  originalFileDate?: number;
 }
 
 export interface StatsVideoMetaInput {
@@ -77,6 +78,15 @@ export interface FolderStatRow {
   color: string;
 }
 
+export interface MonthDownloadRow {
+  month: number;
+  label: string;
+  songs: number;
+  videos: number;
+  total: number;
+  sizeBytes: number;
+}
+
 export interface ComputedLibraryStats {
   totalSongs: number;
   totalVideos: number;
@@ -95,6 +105,8 @@ export interface ComputedLibraryStats {
   favoriteVideos: number;
   yearSeries: Array<{ year: number; songs: number; videos: number; total: number }>;
   addedYearSeries: Array<{ year: number; songs: number; videos: number; total: number }>;
+  downloadMonthsByYear: Record<number, MonthDownloadRow[]>;
+  addedMonthsByYear: Record<number, MonthDownloadRow[]>;
   folders: FolderStatRow[];
 }
 
@@ -188,11 +200,18 @@ function normalizeFolderLabel(folderPath?: string): string {
   return parts[parts.length - 1] || clean;
 }
 
-function safeYearFromTs(ts?: number): number | null {
+const MONTH_SHORT_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function safeTsValue(ts?: number): number | null {
   if (typeof ts !== 'number' || !Number.isFinite(ts) || ts <= 0) return null;
   const y = new Date(ts).getFullYear();
-  if (y >= 1970 && y <= new Date().getFullYear() + 1) return y;
+  if (y >= 1970 && y <= new Date().getFullYear() + 1) return ts;
   return null;
+}
+
+function safeYearFromTs(ts?: number): number | null {
+  const valid = safeTsValue(ts);
+  return valid !== null ? new Date(valid).getFullYear() : null;
 }
 
 export function computeLibraryStats(snap: LibraryStatsSnapshot): ComputedLibraryStats {
@@ -205,6 +224,8 @@ export function computeLibraryStats(snap: LibraryStatsSnapshot): ComputedLibrary
   const videoFormatMap = new Map<string, number>();
   const yearMap = new Map<number, { songs: number; videos: number }>();
   const addedYearMap = new Map<number, { songs: number; videos: number }>();
+  const downloadMonthMap = new Map<number, MonthDownloadRow[]>();
+  const addedMonthMap = new Map<number, MonthDownloadRow[]>();
   const folderMap = new Map<string, { songs: number; videos: number; sizeBytes: number; durationSec: number }>();
 
   const bumpYear = (map: Map<number, { songs: number; videos: number }>, year: number | null, kind: 'songs' | 'videos') => {
@@ -212,6 +233,34 @@ export function computeLibraryStats(snap: LibraryStatsSnapshot): ComputedLibrary
     const row = map.get(year) || { songs: 0, videos: 0 };
     row[kind] += 1;
     map.set(year, row);
+  };
+
+  const bumpMonth = (
+    map: Map<number, MonthDownloadRow[]>,
+    ts: number | null,
+    kind: 'songs' | 'videos',
+    sizeBytes: number,
+  ) => {
+    if (ts === null) return;
+    const dt = new Date(ts);
+    const y = dt.getFullYear();
+    const mo = dt.getMonth();
+    if (mo < 0 || mo > 11) return;
+    let rows = map.get(y);
+    if (!rows) {
+      rows = MONTH_SHORT_LABELS.map((label, month) => ({
+        month,
+        label,
+        songs: 0,
+        videos: 0,
+        total: 0,
+        sizeBytes: 0,
+      }));
+      map.set(y, rows);
+    }
+    rows[mo][kind] += 1;
+    rows[mo].total += 1;
+    rows[mo].sizeBytes += sizeBytes;
   };
 
   let songSizeBytes = 0;
@@ -236,13 +285,21 @@ export function computeLibraryStats(snap: LibraryStatsSnapshot): ComputedLibrary
     if (m?.lyrics && m.lyrics.trim().length > 0) songsWithLyrics++;
     if (m?.isFavorite) favoriteSongs++;
 
+    const addTs = safeTsValue(m?.importedAt) || safeTsValue(m?.addedAt) || safeTsValue(e.lastModified);
+    const dlTs =
+      safeTsValue(m?.originalFileDate) ||
+      safeTsValue(e.lastModified) ||
+      safeTsValue(m?.addedAt) ||
+      safeTsValue(m?.importedAt);
     const tagYear =
       typeof m?.year === 'number' && m.year >= 1970 && m.year <= new Date().getFullYear() + 1
         ? m.year
         : safeYearFromTs(e.lastModified) || safeYearFromTs(m?.addedAt);
-    const addYear = safeYearFromTs(m?.importedAt || m?.addedAt || e.lastModified);
+    const addYear = addTs !== null ? new Date(addTs).getFullYear() : null;
     bumpYear(yearMap, tagYear, 'songs');
     bumpYear(addedYearMap, addYear, 'songs');
+    bumpMonth(downloadMonthMap, dlTs, 'songs', sz);
+    bumpMonth(addedMonthMap, addTs, 'songs', sz);
 
     const fl = normalizeFolderLabel(e.folderPath);
     const fRow = folderMap.get(fl) || { songs: 0, videos: 0, sizeBytes: 0, durationSec: 0 };
@@ -262,9 +319,12 @@ export function computeLibraryStats(snap: LibraryStatsSnapshot): ComputedLibrary
     videoDurationSec += dur;
     if (snap.isVideoFavorite?.(e.id)) favoriteVideos++;
 
-    const y = safeYearFromTs(e.lastModified);
+    const vTs = safeTsValue(e.lastModified);
+    const y = vTs !== null ? new Date(vTs).getFullYear() : null;
     bumpYear(yearMap, y, 'videos');
     bumpYear(addedYearMap, y, 'videos');
+    bumpMonth(downloadMonthMap, vTs, 'videos', sz);
+    bumpMonth(addedMonthMap, vTs, 'videos', sz);
 
     const fl = normalizeFolderLabel(e.folderPath);
     const fRow = folderMap.get(fl) || { songs: 0, videos: 0, sizeBytes: 0, durationSec: 0 };
@@ -305,6 +365,12 @@ export function computeLibraryStats(snap: LibraryStatsSnapshot): ComputedLibrary
     .sort((a, b) => b.totalItems - a.totalItems)
     .map((f, idx) => ({ ...f, color: FOLDER_COLORS[idx % FOLDER_COLORS.length] }));
 
+  const toMonthRecord = (map: Map<number, MonthDownloadRow[]>): Record<number, MonthDownloadRow[]> => {
+    const out: Record<number, MonthDownloadRow[]> = {};
+    for (const [yr, rows] of map.entries()) out[yr] = rows;
+    return out;
+  };
+
   return {
     totalSongs,
     totalVideos,
@@ -323,6 +389,8 @@ export function computeLibraryStats(snap: LibraryStatsSnapshot): ComputedLibrary
     favoriteVideos,
     yearSeries: toSeries(yearMap),
     addedYearSeries: toSeries(addedYearMap),
+    downloadMonthsByYear: toMonthRecord(downloadMonthMap),
+    addedMonthsByYear: toMonthRecord(addedMonthMap),
     folders,
   };
 }
@@ -839,6 +907,79 @@ function injectStyles(): void {
       color: #ffffff;
     }
     .nxst-year-pill[data-active="true"] span { color: #e0e7ff; }
+    .nxst-dl-box {
+      margin-top: 12px;
+      padding: 12px 10px 10px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .nxst-dl-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      margin-bottom: 8px;
+    }
+    .nxst-dl-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #f4f4f5;
+      letter-spacing: 0.01em;
+    }
+    .nxst-dl-meta {
+      font-size: 11px;
+      color: #a1a1aa;
+      font-variant-numeric: tabular-nums;
+    }
+    .nxst-dl-bar-stack {
+      width: 100%;
+      display: flex;
+      flex-direction: column-reverse;
+      align-items: stretch;
+      border-radius: 6px 6px 2px 2px;
+      overflow: hidden;
+      min-height: 0;
+    }
+    .nxst-dl-seg-song {
+      width: 100%;
+      background: #4ade80;
+    }
+    .nxst-dl-seg-vid {
+      width: 100%;
+      background: #38bdf8;
+    }
+    .nxst-dl-swatch-song { background: #4ade80; }
+    .nxst-dl-swatch-vid { background: #38bdf8; }
+    .nxst-dl-readout {
+      margin-top: 6px;
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 11.5px;
+      color: #d4d4d8;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      font-variant-numeric: tabular-nums;
+    }
+    .nxst-dl-readout strong { color: #ffffff; }
+    .nxst-dl-note {
+      margin-top: 6px;
+      font-size: 11px;
+      color: #a1a1aa;
+      text-align: center;
+    }
+    .nxst-dl-empty {
+      padding: 18px 10px;
+      text-align: center;
+      font-size: 12px;
+      color: #71717a;
+    }
     .nxst-summary-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -1641,6 +1782,37 @@ function injectStyles(): void {
       color: var(--nx-c1-hi, #fff59d);
     }
     html[data-nx-hud="on"] .nxst-year-pill[data-active="true"] span { color: var(--nx-c1, #ffe600); }
+    html[data-nx-hud="on"] .nxst-dl-box {
+      border-radius: 0;
+      border: 1px solid rgba(var(--nx-c2-rgb, 34, 211, 238), 0.34);
+      background: rgba(4, 9, 18, 0.9);
+      clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+    }
+    html[data-nx-hud="on"] .nxst-dl-title,
+    html[data-nx-hud="on"] .nxst-dl-meta,
+    html[data-nx-hud="on"] .nxst-dl-readout,
+    html[data-nx-hud="on"] .nxst-dl-note {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    html[data-nx-hud="on"] .nxst-dl-title {
+      color: var(--nx-c2, #22d3ee);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 11px;
+    }
+    html[data-nx-hud="on"] .nxst-dl-meta { color: var(--nx-c1, #ffe600); }
+    html[data-nx-hud="on"] .nxst-dl-bar-stack { border-radius: 0; }
+    html[data-nx-hud="on"] .nxst-dl-seg-song,
+    html[data-nx-hud="on"] .nxst-dl-swatch-song { background: var(--nx-c2, #22d3ee); }
+    html[data-nx-hud="on"] .nxst-dl-seg-vid,
+    html[data-nx-hud="on"] .nxst-dl-swatch-vid { background: var(--nx-c3, #ff2a85); }
+    html[data-nx-hud="on"] .nxst-dl-readout {
+      border-radius: 0;
+      border-color: rgba(var(--nx-c1-rgb, 255, 230, 0), 0.36);
+      background: rgba(var(--nx-c1-rgb, 255, 230, 0), 0.08);
+      color: #e0f2fe;
+    }
+    html[data-nx-hud="on"] .nxst-dl-readout strong { color: var(--nx-c1, #ffe600); }
     html[data-nx-hud="on"] .nxst-stat-tile {
       border-radius: 0;
       border: 1px solid rgba(var(--nx-c2-rgb, 34, 211, 238), 0.28);
@@ -1848,6 +2020,7 @@ async function exportStatsReport(snap: LibraryStatsSnapshot, stats: ComputedLibr
       songFormats: stats.songFormats.map((s) => ({ format: s.label, count: s.count })),
       videoFormats: stats.videoFormats.map((v) => ({ format: v.label, count: v.count })),
       timelineByYear: stats.yearSeries,
+      monthlyDownloadsByYear: stats.downloadMonthsByYear,
       topFolders: stats.folders.map((f) => ({
         folder: f.name,
         songs: f.songs,
@@ -1915,6 +2088,7 @@ export function openLibraryStatsPage(): void {
   let timelineSource: 'year' | 'added' = 'year';
   let timelineSpacing: 'calendar' | 'even' = 'calendar';
   let selectedYear: number | null = null;
+  let selectedDownloadMonth: number | null = null;
   let showAllFolders = false;
   let expandedFolder: string | null = null;
   let coverageMode: 'cover' | 'lyrics' | 'favorites' = 'cover';
@@ -2269,6 +2443,7 @@ export function openLibraryStatsPage(): void {
       b.onclick = () => {
         timelineFilter = val;
         selectedYear = null;
+        selectedDownloadMonth = null;
         renderBody();
       };
       filterChips.appendChild(b);
@@ -2293,6 +2468,7 @@ export function openLibraryStatsPage(): void {
     srcBtn.onclick = () => {
       timelineSource = timelineSource === 'year' ? 'added' : 'year';
       selectedYear = null;
+      selectedDownloadMonth = null;
       renderBody();
     };
     rightChips.append(spacingBtn, srcBtn);
@@ -2306,7 +2482,13 @@ export function openLibraryStatsPage(): void {
     chartWrap.querySelectorAll('.nxst-dot').forEach((dot) => {
       dot.addEventListener('click', () => {
         const y = Number((dot as SVGElement).dataset.year);
-        selectedYear = selectedYear === y ? null : y;
+        if (selectedYear === y) {
+          selectedYear = null;
+          selectedDownloadMonth = null;
+        } else {
+          selectedYear = y;
+          selectedDownloadMonth = null;
+        }
         renderBody();
       });
     });
@@ -2322,7 +2504,13 @@ export function openLibraryStatsPage(): void {
         pill.dataset.active = String(selectedYear === pt.year);
         pill.innerHTML = `${pt.year} <span>${fmtNum(pt.val)}</span>`;
         pill.onclick = () => {
-          selectedYear = selectedYear === pt.year ? null : pt.year;
+          if (selectedYear === pt.year) {
+            selectedYear = null;
+            selectedDownloadMonth = null;
+          } else {
+            selectedYear = pt.year;
+            selectedDownloadMonth = null;
+          }
           renderBody();
         };
         strip.appendChild(pill);
@@ -2338,9 +2526,128 @@ export function openLibraryStatsPage(): void {
         readout.textContent = `[${pt.year}] ${fmtNum(pt.songs)} SONG${pt.songs === 1 ? '' : 'S'} · ${fmtNum(pt.videos)} VIDEO${pt.videos === 1 ? '' : 'S'} (${fmtNum(pt.songs + pt.videos)} TOTAL)`;
       }
     } else if (built.points.length > 0) {
-      readout.textContent = 'TAP DOT OR YEAR PILL TO INSPECT';
+      readout.textContent = 'TAP A YEAR TO VIEW DOWNLOAD STATS PER MONTH';
     }
     timeSec.appendChild(readout);
+
+    if (selectedYear !== null) {
+      const monthSource = timelineSource === 'added' ? stats.addedMonthsByYear : stats.downloadMonthsByYear;
+      const monthRows =
+        monthSource[selectedYear] ||
+        MONTH_SHORT_LABELS.map((label, month) => ({
+          month,
+          label,
+          songs: 0,
+          videos: 0,
+          total: 0,
+          sizeBytes: 0,
+        }));
+      const getSongs = (r: MonthDownloadRow) => (timelineFilter === 'videos' ? 0 : r.songs);
+      const getVids = (r: MonthDownloadRow) => (timelineFilter === 'songs' ? 0 : r.videos);
+      const getVal = (r: MonthDownloadRow) => getSongs(r) + getVids(r);
+      const yearDlTotal = monthRows.reduce((acc, r) => acc + getVal(r), 0);
+      const yearDlBytes = monthRows.reduce((acc, r) => acc + (getVal(r) > 0 ? r.sizeBytes : 0), 0);
+      const maxVal = Math.max(1, ...monthRows.map(getVal));
+      let peakRow: MonthDownloadRow | null = null;
+      for (const r of monthRows) {
+        if (getVal(r) > 0 && (!peakRow || getVal(r) > getVal(peakRow))) peakRow = r;
+      }
+
+      const dlBox = document.createElement('div');
+      dlBox.className = 'nxst-dl-box';
+      const dlHead = document.createElement('div');
+      dlHead.className = 'nxst-dl-head';
+      dlHead.innerHTML = `<span class="nxst-dl-title">${selectedYear} · Downloads per month</span><span class="nxst-dl-meta">${fmtNum(yearDlTotal)} ${yearDlTotal === 1 ? 'file' : 'files'}${yearDlBytes > 0 ? ` · ${formatBytes(yearDlBytes)}` : ''}</span>`;
+      dlBox.appendChild(dlHead);
+
+      if (yearDlTotal === 0) {
+        const emp = document.createElement('div');
+        emp.className = 'nxst-dl-empty';
+        emp.textContent = `No downloaded ${timelineFilter === 'all' ? 'songs or videos' : timelineFilter} dated in ${selectedYear}.`;
+        dlBox.appendChild(emp);
+      } else {
+        const curNow = new Date();
+        const chartScroll = document.createElement('div');
+        chartScroll.className = 'nxst-tm-chart-scroll';
+        const chart = document.createElement('div');
+        chart.className = 'nxst-tm-chart';
+
+        for (const r of monthRows) {
+          const sCnt = getSongs(r);
+          const vCnt = getVids(r);
+          const tot = sCnt + vCnt;
+          const totalPct = tot > 0 ? Math.max(6, Math.round((tot / maxVal) * 100)) : 0;
+          const songShare = tot > 0 ? Math.round((sCnt / tot) * 100) : 0;
+          const vidShare = tot > 0 ? 100 - songShare : 0;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'nxst-tm-bar-btn';
+          btn.dataset.active = String(selectedDownloadMonth === r.month);
+          btn.dataset.has = String(tot > 0);
+          btn.dataset.current = String(selectedYear === curNow.getFullYear() && r.month === curNow.getMonth());
+          btn.setAttribute('aria-label', `${r.label} ${selectedYear}: ${sCnt} songs, ${vCnt} videos`);
+          btn.innerHTML =
+            `<span class="nxst-tm-bar-val">${tot > 0 ? fmtNum(tot) : ''}</span>` +
+            `<span class="nxst-tm-bar-track">` +
+            (tot > 0
+              ? `<span class="nxst-dl-bar-stack" style="height:${totalPct}%">` +
+                (songShare > 0 ? `<span class="nxst-dl-seg-song" style="height:${songShare}%"></span>` : '') +
+                (vidShare > 0 ? `<span class="nxst-dl-seg-vid" style="height:${vidShare}%"></span>` : '') +
+                `</span>`
+              : '') +
+            `</span>` +
+            `<span class="nxst-tm-bar-lbl">${r.label}</span>`;
+          btn.onclick = () => {
+            selectedDownloadMonth = selectedDownloadMonth === r.month ? null : r.month;
+            renderBody();
+          };
+          chart.appendChild(btn);
+        }
+        chartScroll.appendChild(chart);
+        dlBox.appendChild(chartScroll);
+
+        const legend = document.createElement('div');
+        legend.className = 'nxst-tm-legend';
+        legend.style.marginBottom = '6px';
+        legend.innerHTML =
+          `<div class="nxst-tm-legend-items">` +
+          (timelineFilter !== 'videos'
+            ? `<span class="nxst-tm-legend-item"><span class="nxst-tm-swatch nxst-dl-swatch-song"></span>Songs</span>`
+            : '') +
+          (timelineFilter !== 'songs'
+            ? `<span class="nxst-tm-legend-item"><span class="nxst-tm-swatch nxst-dl-swatch-vid"></span>Videos</span>`
+            : '') +
+          `</div>` +
+          (peakRow ? `<span>Peak: ${peakRow.label} (${fmtNum(getVal(peakRow))})</span>` : '');
+        dlBox.appendChild(legend);
+
+        const focused =
+          selectedDownloadMonth !== null ? monthRows[selectedDownloadMonth] || null : peakRow;
+        if (focused) {
+          const fs = getSongs(focused);
+          const fv = getVids(focused);
+          const ft = fs + fv;
+          const mRead = document.createElement('div');
+          mRead.className = 'nxst-dl-readout';
+          const parts: string[] = [];
+          if (timelineFilter !== 'videos') parts.push(`${fmtNum(fs)} song${fs === 1 ? '' : 's'}`);
+          if (timelineFilter !== 'songs') parts.push(`${fmtNum(fv)} video${fv === 1 ? '' : 's'}`);
+          mRead.innerHTML =
+            `<span><strong>${focused.label} ${selectedYear}</strong>${selectedDownloadMonth === null ? ' (peak)' : ''} · ${parts.join(' · ')}</span>` +
+            `<span><strong>${fmtNum(ft)}</strong>${ft > 0 && focused.sizeBytes > 0 && timelineFilter === 'all' ? ` · ${formatBytes(focused.sizeBytes)}` : ''}</span>`;
+          dlBox.appendChild(mRead);
+        }
+
+        const selPt = built.points.find((p) => p.year === selectedYear);
+        if (timelineSource === 'year' && selPt && selPt.val !== yearDlTotal) {
+          const note = document.createElement('div');
+          note.className = 'nxst-dl-note';
+          note.textContent = `Based on file / download date in ${selectedYear} (${fmtNum(selPt.val)} tagged ${selectedYear}).`;
+          dlBox.appendChild(note);
+        }
+      }
+      timeSec.appendChild(dlBox);
+    }
     scroll.appendChild(timeSec);
 
     // 4. Totals summary (Size, Duration, Coverage %)

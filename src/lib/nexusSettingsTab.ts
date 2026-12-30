@@ -982,6 +982,25 @@ function injectStyles(): void {
       flex-direction: column;
       gap: 6px;
     }
+    .nexus-ps-dialog.nxsg-ready .nxss-wrap {
+      display: contents !important;
+    }
+    .nxss-sticky {
+      position: sticky;
+      top: 0;
+      z-index: 25;
+      padding: 4px 0 6px;
+      background: #141418;
+      order: 2;
+    }
+    .nexus-ps-dialog.nexus-ps-inline .nxss-sticky {
+      background: #09090b;
+    }
+    .nxss-wrap.is-tab .nxss-sticky {
+      position: static;
+      padding: 0;
+      background: transparent;
+    }
     .nxss-wrap.is-tab {
       background: #09090b;
       padding: 4px 0 8px;
@@ -1052,6 +1071,7 @@ function injectStyles(): void {
       flex-direction: column;
       gap: 6px;
       margin-bottom: 4px;
+      order: 80;
     }
     .nxss-jumps-label {
       font-size: 10.5px;
@@ -1088,6 +1108,7 @@ function injectStyles(): void {
       flex-direction: column;
       align-items: center;
       gap: 8px;
+      order: 4;
     }
     .nxss-empty-title {
       font-size: 13.5px;
@@ -1112,7 +1133,8 @@ function injectStyles(): void {
       font-weight: 600;
       cursor: pointer;
     }
-    [data-nxss-hidden="1"] {
+    [data-nxss-hidden="1"],
+    [data-nxss-folder-hidden="1"] {
       display: none !important;
     }
     .nxset-grid-2[data-nxss-single="1"] {
@@ -1122,9 +1144,20 @@ function injectStyles(): void {
       outline: 1px solid rgba(96, 165, 250, 0.32);
       outline-offset: -1px;
     }
+    .nxsg-folder[data-nxss-folder-hit="1"] {
+      border-color: rgba(96, 165, 250, 0.55);
+    }
     html[data-nx-bg="oled"] .nxss-wrap,
-    html[data-nx-bg="oled-hc"] .nxss-wrap {
+    html[data-nx-bg="oled-hc"] .nxss-wrap,
+    html[data-nx-bg="oled"] .nxss-sticky,
+    html[data-nx-bg="oled-hc"] .nxss-sticky {
       background: #000000 !important;
+    }
+    html[data-nx-bg="parchment"] .nxss-sticky {
+      background: #14100b;
+    }
+    html[data-nx-hud="on"] .nxss-sticky {
+      background: #060911;
     }
     html[data-nx-bg="oled"] .nxss-bar,
     html[data-nx-bg="oled-hc"] .nxss-bar,
@@ -1155,6 +1188,570 @@ function injectStyles(): void {
       background: #0a0f1a;
       border-color: color-mix(in srgb, var(--nx-c1, #ffe600) 55%, #1e293b);
     }
+
+    /* ============================================================
+       SETTINGS UNIVERSE FOLDERS (React-safe via display:contents + order)
+       ============================================================ */
+    .nexus-ps-dialog.nxsg-ready {
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 8px !important;
+    }
+    .nexus-ps-dialog.nxsg-ready > * {
+      margin-top: 0 !important;
+      margin-bottom: 0 !important;
+    }
+    .nxsg-contents,
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-wrap="1"] {
+      display: contents !important;
+    }
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-wrap="1"] > * {
+      margin-top: 0 !important;
+      margin-bottom: 0 !important;
+    }
+    .nxsg-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 2px 2px;
+      order: 5;
+    }
+    .nxsg-toolbar-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #9ca3af;
+    }
+    .nxsg-toolbar-btn {
+      min-height: 28px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid #2e3444;
+      background: #14171e;
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .nxsg-toolbar-btn:active {
+      background: #1e2430;
+    }
+    .nxsg-folder {
+      width: 100%;
+      min-height: 60px;
+      padding: 11px 12px;
+      border-radius: 14px;
+      border: 1px solid #262c3a;
+      background: #14171f;
+      color: #f4f4f5;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      cursor: pointer;
+      box-sizing: border-box;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
+    }
+    .nxsg-folder:active {
+      background: #1b202b;
+    }
+    .nxsg-folder[data-nxsg-open="1"] {
+      background: #171c27;
+      border-color: #3b465e;
+    }
+    .nxsg-folder[data-nxsg-folder="artwork"][data-nxsg-open="1"] {
+      border-color: rgba(244, 114, 182, 0.55);
+    }
+    .nxsg-folder[data-nxsg-folder="playback"][data-nxsg-open="1"] {
+      border-color: rgba(56, 189, 248, 0.55);
+    }
+    .nxsg-folder[data-nxsg-folder="library"][data-nxsg-open="1"] {
+      border-color: rgba(52, 211, 153, 0.55);
+    }
+    .nxsg-folder[data-nxsg-folder="tools"][data-nxsg-open="1"] {
+      border-color: rgba(167, 139, 250, 0.55);
+    }
+    .nxsg-folder[data-nxsg-folder="stats"][data-nxsg-open="1"] {
+      border-color: rgba(251, 191, 36, 0.55);
+    }
+    .nxsg-folder[data-nxsg-folder="storage"][data-nxsg-open="1"] {
+      border-color: rgba(52, 211, 153, 0.45);
+    }
+    .nxsg-folder-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+      flex: 1;
+    }
+    .nxsg-folder-ic {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      border: 1px solid #2e3546;
+      background: #1d2230;
+      color: #93c5fd;
+    }
+    .nxsg-folder-ic.artwork {
+      color: #f9a8d4;
+      background: #2b1626;
+      border-color: #5b294d;
+    }
+    .nxsg-folder-ic.playback {
+      color: #7dd3fc;
+      background: #112432;
+      border-color: #1e4b6a;
+    }
+    .nxsg-folder-ic.library {
+      color: #6ee7b7;
+      background: #10251f;
+      border-color: #1e4f41;
+    }
+    .nxsg-folder-ic.tools {
+      color: #c4b5fd;
+      background: #1f1933;
+      border-color: #3e3168;
+    }
+    .nxsg-folder-ic.stats {
+      color: #fcd34d;
+      background: #292012;
+      border-color: #544019;
+    }
+    .nxsg-folder-ic.storage {
+      color: #86efac;
+      background: #12241a;
+      border-color: #214e36;
+    }
+    .nxsg-folder-text {
+      min-width: 0;
+      flex: 1;
+    }
+    .nxsg-folder-title {
+      display: block;
+      font-size: 14px;
+      font-weight: 700;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .nxsg-folder-sub {
+      display: block;
+      font-size: 11.5px;
+      color: #9ca3af;
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .nxsg-folder-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .nxsg-count {
+      min-width: 22px;
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 999px;
+      background: #202634;
+      border: 1px solid #323b4f;
+      color: #cbd5e1;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .nxsg-chev {
+      color: #9ca3af;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.16s ease, color 0.14s ease;
+    }
+    .nxsg-folder[data-nxsg-open="1"] .nxsg-chev {
+      transform: rotate(180deg);
+      color: #ffffff;
+    }
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-collapsed="1"] {
+      display: none !important;
+    }
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-item][data-nxsg-collapsed="0"] {
+      margin-left: 8px !important;
+      width: calc(100% - 8px) !important;
+      box-sizing: border-box;
+      position: relative;
+    }
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-item="artwork"][data-nxsg-collapsed="0"] {
+      border-left: 2px solid rgba(244, 114, 182, 0.55) !important;
+    }
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-item="playback"][data-nxsg-collapsed="0"] {
+      border-left: 2px solid rgba(56, 189, 248, 0.55) !important;
+    }
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-item="library"][data-nxsg-collapsed="0"] {
+      border-left: 2px solid rgba(52, 211, 153, 0.55) !important;
+    }
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-item="tools"][data-nxsg-collapsed="0"] {
+      border-left: 2px solid rgba(167, 139, 250, 0.55) !important;
+    }
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-item="stats"][data-nxsg-collapsed="0"] {
+      border-left: 2px solid rgba(251, 191, 36, 0.55) !important;
+    }
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-item="storage"][data-nxsg-collapsed="0"] {
+      border-left: 2px solid rgba(74, 222, 128, 0.5) !important;
+    }
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-item][data-nxsg-collapsed="0"].nxset-grid-2,
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-item][data-nxsg-collapsed="0"].grid {
+      border-left: none !important;
+      padding-left: 6px;
+    }
+    .nexus-ps-dialog.nxsg-ready div[data-nxsg-quick][data-nxsg-collapsed="0"] {
+      padding-left: 6px;
+      border-radius: 0;
+    }
+    html[data-nx-bg="oled"] .nxsg-folder,
+    html[data-nx-bg="oled-hc"] .nxsg-folder,
+    html[data-nx-bg="oled"] .nxsg-toolbar-btn,
+    html[data-nx-bg="oled-hc"] .nxsg-toolbar-btn {
+      background: #000000;
+      border-color: #27272a;
+    }
+    html[data-nx-bg="oled"] .nxsg-folder[data-nxsg-open="1"],
+    html[data-nx-bg="oled-hc"] .nxsg-folder[data-nxsg-open="1"] {
+      background: #050507;
+    }
+    html[data-nx-bg="parchment"] .nxsg-folder,
+    html[data-nx-bg="parchment"] .nxsg-toolbar-btn {
+      background: #1b1610;
+      border-color: #463a2a;
+    }
+    html[data-nx-contrast="high"] .nxsg-folder {
+      border-width: 1.5px;
+      border-color: #52525b;
+    }
+    html[data-nx-hud="on"] .nxsg-folder {
+      border-radius: 3px;
+      background: #0a0f1a;
+      border-color: color-mix(in srgb, var(--nx-c2, #22d3ee) 40%, #1e293b);
+      border-left: 3px solid var(--nx-c2, #22d3ee);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    html[data-nx-hud="on"][data-nx-bg="oled"] .nxsg-folder,
+    html[data-nx-hud="on"][data-nx-bg="oled-hc"] .nxsg-folder {
+      background: #000000;
+    }
+    html[data-nx-hud="on"] .nxsg-folder[data-nxsg-open="1"] {
+      border-color: var(--nx-c1, #ffe600);
+      border-left-color: var(--nx-c1, #ffe600);
+      background: #0d1322;
+    }
+    html[data-nx-hud="on"] .nxsg-folder-title {
+      color: var(--nx-c1, #ffe600);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-size: 13px;
+    }
+    html[data-nx-hud="on"] .nxsg-folder-ic,
+    html[data-nx-hud="on"] .nxsg-count,
+    html[data-nx-hud="on"] .nxsg-toolbar-btn {
+      border-radius: 2px;
+    }
+    html[data-nx-hud="on"] .nxsg-toolbar-label {
+      color: var(--nx-c2, #22d3ee);
+      letter-spacing: 0.14em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    html[data-nx-hud="on"] .nxsg-toolbar-btn {
+      background: #0a0f1a;
+      border-color: color-mix(in srgb, var(--nx-c1, #ffe600) 55%, #1e293b);
+      color: var(--nx-c1, #ffe600);
+    }
+    html[data-nx-hud="on"] .nxsg-count {
+      background: #080c15;
+      border-color: color-mix(in srgb, var(--nx-c2, #22d3ee) 50%, #1e293b);
+      color: var(--nx-c2, #22d3ee);
+    }
+    .nxsg-slash { display: none; }
+    html[data-nx-hud="on"] .nxsg-slash { display: inline; color: var(--nx-c1, #ffe600); }
+    html[data-nx-hud="on"] .nexus-ps-dialog.nxsg-ready [data-nxsg-item][data-nxsg-collapsed="0"] {
+      border-left-color: var(--nx-c1, #ffe600) !important;
+    }
+
+    /* ============================================================
+       SETTINGS VIEW MODE BAR (List / Compact / Grid View / Theater)
+       ============================================================ */
+    .nxsg-viewbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 2px 1px 4px;
+      order: 6;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .nxsg-viewbar::-webkit-scrollbar {
+      display: none;
+    }
+    .nxsg-vpill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: 1px solid #2a3040;
+      background: #0d1016;
+      color: #d4d4d8;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+    .nxsg-vpill:active {
+      background: #1a2030;
+    }
+    .nxsg-vpill[aria-pressed="true"] {
+      background: #7da2f7;
+      border: 2px solid #f59e0b;
+      color: #ffffff;
+      box-shadow: 0 0 0 1.5px #ffffff;
+      padding: 0 12px;
+    }
+    .nxsg-vpill svg {
+      flex-shrink: 0;
+    }
+
+    /* Full-width non-folder items in Grid View */
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 8px !important;
+      align-items: stretch !important;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] > *,
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxsg-contents > *,
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxss-wrap > *,
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] [data-nxsg-wrap="1"] > *,
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] [data-nxsg-item],
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxss-wrap,
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxss-sticky,
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxss-empty,
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxss-jumps,
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxset-reload-card,
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxsg-toolbar,
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxsg-viewbar {
+      grid-column: 1 / -1 !important;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxsg-folder {
+      grid-column: span 1 !important;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: space-between;
+      min-height: 116px;
+      padding: 12px;
+      gap: 10px;
+      position: relative;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxsg-folder[data-nxsg-open="1"] {
+      grid-column: 1 / -1 !important;
+      flex-direction: row;
+      align-items: center;
+      min-height: 58px;
+      padding: 10px 12px;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxsg-folder:not([data-nxsg-open="1"]) .nxsg-folder-left {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      width: 100%;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxsg-folder:not([data-nxsg-open="1"]) .nxsg-folder-title {
+      white-space: normal;
+      line-height: 1.25;
+      font-size: 13px;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxsg-folder:not([data-nxsg-open="1"]) .nxsg-folder-sub {
+      white-space: normal;
+      line-height: 1.28;
+      font-size: 10.5px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="grid"] .nxsg-folder:not([data-nxsg-open="1"]) .nxsg-folder-right {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      gap: 4px;
+    }
+
+    /* Compact View */
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="compact"] {
+      gap: 5px !important;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="compact"] .nxsg-folder {
+      min-height: 44px;
+      padding: 7px 10px;
+      border-radius: 10px;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="compact"] .nxsg-folder-ic {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="compact"] .nxsg-folder-ic svg {
+      width: 14px;
+      height: 14px;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="compact"] .nxsg-folder-title {
+      font-size: 13px;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="compact"] .nxsg-folder-sub {
+      display: none;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="compact"] .nxsg-count {
+      min-width: 20px;
+      height: 20px;
+      font-size: 10.5px;
+      padding: 0 6px;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="compact"]:not([data-nxss-searching="1"]) [data-nxsg-item][data-nxsg-collapsed="0"],
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="compact"] [data-nxsg-item][data-nxsg-collapsed="0"] {
+      padding-top: 7px !important;
+      padding-bottom: 7px !important;
+      min-height: 40px !important;
+    }
+
+    /* Theater View (Large showcase cards) */
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] {
+      gap: 11px !important;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder {
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: space-between;
+      min-height: 118px;
+      padding: 15px 15px 14px;
+      border-radius: 16px;
+      position: relative;
+      overflow: hidden;
+      gap: 12px;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder[data-nxsg-folder="artwork"] {
+      background: linear-gradient(135deg, #21121e 0%, #14171f 68%);
+      border-color: rgba(244, 114, 182, 0.32);
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder[data-nxsg-folder="playback"] {
+      background: linear-gradient(135deg, #10202d 0%, #14171f 68%);
+      border-color: rgba(56, 189, 248, 0.32);
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder[data-nxsg-folder="library"] {
+      background: linear-gradient(135deg, #10221c 0%, #14171f 68%);
+      border-color: rgba(52, 211, 153, 0.32);
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder[data-nxsg-folder="tools"] {
+      background: linear-gradient(135deg, #1b162d 0%, #14171f 68%);
+      border-color: rgba(167, 139, 250, 0.32);
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder[data-nxsg-folder="stats"] {
+      background: linear-gradient(135deg, #241b0f 0%, #14171f 68%);
+      border-color: rgba(251, 191, 36, 0.32);
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder[data-nxsg-folder="storage"] {
+      background: linear-gradient(135deg, #112117 0%, #14171f 68%);
+      border-color: rgba(74, 222, 128, 0.3);
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder-left {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      width: 100%;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder-ic {
+      width: 46px;
+      height: 46px;
+      border-radius: 13px;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder-ic svg {
+      width: 21px;
+      height: 21px;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder-title {
+      font-size: 16px;
+      white-space: normal;
+      line-height: 1.2;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder-sub {
+      font-size: 12.5px;
+      white-space: normal;
+      line-height: 1.38;
+      margin-top: 3px;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder-right {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+    }
+    .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-count {
+      height: 24px;
+      padding: 0 9px;
+      font-size: 11.5px;
+    }
+
+    /* Theme overrides for View Mode bar & Theater */
+    html[data-nx-bg="oled"] .nxsg-vpill:not([aria-pressed="true"]),
+    html[data-nx-bg="oled-hc"] .nxsg-vpill:not([aria-pressed="true"]) {
+      background: #000000;
+      border-color: #27272a;
+    }
+    html[data-nx-bg="oled"] .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder,
+    html[data-nx-bg="oled-hc"] .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder {
+      background: #000000 !important;
+      border-color: #3f3f46;
+    }
+    html[data-nx-hud="on"] .nxsg-vpill {
+      border-radius: 2px;
+      background: #0a0f1a;
+      border-color: color-mix(in srgb, var(--nx-c2, #22d3ee) 45%, #1e293b);
+      color: var(--nx-c2, #22d3ee);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      text-transform: uppercase;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+    }
+    html[data-nx-hud="on"] .nxsg-vpill[aria-pressed="true"] {
+      background: var(--nx-c1, #ffe600);
+      border: 1.5px solid var(--nx-c1, #ffe600);
+      box-shadow: none;
+      color: #05070b;
+    }
+    html[data-nx-hud="on"] .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder {
+      background: #0a0f1a !important;
+      border-radius: 3px;
+      border-left: 4px solid var(--nx-c2, #22d3ee);
+    }
+    html[data-nx-hud="on"] .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder[data-nxsg-open="1"] {
+      border-left-color: var(--nx-c1, #ffe600);
+    }
+    html[data-nx-hud="on"][data-nx-bg="oled"] .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder,
+    html[data-nx-hud="on"][data-nx-bg="oled-hc"] .nexus-ps-dialog.nxsg-ready[data-nxsg-view="theater"] .nxsg-folder {
+      background: #000000 !important;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -1179,6 +1776,12 @@ const ICONS = {
   moon: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
   mic: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>`,
   search: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+  chevron: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`,
+  tools: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>`,
+  viewList: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>`,
+  viewCompact: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="3" y1="14" x2="21" y2="14"/><line x1="3" y1="18" x2="21" y2="18"/></svg>`,
+  viewGrid: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
+  viewTheater: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/></svg>`,
 };
 
 interface SettingAliasRule {
@@ -1530,27 +2133,29 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
 function renderSearchBarHtml(isTab: boolean): string {
   return `
     <div class="nxss-wrap${isTab ? ' is-tab' : ''}" data-nxss-wrap="1">
-      <div class="nxss-bar">
-        <span class="nxss-ic" aria-hidden="true">${ICONS.search}</span>
-        <input
-          type="search"
-          class="nxss-input"
-          data-nxss-input="1"
-          placeholder="Search every setting (OLED, sleep, GIF, reverb, backup…)"
-          aria-label="Search settings"
-          autocomplete="off"
-          autocorrect="off"
-          spellcheck="false"
-        />
-        <span class="nxss-count" data-nxss-count="1" style="display:none"></span>
-        <button type="button" class="nxss-clear" data-nxss-clear="1" aria-label="Clear settings search" style="display:none">×</button>
+      <div class="nxss-sticky">
+        <div class="nxss-bar">
+          <span class="nxss-ic" aria-hidden="true">${ICONS.search}</span>
+          <input
+            type="search"
+            class="nxss-input"
+            data-nxss-input="1"
+            placeholder="Filter folders &amp; settings (artwork, OLED, GIF, sleep, backup…)"
+            aria-label="Filter settings folders"
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
+          />
+          <span class="nxss-count" data-nxss-count="1" style="display:none"></span>
+          <button type="button" class="nxss-clear" data-nxss-clear="1" aria-label="Clear settings filter" style="display:none">×</button>
+        </div>
+      </div>
+      <div class="nxss-empty" data-nxss-empty="1" style="display:none">
+        <p class="nxss-empty-title">No settings folders matched "<span data-nxss-empty-q></span>"</p>
+        <p class="nxss-empty-sub">Try artwork, playback, library, tools, stats, storage, OLED, HW, GIF, 4K, sleep, or backup.</p>
+        <button type="button" class="nxss-reset-btn" data-nxss-reset="1">Clear filter</button>
       </div>
       <div class="nxss-jumps" data-nxss-jumps="1" style="display:none"></div>
-      <div class="nxss-empty" data-nxss-empty="1" style="display:none">
-        <p class="nxss-empty-title">No settings matched "<span data-nxss-empty-q></span>"</p>
-        <p class="nxss-empty-sub">Try words like OLED, HW, GIF, 4K, sleep, reverb, backup, lock, color, or scan.</p>
-        <button type="button" class="nxss-reset-btn" data-nxss-reset="1">Clear search</button>
-      </div>
     </div>
   `;
 }
@@ -1577,6 +2182,7 @@ function wireSettingsSearch(host: HTMLElement, mode: 'quick-card' | 'tab'): void
   if (!input || !clearBtn || !countEl || !jumpsEl || !emptyEl || !emptyQEl || !resetBtn) return;
 
   let textCache = new WeakMap<Element, string>();
+  let lastQueryStr = '';
 
   const getIndexText = (el: Element): string => {
     const cached = textCache.get(el);
@@ -1587,115 +2193,193 @@ function wireSettingsSearch(host: HTMLElement, mode: 'quick-card' | 'tab'): void
     return enhanced;
   };
 
+  const dialogForQuick = mode === 'quick-card' ? (host.closest('.nexus-ps-dialog') as HTMLElement | null) : null;
+
   const applyFilter = () => {
     const rawQ = input.value.trim();
     const q = rawQ.toLowerCase();
     const tokens = q.split(/\s+/).filter(Boolean);
     const hasQuery = tokens.length > 0;
+    const dialog = dialogForQuick || (mode === 'quick-card' ? (host.closest('.nexus-ps-dialog') as HTMLElement | null) : null);
+
+    if (dialog && q !== lastQueryStr) {
+      dialogSearchCollapsed.set(dialog, new Set<SettingsFolderId>());
+    }
+    lastQueryStr = q;
 
     clearBtn.style.display = hasQuery ? 'inline-flex' : 'none';
 
     let visibleCount = 0;
+    let matchedFolderCount = 0;
     const matchedTitles: string[] = [];
 
     if (mode === 'quick-card') {
-      // 1) Filter individual controls inside mountSettingsQuickCard
-      const innerItems = host.querySelectorAll('[data-nxss-item="1"]');
-      innerItems.forEach((el) => {
-        if (!hasQuery) {
-          el.removeAttribute('data-nxss-hidden');
-          el.removeAttribute('data-nxss-hit');
-          return;
-        }
-        const ok = matchesAllTokens(getIndexText(el), tokens);
-        if (ok) {
-          el.removeAttribute('data-nxss-hidden');
-          el.setAttribute('data-nxss-hit', '1');
-          visibleCount++;
-          matchedTitles.push((el.textContent || '').toLowerCase());
-        } else {
-          el.setAttribute('data-nxss-hidden', '1');
-          el.removeAttribute('data-nxss-hit');
-        }
-      });
-
-      // Handle 2-column quick rows cleanly
-      host.querySelectorAll('.nxset-grid-2').forEach((grid) => {
-        if (!hasQuery) {
-          grid.removeAttribute('data-nxss-hidden');
-          grid.removeAttribute('data-nxss-single');
-          return;
-        }
-        const children = Array.from(grid.children).filter((c) => c.hasAttribute('data-nxss-item'));
-        const shown = children.filter((c) => c.getAttribute('data-nxss-hidden') !== '1').length;
-        if (shown === 0) {
-          grid.setAttribute('data-nxss-hidden', '1');
-          grid.removeAttribute('data-nxss-single');
-        } else {
-          grid.removeAttribute('data-nxss-hidden');
-          if (shown === 1) grid.setAttribute('data-nxss-single', '1');
-          else grid.removeAttribute('data-nxss-single');
-        }
-      });
-
-      // 2) Filter EVERY sibling setting card inside the enclosing .nexus-ps-dialog
-      const dialog = host.closest('.nexus-ps-dialog');
       if (dialog) {
-        const siblings = Array.from(dialog.children);
-        for (let i = 0; i < siblings.length; i++) {
-          const sib = siblings[i];
-          if (sib === host || sib.contains(host)) continue;
-          // Always keep header ("Settings") visible
-          if (i === 0) continue;
+        if (hasQuery) dialog.setAttribute('data-nxss-searching', '1');
+        else dialog.removeAttribute('data-nxss-searching');
 
+        const reloadCard = host.querySelector('.nxset-reload-card') as HTMLElement | null;
+        if (reloadCard) {
           if (!hasQuery) {
-            sib.removeAttribute('data-nxss-hidden');
-            sib.removeAttribute('data-nxss-hit');
-            sib.querySelectorAll('[data-nxss-hidden="1"]').forEach((c) => {
-              c.removeAttribute('data-nxss-hidden');
-            });
-            continue;
-          }
-
-          // Skip completely empty mount placeholder divs
-          if (!(sib.textContent || '').trim()) {
-            sib.setAttribute('data-nxss-hidden', '1');
-            continue;
-          }
-
-          // If sibling is a 2-button grid (e.g. Export/Restore Backup), filter individual buttons
-          if (sib.classList.contains('grid') && sib.children.length > 1) {
-            let subShown = 0;
-            Array.from(sib.children).forEach((sub) => {
-              const okSub = matchesAllTokens(getIndexText(sub), tokens);
-              if (okSub) {
-                sub.removeAttribute('data-nxss-hidden');
-                subShown++;
-                visibleCount++;
-                matchedTitles.push((sub.textContent || '').toLowerCase());
-              } else {
-                sub.setAttribute('data-nxss-hidden', '1');
-              }
-            });
-            if (subShown > 0) {
-              sib.removeAttribute('data-nxss-hidden');
-              sib.setAttribute('data-nxss-hit', '1');
-            } else {
-              sib.setAttribute('data-nxss-hidden', '1');
-              sib.removeAttribute('data-nxss-hit');
-            }
-            continue;
-          }
-
-          const ok = matchesAllTokens(getIndexText(sib), tokens);
-          if (ok) {
-            sib.removeAttribute('data-nxss-hidden');
-            sib.setAttribute('data-nxss-hit', '1');
+            reloadCard.removeAttribute('data-nxss-hidden');
+            reloadCard.removeAttribute('data-nxss-hit');
+          } else if (matchesAllTokens(getIndexText(reloadCard), tokens)) {
+            reloadCard.removeAttribute('data-nxss-hidden');
+            reloadCard.setAttribute('data-nxss-hit', '1');
             visibleCount++;
-            matchedTitles.push((sib.textContent || '').toLowerCase());
+            matchedTitles.push((reloadCard.textContent || '').toLowerCase());
           } else {
-            sib.setAttribute('data-nxss-hidden', '1');
-            sib.removeAttribute('data-nxss-hit');
+            reloadCard.setAttribute('data-nxss-hidden', '1');
+            reloadCard.removeAttribute('data-nxss-hit');
+          }
+        }
+
+        const folderItems = new Map<SettingsFolderId, HTMLElement[]>();
+        for (const def of SETTINGS_FOLDER_DEFS) folderItems.set(def.id, []);
+
+        dialog.querySelectorAll<HTMLElement>('[data-nxsg-item]').forEach((el) => {
+          const fid = el.getAttribute('data-nxsg-item') as SettingsFolderId | null;
+          if (fid && folderItems.has(fid)) {
+            folderItems.get(fid)!.push(el);
+          }
+        });
+
+        const searchCollapsed = dialogSearchCollapsed.get(dialog) || new Set<SettingsFolderId>();
+
+        if (!hasQuery) {
+          dialog.querySelectorAll<HTMLElement>('[data-nxsg-hdr]').forEach((hdr) => {
+            hdr.removeAttribute('data-nxss-folder-hidden');
+            hdr.removeAttribute('data-nxss-folder-hit');
+          });
+          dialog.querySelectorAll<HTMLElement>('[data-nxsg-item]').forEach((el) => {
+            el.removeAttribute('data-nxss-hidden');
+            el.removeAttribute('data-nxss-hit');
+            el.removeAttribute('data-nxss-single');
+            el.querySelectorAll('[data-nxss-hidden="1"], [data-nxss-hit="1"]').forEach((c) => {
+              c.removeAttribute('data-nxss-hidden');
+              c.removeAttribute('data-nxss-hit');
+            });
+          });
+          syncDialogFolders(dialog, host, { skipSearchReapply: true });
+        } else {
+          for (const def of SETTINGS_FOLDER_DEFS) {
+            const items = folderItems.get(def.id) || [];
+            const hdr = dialog.querySelector(`[data-nxsg-hdr="${def.id}"]`) as HTMLButtonElement | null;
+            const folderText = enhanceTextWithAliases(`${def.title} ${def.sub} ${def.keywords}`);
+            const folderSelfMatch = matchesAllTokens(folderText, tokens);
+
+            let totalInFolder = 0;
+            let directMatchesInFolder = 0;
+            const itemResults: Array<{ el: HTMLElement; matched: boolean; childCount: number }> = [];
+
+            for (const el of items) {
+              const isGrid =
+                el.classList.contains('nxset-grid-2') || (el.classList.contains('grid') && el.children.length > 1);
+              if (isGrid) {
+                const children = Array.from(el.children) as HTMLElement[];
+                totalInFolder += children.length;
+                let subShown = 0;
+                for (const sub of children) {
+                  if (matchesAllTokens(getIndexText(sub), tokens)) {
+                    sub.removeAttribute('data-nxss-hidden');
+                    sub.setAttribute('data-nxss-hit', '1');
+                    subShown++;
+                    directMatchesInFolder++;
+                    matchedTitles.push((sub.textContent || '').toLowerCase());
+                  } else {
+                    sub.setAttribute('data-nxss-hidden', '1');
+                    sub.removeAttribute('data-nxss-hit');
+                  }
+                }
+                if (subShown > 0) {
+                  el.removeAttribute('data-nxss-hidden');
+                  el.setAttribute('data-nxss-hit', '1');
+                  if (subShown === 1) el.setAttribute('data-nxss-single', '1');
+                  else el.removeAttribute('data-nxss-single');
+                } else {
+                  el.setAttribute('data-nxss-hidden', '1');
+                  el.removeAttribute('data-nxss-hit');
+                  el.removeAttribute('data-nxss-single');
+                }
+                itemResults.push({ el, matched: subShown > 0, childCount: children.length });
+              } else {
+                totalInFolder += 1;
+                const ok = Boolean((el.textContent || '').trim()) && matchesAllTokens(getIndexText(el), tokens);
+                if (ok) {
+                  el.removeAttribute('data-nxss-hidden');
+                  el.setAttribute('data-nxss-hit', '1');
+                  directMatchesInFolder++;
+                  matchedTitles.push((el.textContent || '').toLowerCase());
+                } else {
+                  el.setAttribute('data-nxss-hidden', '1');
+                  el.removeAttribute('data-nxss-hit');
+                }
+                itemResults.push({ el, matched: ok, childCount: 1 });
+              }
+            }
+
+            const folderMatched = totalInFolder > 0 && (directMatchesInFolder > 0 || folderSelfMatch);
+
+            if (!folderMatched) {
+              if (hdr) {
+                hdr.setAttribute('data-nxss-folder-hidden', '1');
+                hdr.removeAttribute('data-nxss-folder-hit');
+              }
+              for (const r of itemResults) {
+                r.el.setAttribute('data-nxss-hidden', '1');
+                r.el.setAttribute('data-nxsg-collapsed', '1');
+              }
+              continue;
+            }
+
+            matchedFolderCount++;
+            // If only folder title/category matched (0 individual item hits), reveal all items inside that matched folder
+            const showAllInFolder = directMatchesInFolder === 0 && folderSelfMatch;
+            const shownInFolder = showAllInFolder ? totalInFolder : directMatchesInFolder;
+            visibleCount += shownInFolder;
+
+            const isExpanded = !searchCollapsed.has(def.id);
+            if (hdr) {
+              hdr.removeAttribute('data-nxss-folder-hidden');
+              hdr.setAttribute('data-nxss-folder-hit', '1');
+              hdr.style.display = 'flex';
+              hdr.setAttribute('data-nxsg-open', isExpanded ? '1' : '0');
+              hdr.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+              const badge = hdr.querySelector(`[data-nxsg-count="${def.id}"]`);
+              const badgeTxt =
+                shownInFolder < totalInFolder ? `${shownInFolder}/${totalInFolder}` : String(totalInFolder);
+              if (badge && badge.textContent !== badgeTxt) badge.textContent = badgeTxt;
+            }
+
+            for (const r of itemResults) {
+              if (showAllInFolder) {
+                r.el.removeAttribute('data-nxss-hidden');
+                r.el.removeAttribute('data-nxss-hit');
+                r.el.removeAttribute('data-nxss-single');
+                r.el.querySelectorAll('[data-nxss-hidden="1"], [data-nxss-hit="1"]').forEach((c) => {
+                  c.removeAttribute('data-nxss-hidden');
+                  c.removeAttribute('data-nxss-hit');
+                });
+                matchedTitles.push((r.el.textContent || '').toLowerCase());
+              }
+              r.el.setAttribute('data-nxsg-collapsed', isExpanded ? '0' : '1');
+            }
+          }
+
+          // Update toolbar during search to reflect filtered folders
+          const toolbarLabel = dialog.querySelector('.nxsg-toolbar-label');
+          if (toolbarLabel) {
+            toolbarLabel.innerHTML = `<span class="nxsg-slash">// </span>Matching Folders (${matchedFolderCount})`;
+          }
+          const toggleAllBtn = dialog.querySelector('[data-nxsg-toggle-all]') as HTMLButtonElement | null;
+          if (toggleAllBtn) {
+            const visibleFolders = SETTINGS_FOLDER_DEFS.filter((f) => {
+              const hdr = dialog.querySelector(`[data-nxsg-hdr="${f.id}"]`) as HTMLElement | null;
+              return hdr && !hdr.hasAttribute('data-nxss-folder-hidden');
+            });
+            const anyCollapsed = visibleFolders.some((f) => searchCollapsed.has(f.id));
+            toggleAllBtn.style.display = visibleFolders.length > 0 ? '' : 'none';
+            toggleAllBtn.textContent = anyCollapsed ? 'Expand all' : 'Collapse all';
           }
         }
       }
@@ -1818,7 +2502,11 @@ function wireSettingsSearch(host: HTMLElement, mode: 'quick-card' | 'tab'): void
     }
 
     const total = visibleCount + matchedJumps.length;
-    countEl.textContent = `${total} found`;
+    if (mode === 'quick-card' && matchedFolderCount > 0) {
+      countEl.textContent = `${matchedFolderCount} ${matchedFolderCount === 1 ? 'folder' : 'folders'} · ${visibleCount}`;
+    } else {
+      countEl.textContent = `${total} found`;
+    }
     countEl.style.display = 'inline-block';
 
     if (total === 0) {
@@ -1829,13 +2517,20 @@ function wireSettingsSearch(host: HTMLElement, mode: 'quick-card' | 'tab'): void
     }
   };
 
-  let debounceId: number | null = null;
+  if (dialogForQuick) {
+    dialogSearchCallbacks.set(dialogForQuick, applyFilter);
+  } else if (mode === 'quick-card') {
+    const d = host.closest('.nexus-ps-dialog') as HTMLElement | null;
+    if (d) dialogSearchCallbacks.set(d, applyFilter);
+  }
+
+  let rafFilterId: number | null = null;
   const scheduleFilter = () => {
-    if (debounceId !== null) window.clearTimeout(debounceId);
-    debounceId = window.setTimeout(() => {
-      debounceId = null;
+    if (rafFilterId !== null) window.cancelAnimationFrame(rafFilterId);
+    rafFilterId = window.requestAnimationFrame(() => {
+      rafFilterId = null;
       applyFilter();
-    }, 45);
+    });
   };
 
   input.addEventListener('focus', () => {
@@ -2213,19 +2908,487 @@ export function mountSettingsTab(host: HTMLElement | null): void {
   void probeHwCodecInfoOnce();
 }
 
+type SettingsFolderId = 'artwork' | 'playback' | 'library' | 'tools' | 'stats' | 'storage';
+
+interface SettingsFolderDef {
+  id: SettingsFolderId;
+  title: string;
+  sub: string;
+  keywords: string;
+  icon: keyof typeof ICONS;
+  headerOrder: number;
+}
+
+const FOLDERS_STORAGE_KEY = 'nexus_settings_folders_open_v1';
+
+const SETTINGS_FOLDER_DEFS: SettingsFolderDef[] = [
+  {
+    id: 'artwork',
+    title: 'Artwork, Themes & Visuals',
+    sub: 'DIY themes, OLED, song art, wallpapers, tags & colors',
+    keywords: 'artwork themes visuals diy studio oled black amoled song art album cover wallpaper background dimming blur tags id3 metadata 4k gif letter text font line border color lock screen',
+    icon: 'palette',
+    headerOrder: 10,
+  },
+  {
+    id: 'playback',
+    title: 'Playback & Audio',
+    sub: 'Speed, repeat, sleep timer, ambience & resume',
+    keywords: 'playback audio speed shuffle repeat remember song position resume sleep timer ambience ambient rain loop background clear all keep playing',
+    icon: 'music',
+    headerOrder: 20,
+  },
+  {
+    id: 'library',
+    title: 'Library, Scan & Layout',
+    sub: 'Scan folders, rescan tags, sort, smart pick & layout',
+    keywords: 'library scan phone songs rescan reconing tags folders names upload music sort order alphabetical smart pick select device dimension tablet pc screen layout mode main file opener',
+    icon: 'folder',
+    headerOrder: 30,
+  },
+  {
+    id: 'tools',
+    title: 'Video & Media Tools',
+    sub: 'HW decoder, batch import, MP3, GIF, 4K photo & keys',
+    keywords: 'video media tools hw sw hardware decoding hevc mkv h265 batch import 1gb mp3 extract gif animate 4k photo capture collage pc shortcuts keyboard hotkeys',
+    icon: 'tools',
+    headerOrder: 40,
+  },
+  {
+    id: 'stats',
+    title: 'Stats & Recaps',
+    sub: 'Library breakdown & monthly listening recap',
+    keywords: 'stats analytics library recap monthly wrapped hours summary added songs formats size timeline',
+    icon: 'stats',
+    headerOrder: 50,
+  },
+  {
+    id: 'storage',
+    title: 'Storage, Security & Backup',
+    sub: 'Permissions, folder vault, data saver & backups',
+    keywords: 'storage permissions all files security gesture lock pin vault folder flexible data saver auto backup notify export restore json offline html install',
+    icon: 'shield',
+    headerOrder: 60,
+  },
+];
+
+const dialogObservers = new WeakMap<HTMLElement, MutationObserver>();
+const dialogSearchCallbacks = new WeakMap<HTMLElement, () => void>();
+const dialogSearchCollapsed = new WeakMap<HTMLElement, Set<SettingsFolderId>>();
+
+function loadOpenFolders(): Set<SettingsFolderId> {
+  try {
+    const raw = localStorage.getItem(FOLDERS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    const valid = new Set<SettingsFolderId>(SETTINGS_FOLDER_DEFS.map((f) => f.id));
+    return new Set(parsed.filter((x): x is SettingsFolderId => typeof x === 'string' && valid.has(x as SettingsFolderId)));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveOpenFolders(openSet: Set<SettingsFolderId>): void {
+  try {
+    localStorage.setItem(FOLDERS_STORAGE_KEY, JSON.stringify(Array.from(openSet)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function classifySettingElement(el: HTMLElement): { folder: SettingsFolderId; order: number } | null {
+  const qTag = el.getAttribute('data-nxsg-quick');
+  if (qTag === 'oled') return { folder: 'artwork', order: 12 };
+  if (qTag === 'hw') return { folder: 'tools', order: 41 };
+  if (qTag === 'batch') return { folder: 'tools', order: 42 };
+  if (qTag === 'grid-mp3-gif') return { folder: 'tools', order: 43 };
+  if (qTag === 'grid-4k-pc') return { folder: 'tools', order: 44 };
+
+  const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!txt) return null;
+
+  // Artwork, Themes & Visuals
+  if (txt.includes('themes & accent') || txt.includes('diy theme')) return { folder: 'artwork', order: 11 };
+  if (txt.includes('ignore song art')) return { folder: 'artwork', order: 13 };
+  if (txt.includes('background wallpaper')) return { folder: 'artwork', order: 14 };
+  if (txt.includes('modify audio artwork')) return { folder: 'artwork', order: 15 };
+  if (txt.includes('4k / gif wallpapers')) return { folder: 'artwork', order: 16 };
+  if (txt.includes('letter color')) return { folder: 'artwork', order: 17 };
+  if (txt.includes('line color')) return { folder: 'artwork', order: 18 };
+  if (txt.includes('lock-screen') || txt.includes('lock screen')) return { folder: 'artwork', order: 19 };
+
+  // Playback & Audio
+  if (txt.includes('playback speed') || (txt.includes('shuffle') && txt.includes('repeat'))) return { folder: 'playback', order: 21 };
+  if (txt.includes('remember song position')) return { folder: 'playback', order: 22 };
+  if (txt.includes('sleep timer')) return { folder: 'playback', order: 23 };
+  if (txt.includes('background ambience')) return { folder: 'playback', order: 24 };
+  if (txt.includes('keep playing') || txt.includes('clear all')) return { folder: 'playback', order: 25 };
+
+  // Library, Scan & Layout
+  if (txt.includes('scan phone songs')) return { folder: 'library', order: 31 };
+  if (txt.includes('rescan songs') || txt.includes('reconing')) return { folder: 'library', order: 32 };
+  if (txt.includes('upload music folder')) return { folder: 'library', order: 33 };
+  if (txt.includes('sort library')) return { folder: 'library', order: 34 };
+  if (txt.includes('smart pick')) return { folder: 'library', order: 35 };
+  if (txt.includes('device dimension')) return { folder: 'library', order: 36 };
+  if (txt.includes('screen layout mode')) return { folder: 'library', order: 37 };
+  if (txt.includes('main file opener')) return { folder: 'library', order: 38 };
+
+  // Video & Media Tools
+  if (txt.includes('hardware video decoding')) return { folder: 'tools', order: 41 };
+  if (txt.includes('batch video import')) return { folder: 'tools', order: 42 };
+  if (txt.includes('video to mp3')) return { folder: 'tools', order: 43 };
+  if (txt.includes('video to gif')) return { folder: 'tools', order: 44 };
+  if (txt.includes('4k photo')) return { folder: 'tools', order: 45 };
+  if (txt.includes('pc shortcuts')) return { folder: 'tools', order: 46 };
+
+  // Stats & Recaps
+  if (txt.includes('library stats')) return { folder: 'stats', order: 51 };
+  if (txt.includes('monthly') && txt.includes('recap')) return { folder: 'stats', order: 52 };
+
+  // Storage, Security & Backup
+  if (txt.includes('storage & permissions')) return { folder: 'storage', order: 61 };
+  if (txt.includes('gesture lock') || txt.includes('folder vault')) return { folder: 'storage', order: 62 };
+  if (txt.includes('flexible data saver') || txt.includes('data saver')) return { folder: 'storage', order: 63 };
+  if (txt.includes('auto-backup')) return { folder: 'storage', order: 64 };
+  if (txt.includes('export backup') || txt.includes('restore backup')) return { folder: 'storage', order: 65 };
+  if (txt.includes('download offline html')) return { folder: 'storage', order: 66 };
+  if (txt.includes('install nexus')) return { folder: 'storage', order: 67 };
+
+  return null;
+}
+
+function countSettingItems(el: HTMLElement): number {
+  if (el.classList.contains('nxset-grid-2')) return el.children.length || 1;
+  if (el.classList.contains('grid') && el.children.length > 1) return el.children.length;
+  return 1;
+}
+
+type SettingsViewMode = 'list' | 'compact' | 'grid' | 'theater';
+const SETTINGS_VIEW_KEY = 'nexus_settings_view_mode_v1';
+
+const SETTINGS_VIEW_OPTIONS: Array<{ id: SettingsViewMode; label: string; icon: keyof typeof ICONS }> = [
+  { id: 'list', label: 'List', icon: 'viewList' },
+  { id: 'compact', label: 'Compact', icon: 'viewCompact' },
+  { id: 'grid', label: 'Grid View', icon: 'viewGrid' },
+  { id: 'theater', label: 'Theater', icon: 'viewTheater' },
+];
+
+function loadSettingsViewMode(): SettingsViewMode {
+  try {
+    const raw = localStorage.getItem(SETTINGS_VIEW_KEY);
+    if (raw === 'compact' || raw === 'grid' || raw === 'theater' || raw === 'list') return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'list';
+}
+
+function saveSettingsViewMode(mode: SettingsViewMode): void {
+  try {
+    localStorage.setItem(SETTINGS_VIEW_KEY, mode);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function syncDialogFolders(dialog: HTMLElement, quickHost: HTMLElement, opts?: { skipSearchReapply?: boolean }): void {
+  dialog.classList.add('nxsg-ready');
+  const isSearching = dialog.getAttribute('data-nxss-searching') === '1';
+  const openSet = loadOpenFolders();
+  const viewMode = loadSettingsViewMode();
+  if (dialog.getAttribute('data-nxsg-view') !== viewMode) {
+    dialog.setAttribute('data-nxsg-view', viewMode);
+  }
+
+  // Ensure toolbar exists once at end (positioned with CSS order: 5)
+  let toolbar = dialog.querySelector('[data-nxsg-toolbar="1"]') as HTMLElement | null;
+  if (!toolbar) {
+    toolbar = document.createElement('div');
+    toolbar.className = 'nxsg-toolbar';
+    toolbar.setAttribute('data-nxsg-toolbar', '1');
+    toolbar.innerHTML = `
+      <span class="nxsg-toolbar-label"><span class="nxsg-slash">// </span>Settings Folders</span>
+      <button type="button" class="nxsg-toolbar-btn" data-nxsg-toggle-all="1">Expand all</button>
+    `;
+    const toggleAllBtn = toolbar.querySelector('[data-nxsg-toggle-all]') as HTMLButtonElement | null;
+    toggleAllBtn?.addEventListener('click', () => {
+      if (dialog.getAttribute('data-nxss-searching') === '1') {
+        const sc = dialogSearchCollapsed.get(dialog) || new Set<SettingsFolderId>();
+        const visibleIds = SETTINGS_FOLDER_DEFS.filter((f) => {
+          const hdr = dialog.querySelector(`[data-nxsg-hdr="${f.id}"]`) as HTMLElement | null;
+          return hdr && !hdr.hasAttribute('data-nxss-folder-hidden');
+        }).map((f) => f.id);
+        const anyCollapsed = visibleIds.some((id) => sc.has(id));
+        const nextSc = anyCollapsed ? new Set<SettingsFolderId>() : new Set<SettingsFolderId>(visibleIds);
+        dialogSearchCollapsed.set(dialog, nextSc);
+        dialogSearchCallbacks.get(dialog)?.();
+        return;
+      }
+      const cur = loadOpenFolders();
+      const allOpen = SETTINGS_FOLDER_DEFS.every((f) => cur.has(f.id));
+      const next = allOpen ? new Set<SettingsFolderId>() : new Set<SettingsFolderId>(SETTINGS_FOLDER_DEFS.map((f) => f.id));
+      saveOpenFolders(next);
+      syncDialogFolders(dialog, quickHost);
+    });
+    dialog.appendChild(toolbar);
+  }
+
+  // Ensure View Mode pill bar exists once at end (positioned with CSS order: 6)
+  let viewBar = dialog.querySelector('[data-nxsg-viewbar="1"]') as HTMLElement | null;
+  if (!viewBar) {
+    viewBar = document.createElement('div');
+    viewBar.className = 'nxsg-viewbar';
+    viewBar.setAttribute('data-nxsg-viewbar', '1');
+    viewBar.setAttribute('role', 'group');
+    viewBar.setAttribute('aria-label', 'Settings layout view');
+    viewBar.innerHTML = SETTINGS_VIEW_OPTIONS.map(
+      (opt) => `
+        <button type="button" class="nxsg-vpill" data-nxsg-vbtn="${opt.id}" aria-pressed="${viewMode === opt.id ? 'true' : 'false'}">
+          ${ICONS[opt.icon]}
+          <span>${opt.label}</span>
+        </button>
+      `,
+    ).join('');
+    viewBar.querySelectorAll<HTMLButtonElement>('[data-nxsg-vbtn]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextMode = btn.getAttribute('data-nxsg-vbtn') as SettingsViewMode | null;
+        if (!nextMode) return;
+        saveSettingsViewMode(nextMode);
+        syncDialogFolders(dialog, quickHost);
+      });
+    });
+    dialog.appendChild(viewBar);
+  } else {
+    viewBar.querySelectorAll<HTMLButtonElement>('[data-nxsg-vbtn]').forEach((btn) => {
+      const id = btn.getAttribute('data-nxsg-vbtn');
+      const active = id === viewMode ? 'true' : 'false';
+      if (btn.getAttribute('aria-pressed') !== active) btn.setAttribute('aria-pressed', active);
+    });
+  }
+
+  // Ensure each folder header button exists once at end (positioned with CSS order)
+  const headerEls = new Map<SettingsFolderId, HTMLButtonElement>();
+  for (const def of SETTINGS_FOLDER_DEFS) {
+    let hdr = dialog.querySelector(`[data-nxsg-hdr="${def.id}"]`) as HTMLButtonElement | null;
+    if (!hdr) {
+      hdr = document.createElement('button');
+      hdr.type = 'button';
+      hdr.className = 'nxsg-folder';
+      hdr.setAttribute('data-nxsg-hdr', def.id);
+      hdr.setAttribute('data-nxsg-folder', def.id);
+      hdr.setAttribute('aria-expanded', 'false');
+      hdr.style.order = String(def.headerOrder);
+      hdr.innerHTML = `
+        <span class="nxsg-folder-left">
+          <span class="nxsg-folder-ic ${def.id}">${ICONS[def.icon]}</span>
+          <span class="nxsg-folder-text">
+            <span class="nxsg-folder-title">${def.title}</span>
+            <span class="nxsg-folder-sub">${def.sub}</span>
+          </span>
+        </span>
+        <span class="nxsg-folder-right">
+          <span class="nxsg-count" data-nxsg-count="${def.id}">0</span>
+          <span class="nxsg-chev" aria-hidden="true">${ICONS.chevron}</span>
+        </span>
+      `;
+      hdr.addEventListener('click', () => {
+        if (dialog.getAttribute('data-nxss-searching') === '1') {
+          const sc = dialogSearchCollapsed.get(dialog) || new Set<SettingsFolderId>();
+          if (sc.has(def.id)) sc.delete(def.id);
+          else sc.add(def.id);
+          dialogSearchCollapsed.set(dialog, sc);
+          dialogSearchCallbacks.get(dialog)?.();
+          return;
+        }
+        const cur = loadOpenFolders();
+        if (cur.has(def.id)) cur.delete(def.id);
+        else cur.add(def.id);
+        saveOpenFolders(cur);
+        syncDialogFolders(dialog, quickHost);
+      });
+      dialog.appendChild(hdr);
+    }
+    headerEls.set(def.id, hdr);
+  }
+
+  // Pin quick-card search bar & reload card right above folders
+  const searchEl = quickHost.querySelector('.nxss-wrap') as HTMLElement | null;
+  if (searchEl) searchEl.style.order = '2';
+  const reloadEl = quickHost.querySelector('.nxset-reload-card') as HTMLElement | null;
+  if (reloadEl) reloadEl.style.order = '3';
+
+  const counts = new Map<SettingsFolderId, number>();
+  for (const def of SETTINGS_FOLDER_DEFS) counts.set(def.id, 0);
+
+  const applyItem = (el: HTMLElement) => {
+    const info = classifySettingElement(el);
+    if (!info) {
+      el.removeAttribute('data-nxsg-item');
+      el.removeAttribute('data-nxsg-collapsed');
+      return;
+    }
+    el.setAttribute('data-nxsg-item', info.folder);
+    el.style.order = String(info.order);
+    if (!isSearching) {
+      const isOpen = openSet.has(info.folder);
+      el.setAttribute('data-nxsg-collapsed', isOpen ? '0' : '1');
+    }
+    counts.set(info.folder, (counts.get(info.folder) || 0) + countSettingItems(el));
+  };
+
+  // 1) Classify our quick-card items inside quickHost
+  quickHost.querySelectorAll<HTMLElement>('[data-nxsg-quick]').forEach((el) => {
+    applyItem(el);
+  });
+
+  // 2) Classify React-managed direct children of dialog (and unpack space-y-1.5 wrapper via display:contents)
+  const children = Array.from(dialog.children) as HTMLElement[];
+  for (let i = 0; i < children.length; i++) {
+    const child = children[i];
+    if (child === quickHost || child.contains(quickHost)) continue;
+    if (child.hasAttribute('data-nxsg-hdr') || child.hasAttribute('data-nxsg-toolbar') || child.hasAttribute('data-nxsg-viewbar')) continue;
+
+    // Top ticks SVG
+    if (child.tagName.toLowerCase() === 'svg') {
+      child.style.order = '0';
+      continue;
+    }
+    // Dialog "Settings" header row
+    if (
+      child.classList.contains('nexus-ps-header') ||
+      (child.querySelector('h2,h3') && (child.textContent || '').trim().toLowerCase().startsWith('settings'))
+    ) {
+      child.style.order = '1';
+      continue;
+    }
+    // React's space-y-1.5 container holding the ~24 settings rows
+    const txtLower = (child.textContent || '').toLowerCase();
+    if (
+      child.hasAttribute('data-nxsg-wrap') ||
+      (child.classList.contains('space-y-1.5') && (txtLower.includes('sort library') || txtLower.includes('scan phone songs')))
+    ) {
+      child.setAttribute('data-nxsg-wrap', '1');
+      Array.from(child.children).forEach((sub) => {
+        applyItem(sub as HTMLElement);
+      });
+      continue;
+    }
+
+    // Direct card sibling (LibraryStats, Themes, Ignore Song Art, SongResume, Device Dimension, Playback Speed/Shuffle/Repeat)
+    const info = classifySettingElement(child);
+    if (info) {
+      applyItem(child);
+    } else if (!(child.textContent || '').trim()) {
+      // Unmounted empty placeholder (keeps order neat until mounted)
+      child.style.order = '90';
+    } else {
+      child.style.order = '90';
+      child.removeAttribute('data-nxsg-item');
+      child.removeAttribute('data-nxsg-collapsed');
+    }
+  }
+
+  if (isSearching && !opts?.skipSearchReapply) {
+    dialogSearchCallbacks.get(dialog)?.();
+    return;
+  }
+
+  // Update folder headers with live counts & open state (when not actively filtering)
+  const toolbarLabel = toolbar.querySelector('.nxsg-toolbar-label');
+  if (toolbarLabel) {
+    toolbarLabel.innerHTML = `<span class="nxsg-slash">// </span>Settings Folders`;
+  }
+  let anyClosed = false;
+  for (const def of SETTINGS_FOLDER_DEFS) {
+    const hdr = headerEls.get(def.id);
+    if (!hdr) continue;
+    const isOpen = openSet.has(def.id);
+    const cnt = counts.get(def.id) || 0;
+    if (!isOpen && cnt > 0) anyClosed = true;
+    hdr.setAttribute('data-nxsg-open', isOpen ? '1' : '0');
+    hdr.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    hdr.style.display = cnt > 0 ? 'flex' : 'none';
+    const badge = hdr.querySelector(`[data-nxsg-count="${def.id}"]`);
+    const nextCnt = String(cnt);
+    if (badge && badge.textContent !== nextCnt) badge.textContent = nextCnt;
+  }
+
+  const toggleAllBtn = toolbar.querySelector('[data-nxsg-toggle-all]') as HTMLButtonElement | null;
+  if (toggleAllBtn) {
+    toggleAllBtn.style.display = '';
+    const nextLabel = anyClosed ? 'Expand all' : 'Collapse all';
+    if (toggleAllBtn.textContent !== nextLabel) {
+      toggleAllBtn.textContent = nextLabel;
+    }
+  }
+}
+
+function wireDialogFolders(quickHost: HTMLElement): void {
+  const dialog = quickHost.closest('.nexus-ps-dialog') as HTMLElement | null;
+  if (!dialog) return;
+
+  syncDialogFolders(dialog, quickHost);
+
+  if (!dialogObservers.has(dialog) && typeof MutationObserver !== 'undefined') {
+    let rafId: number | null = null;
+    const schedule = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        if (!document.body.contains(dialog)) {
+          dialogObservers.get(dialog)?.disconnect();
+          dialogObservers.delete(dialog);
+          return;
+        }
+        syncDialogFolders(dialog, quickHost);
+      });
+    };
+    const obs = new MutationObserver((mutations) => {
+      for (let i = 0; i < mutations.length; i++) {
+        const m = mutations[i];
+        const t = m.target as HTMLElement | null;
+        if (t && (t.closest?.('[data-nxsg-hdr],[data-nxsg-toolbar],[data-nxsg-viewbar],[data-nxss-wrap]') || quickHost.contains(t))) {
+          continue;
+        }
+        // Ignore our own added headers & view bar
+        if (m.addedNodes.length > 0) {
+          const allOurs = Array.from(m.addedNodes).every((n) => {
+            const el = n as HTMLElement;
+            return (
+              el.nodeType === 1 &&
+              (el.hasAttribute?.('data-nxsg-hdr') ||
+                el.hasAttribute?.('data-nxsg-toolbar') ||
+                el.hasAttribute?.('data-nxsg-viewbar'))
+            );
+          });
+          if (allOurs) continue;
+        }
+        schedule();
+        break;
+      }
+    });
+    obs.observe(dialog, { childList: true, subtree: true });
+    dialogObservers.set(dialog, obs);
+  }
+}
+
 export function mountSettingsQuickCard(host: HTMLElement | null): void {
   if (!host) return;
   if (host.dataset.nxsqReady === '1') {
     updateDynamicValues(host);
+    wireDialogFolders(host);
     void fetchStorageQuota(host);
     return;
   }
   injectStyles();
   activeHost = host;
   host.dataset.nxsqReady = '1';
+  host.classList.add('nxsg-contents');
 
   host.innerHTML = `
-    <div style="display:flex;flex-direction:column;gap:8px">
+    <div class="nxsg-contents">
       ${renderSearchBarHtml(false)}
 
       <div class="nxset-reload-card" data-nxss-item="1" data-nxss-keys="reload app fix lag free memory refresh restart ram cache">
@@ -2255,14 +3418,14 @@ export function mountSettingsQuickCard(host: HTMLElement | null): void {
         </div>
       </div>
 
-      <div data-nxss-item="1" data-nxss-keys="hardware video decoding hw sw gpu hevc mkv h265 4k codec green glitch decoder">
+      <div data-nxsg-quick="hw" data-nxss-item="1" data-nxss-keys="hardware video decoding hw sw gpu hevc mkv h265 4k codec green glitch decoder">
         ${renderHwDecodeCardHtml()}
       </div>
-      <div data-nxss-item="1" data-nxss-keys="true-black oled mode #000000 black dark amoled battery power saver night screen">
+      <div data-nxsg-quick="oled" data-nxss-item="1" data-nxss-keys="true-black oled mode #000000 black dark amoled battery power saver night screen">
         ${renderOledToggleCardHtml()}
       </div>
 
-      <button type="button" class="nxset-row" data-act="batch-video" data-nxss-item="1" data-nxss-keys="batch video import 1gb bulk upload 100 videos">
+      <button type="button" class="nxset-row" data-act="batch-video" data-nxsg-quick="batch" data-nxss-item="1" data-nxss-keys="batch video import 1gb bulk upload 100 videos">
         <span class="nxset-row-left">
           <span class="nxset-row-ic">${ICONS.upload}</span>
           <span class="nxset-row-text">
@@ -2273,11 +3436,11 @@ export function mountSettingsQuickCard(host: HTMLElement | null): void {
         <span class="nxset-badge" data-nxset-badge-batch>1 GB</span>
       </button>
 
-      <div class="nxset-grid-2">
+      <div class="nxset-grid-2" data-nxsg-quick="grid-mp3-gif">
         <button type="button" class="nxset-mini-btn" data-act="mp3" data-nxss-item="1" data-nxss-keys="video to mp3 extract audio convert music">${ICONS.music}<span>Video to MP3</span></button>
         <button type="button" class="nxset-mini-btn" data-act="gif" data-nxss-item="1" data-nxss-keys="video to gif animate clip loop meme convert">${ICONS.chip}<span>Video to GIF</span></button>
       </div>
-      <div class="nxset-grid-2">
+      <div class="nxset-grid-2" data-nxsg-quick="grid-4k-pc">
         <button type="button" class="nxset-mini-btn" data-act="capture4k" data-nxss-item="1" data-nxss-keys="4k photo capture frame screenshot picture image collage 2x2 grid">${ICONS.camera}<span>4K Photo (4×)</span></button>
         <button type="button" class="nxset-mini-btn" data-act="pc-workflow" data-nxss-item="1" data-nxss-keys="pc shortcuts keyboard keys desktop hotkeys workflow">${ICONS.desktop}<span>PC Shortcuts</span></button>
       </div>
@@ -2328,6 +3491,7 @@ export function mountSettingsQuickCard(host: HTMLElement | null): void {
   bindHwEventsOnce();
   bindOledEventsOnce();
   wireSettingsSearch(host, 'quick-card');
+  wireDialogFolders(host);
   updateDynamicValues(host);
   void fetchStorageQuota(host);
   void probeHwCodecInfoOnce();
