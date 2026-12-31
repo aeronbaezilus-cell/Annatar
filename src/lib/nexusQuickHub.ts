@@ -46,12 +46,19 @@ import {
   type VideoWatchProgress,
 } from './nexusMediaProgress';
 import {
+  addSongsToAlarmQueue,
   addSongsToClock,
+  closeAlarmModal,
+  getArmedAlarmsCount,
   getClockSongsCount,
   initNexusClock,
+  mountAlarmSettingsCard,
+  mountClockSettingsCard,
   mountHeaderClock,
+  openAlarmModal,
   openClockModal,
   openFullClockScreen,
+  reloadClockCache,
 } from './nexusClock';
 import {
   clearSmartVideoQueue,
@@ -196,6 +203,38 @@ import {
   triggerDirectVideoUploadToFolder,
   upsertVideoManifestRecords,
 } from './nexusVideoTools';
+import {
+  clearAbLoop,
+  closeAbBookmarksModal,
+  closeCrossfadeModal,
+  getAbLoopBadgeText,
+  getActiveAbLoopState,
+  getCrossfadeLabel,
+  getCrossfadePref,
+  initPlaybackEnhance,
+  isAbLoopActive,
+  isCrossfadeOrGaplessActive,
+  mountCrossfadeSettingsCard,
+  openAbBookmarksModal,
+  openCrossfadeModal,
+  reloadBookmarksCache,
+  reloadCrossfadeCache,
+  setAbPointA,
+  setAbPointB,
+  setCrossfadePref,
+} from './nexusPlaybackEnhance';
+import {
+  closeAudioTrimmerModal,
+  openAudioTrimmerModal,
+  setAudioTrimmerDeps,
+} from './nexusAudioTrimmer';
+import {
+  closeDuplicateCleanerModal,
+  closeSmartPlaylistsModal,
+  openDuplicateCleanerModal,
+  openSmartPlaylistsModal,
+  setSmartLibraryDeps,
+} from './nexusSmartLibrary';
 
 export type HubSectionId =
   | 'video'
@@ -356,7 +395,7 @@ const SECTIONS: Array<{ id: HubSectionId; label: string }> = [
   { id: 'history', label: 'History' },
   { id: 'playlist', label: 'Playlist' },
   { id: 'private', label: 'Private' },
-  { id: 'clock', label: 'Clock' },
+  { id: 'clock', label: 'Alarms' },
 ];
 
 let appState: HubAppSnapshot | null = null;
@@ -1102,7 +1141,7 @@ function computeCounts(): Record<HubSectionId, number> {
     history: history.length,
     playlist: playlists.length,
     private: privCount,
-    clock: getClockSongsCount(),
+    clock: getArmedAlarmsCount(),
   };
 }
 
@@ -1198,8 +1237,8 @@ function svgIcon(id: HubSectionId | 'heart' | 'heart-filled' | 'close' | 'back' 
       add('line', { x1: '2', y1: '2', x2: '22', y2: '22' });
       break;
     case 'clock':
-      add('circle', { cx: '12', cy: '12', r: '9' });
-      add('polyline', { points: '12 7 12 12 15.5 14' });
+      add('path', { d: 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9' });
+      add('path', { d: 'M13.73 21a2 2 0 0 1-3.46 0' });
       break;
     case 'close':
       add('line', { x1: '18', y1: '6', x2: '6', y2: '18' });
@@ -2221,7 +2260,7 @@ function recordVideoHistory(entry: HubFileEntry | null | undefined, positionSec 
 function openSection(section: HubSectionId): void {
   ensureStyles();
   if (section === 'clock') {
-    openClockModal();
+    openAlarmModal();
     return;
   }
   if (section === 'private' && appState) {
@@ -2432,7 +2471,7 @@ function getSectionSubheader(section: HubSectionId, count: number): string {
     case 'private':
       return count > 0 ? `Private Vault · ${count}` : 'Private Vault';
     case 'clock':
-      return count > 0 ? `Clock Songs · ${count}` : 'Clock & Music Alarms';
+      return count > 0 ? `Music Alarms · ${count} armed` : 'Music Alarms';
   }
 }
 
@@ -4355,6 +4394,10 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     mountBackgroundCard: (el) => mountBackgroundPlaybackSettingsCard(el),
     mountBluetoothCard: (el) =>
       mountBluetoothSettingsCard(el, (m) => appState?.showToast(m)),
+    mountClockCard: (el) => mountClockSettingsCard(el),
+    mountAlarmCard: (el) => mountAlarmSettingsCard(el),
+    mountCrossfadeCard: (el) =>
+      mountCrossfadeSettingsCard(el, (m) => appState?.showToast(m)),
     mountSongResumeCard: (el) => mountSongResumeSettingsCard(el),
     mountAutoBackupCard: (el) => mountAutoBackupSettingsCard(el),
     softRefresh: () => {
@@ -4369,6 +4412,51 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     showToast: (msg: string) => appState?.showToast(msg),
     openUploadToFolder: () => openUploadToFolder(),
     openRemoveAllVideos: () => openRemoveAllVideos(),
+    openAudioTrimmer: () => openAudioTrimmerModal(),
+    openAbBookmarks: () => openAbBookmarksModal(),
+    openSmartPlaylists: () => openSmartPlaylistsModal(),
+    openDuplicateCleaner: () => openDuplicateCleanerModal(),
+  });
+
+  setAudioTrimmerDeps({
+    getAudioEntries: () => appState?.audioEntries || [],
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    getCurrentTrackId: () => {
+      const ac = (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__;
+      return ac?.getPlaybackInfo?.()?.currentTrackId || null;
+    },
+    getActiveAbRange: () => {
+      const ab = getActiveAbLoopState();
+      return { trackId: ab.trackId, aSec: ab.aSec, bSec: ab.bSec };
+    },
+    pauseMainPlayback: () => {
+      const ac = (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__;
+      ac?.pauseAudio?.();
+    },
+    uploadToFolder: (folder: string, files: FileList, opts?: { allowVideos?: boolean }) =>
+      appState?.uploadToFolder(folder, files, opts),
+    addToAlarmQueue: (trackIds: string[]) => addSongsToAlarmQueue(trackIds),
+    openAlarmModal: () => openAlarmModal(),
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
+
+  setSmartLibraryDeps({
+    getAudioEntries: () => appState?.audioEntries || [],
+    getVideoEntries: () => getVideoEntriesVisible(),
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    getVideoMetaMap: () => appState?.videoMetaMap || {},
+    playAudioTrack: (id: string, queueIds?: string[]) => appState?.playAudioTrack(id, queueIds),
+    createPlaylistWithTracks: (name: string, trackIds: string[]) => {
+      appState?.createPlaylistWithTracks(name, trackIds);
+      refreshAllUI();
+    },
+    deleteEntries: async (entries) => {
+      if (appState?.deleteEntries) {
+        await appState.deleteEntries(entries as HubFileEntry[]);
+        refreshAllUI();
+      }
+    },
+    showToast: (msg: string) => appState?.showToast(msg),
   });
 
   initNexusFileOpener({
@@ -4631,6 +4719,15 @@ function openToolsDrawer(): void {
     open4kCapture: () => open4kCapture(),
     openVideoToGif: () => openVideoToGif(),
     openVideoToMp3: () => openVideoToMp3(),
+    openAudioTrimmer: () => openAudioTrimmerModal(),
+    openAbBookmarks: () => openAbBookmarksModal(),
+    getAbLoopLabel: () => getAbLoopBadgeText(),
+    isAbLoopOn: () => isAbLoopActive(),
+    openCrossfadeModal: () => openCrossfadeModal(),
+    getCrossfadeLabel: () => getCrossfadeLabel(),
+    isCrossfadeOn: () => isCrossfadeOrGaplessActive(),
+    openSmartPlaylists: () => openSmartPlaylistsModal(),
+    openDuplicateCleaner: () => openDuplicateCleanerModal(),
     openCyberEq: () =>
       openCyberEqModal({
         onToast: (m: string) => appState?.showToast(m),
@@ -4981,6 +5078,29 @@ export function initNexusQuickHub(): void {
     onClockStateChange: () => refreshAllUI(),
   });
 
+  initPlaybackEnhance({
+    getAudioElement: () => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getAudioElement?.() || null,
+    getPlaybackInfo: () =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getPlaybackInfo?.() || {
+        currentTrackId: null,
+        isPlaying: false,
+        title: '',
+        artist: '',
+      },
+    getCurrentTime: () => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getCurrentTime?.() || 0,
+    getDuration: () => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getDuration?.() || 0,
+    seekTo: (sec: number) => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.seekTo?.(sec),
+    nextTrack: (opts?: { gaplessAdvance?: boolean }) =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.nextTrack?.(opts),
+    getTargetVolume: () => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getTargetVolume?.() ?? 1,
+    getAudioEntries: () => appState?.audioEntries || [],
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    playAudioTrack: (id: string, queueIds?: string[]) => appState?.playAudioTrack(id, queueIds),
+    openAudioTrimmer: (opts?: { trackId?: string; startSec?: number; endSec?: number }) =>
+      openAudioTrimmerModal(opts),
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
+
   (window as any).__NEXUS_HUB__ = {
     syncAppState,
     syncDeControls,
@@ -4988,9 +5108,35 @@ export function initNexusQuickHub(): void {
     mountTileGrid,
     mountMostPlayedPanel,
     mountHeaderClock,
+    mountClockSettingsCard,
+    mountAlarmSettingsCard,
+    mountCrossfadeSettingsCard: (el: HTMLElement | null) =>
+      mountCrossfadeSettingsCard(el, (m) => appState?.showToast(m)),
     openClockModal,
+    openAlarmModal,
+    closeAlarmModal,
     openFullClockScreen,
     addSongsToClock,
+    addSongsToAlarmQueue,
+    openCrossfadeModal,
+    closeCrossfadeModal,
+    getCrossfadePref,
+    setCrossfadePref,
+    getCrossfadeLabel,
+    isCrossfadeOrGaplessActive,
+    openAbBookmarksModal,
+    closeAbBookmarksModal,
+    setAbPointA,
+    setAbPointB,
+    clearAbLoop,
+    isAbLoopActive,
+    getAbLoopBadgeText,
+    openAudioTrimmerModal,
+    closeAudioTrimmerModal,
+    openSmartPlaylistsModal,
+    closeSmartPlaylistsModal,
+    openDuplicateCleanerModal,
+    closeDuplicateCleanerModal,
     openLineColorModal,
     openLetterColorModal,
     openDiyThemeModal: () => openDiyThemeModal({ onToast: (msg) => appState?.showToast(msg) }),
@@ -5194,6 +5340,8 @@ export function initNexusQuickHub(): void {
       reloadAutoBackupCache();
       reloadLockScreenCache();
       reloadMonthlyRecapCache();
+      reloadCrossfadeCache();
+      reloadBookmarksCache();
       videoFavorites = loadJsonSet(VIDEO_FAVS_KEY);
       videoFavoritesMeta = loadVideoFavsMeta();
       videoHistory = loadVideoHistory();
@@ -5210,6 +5358,7 @@ export function initNexusQuickHub(): void {
       initDiyTheme();
       reloadCyberEqCache();
       reloadBluetoothPrefCache();
+      reloadClockCache();
       try {
         window.dispatchEvent(new CustomEvent('nexus:notes-restored'));
       } catch {

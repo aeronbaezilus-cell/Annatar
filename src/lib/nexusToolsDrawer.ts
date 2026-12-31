@@ -9,6 +9,15 @@ export interface ToolsDrawerActions {
   open4kCapture: () => void;
   openVideoToGif: () => void;
   openVideoToMp3: () => void;
+  openAudioTrimmer?: () => void;
+  openAbBookmarks?: () => void;
+  getAbLoopLabel?: () => string;
+  isAbLoopOn?: () => boolean;
+  openCrossfadeModal?: () => void;
+  getCrossfadeLabel?: () => string;
+  isCrossfadeOn?: () => boolean;
+  openSmartPlaylists?: () => void;
+  openDuplicateCleaner?: () => void;
   openCyberEq?: () => void;
   getCyberEqLabel?: () => string;
   isCyberEqOn?: () => boolean;
@@ -39,6 +48,11 @@ const ICONS = {
   cal: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
   bolt: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
   eq: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="20" x2="5" y2="10"/><line x1="10" y1="20" x2="10" y2="4"/><line x1="15" y1="20" x2="15" y2="13"/><line x1="20" y1="20" x2="20" y2="7"/></svg>`,
+  scissors: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>`,
+  loop: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
+  crossfade: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>`,
+  layers: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
+  clean: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`,
 };
 
 function injectStyles(): void {
@@ -318,6 +332,10 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
     const srLbl = actions.getSlowedReverbLabel();
     const eqOn = actions.isCyberEqOn ? actions.isCyberEqOn() : false;
     const eqLbl = actions.getCyberEqLabel ? actions.getCyberEqLabel() : 'OFF';
+    const cfOn = actions.isCrossfadeOn ? actions.isCrossfadeOn() : false;
+    const cfLbl = actions.getCrossfadeLabel ? actions.getCrossfadeLabel() : 'Off';
+    const abOn = actions.isAbLoopOn ? actions.isAbLoopOn() : false;
+    const abLbl = actions.getAbLoopLabel ? actions.getAbLoopLabel() : 'Off';
     const hwOn = actions.getHwDecodeEnabled();
 
     sheet.innerHTML = `
@@ -327,7 +345,7 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
           <span class="nxtd-head-ic">${ICONS.wrench}</span>
           <div>
             <div class="nxtd-title">Tools</div>
-            <div class="nxtd-sub">All converters, audio effects &amp; phone utilities</div>
+            <div class="nxtd-sub">Converters, audio cutter, playback &amp; library cleanup</div>
           </div>
         </div>
         <button type="button" class="nxtd-close" data-nxtd-close aria-label="Close">✕</button>
@@ -336,24 +354,14 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
         <div>
           <div class="nxtd-sec-label">Create &amp; Capture</div>
           <div class="nxtd-grid">
-            <button type="button" class="nxtd-card-btn" data-nxtd="4k">
+            <button type="button" class="nxtd-card-btn" data-nxtd="trimmer">
               <div class="nxtd-card-top">
-                <span class="nxtd-ic-box nxtd-ic-fuchsia">${ICONS.camera}</span>
-                <span class="nxtd-badge">4K</span>
+                <span class="nxtd-ic-box nxtd-ic-amber">${ICONS.scissors}</span>
+                <span class="nxtd-badge">CUT</span>
               </div>
               <div>
-                <div class="nxtd-name">4K Photo Capture</div>
-                <div class="nxtd-desc">Save 4 crisp frames or a 2×2 grid to Gallery</div>
-              </div>
-            </button>
-            <button type="button" class="nxtd-card-btn" data-nxtd="gif">
-              <div class="nxtd-card-top">
-                <span class="nxtd-ic-box nxtd-ic-pink">${ICONS.gif}</span>
-                <span class="nxtd-badge">GIF</span>
-              </div>
-              <div>
-                <div class="nxtd-name">Video to GIF</div>
-                <div class="nxtd-desc">Trim a clip &amp; save animated GIF to Gallery</div>
+                <div class="nxtd-name">Audio Trimmer</div>
+                <div class="nxtd-desc">Cut ringtones &amp; alarm clips from any song</div>
               </div>
             </button>
             <button type="button" class="nxtd-card-btn" data-nxtd="mp3">
@@ -366,14 +374,34 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
                 <div class="nxtd-desc">Extract audio to Music folder or library</div>
               </div>
             </button>
-            <button type="button" class="nxtd-card-btn" data-nxtd="batch">
+            <button type="button" class="nxtd-card-btn" data-nxtd="gif">
+              <div class="nxtd-card-top">
+                <span class="nxtd-ic-box nxtd-ic-pink">${ICONS.gif}</span>
+                <span class="nxtd-badge">GIF</span>
+              </div>
+              <div>
+                <div class="nxtd-name">Video to GIF</div>
+                <div class="nxtd-desc">Trim a clip &amp; save animated GIF to Gallery</div>
+              </div>
+            </button>
+            <button type="button" class="nxtd-card-btn" data-nxtd="4k">
+              <div class="nxtd-card-top">
+                <span class="nxtd-ic-box nxtd-ic-fuchsia">${ICONS.camera}</span>
+                <span class="nxtd-badge">4K</span>
+              </div>
+              <div>
+                <div class="nxtd-name">4K Photo Capture</div>
+                <div class="nxtd-desc">Save 4 crisp frames or a 2×2 grid to Gallery</div>
+              </div>
+            </button>
+            <button type="button" class="nxtd-card-btn" data-nxtd="batch" style="grid-column:span 2;">
               <div class="nxtd-card-top">
                 <span class="nxtd-ic-box nxtd-ic-emerald">${ICONS.upload}</span>
                 <span class="nxtd-badge">1 GB</span>
               </div>
               <div>
                 <div class="nxtd-name">Batch Video Import</div>
-                <div class="nxtd-desc">Add large video batches without freezing</div>
+                <div class="nxtd-desc">Add large video batches safely without freezing</div>
               </div>
             </button>
           </div>
@@ -382,6 +410,26 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
         <div>
           <div class="nxtd-sec-label">Playback &amp; Performance</div>
           <div class="nxtd-list">
+            <button type="button" class="nxtd-row-btn" data-nxtd="crossfade">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-sky">${ICONS.crossfade}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Crossfade &amp; Gapless</div>
+                  <div class="nxtd-desc">Smooth 0–12s track fade &amp; gapless transitions</div>
+                </span>
+              </span>
+              <span class="nxtd-badge ${cfOn ? 'is-on' : ''}">${cfLbl}</span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="abloop">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-violet">${ICONS.loop}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">A–B Loop &amp; Bookmarks</div>
+                  <div class="nxtd-desc">Loop any section &amp; save timestamp notes</div>
+                </span>
+              </span>
+              <span class="nxtd-badge ${abOn ? 'is-on' : ''}">${abLbl}</span>
+            </button>
             <button type="button" class="nxtd-row-btn" data-nxtd="cybereq">
               <span class="nxtd-row-left">
                 <span class="nxtd-ic-box nxtd-ic-sky">${ICONS.eq}</span>
@@ -426,8 +474,28 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
         </div>
 
         <div>
-          <div class="nxtd-sec-label">Library Insights</div>
+          <div class="nxtd-sec-label">Library &amp; Insights</div>
           <div class="nxtd-list">
+            <button type="button" class="nxtd-row-btn" data-nxtd="smartpl">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-violet">${ICONS.layers}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Smart Playlists</div>
+                  <div class="nxtd-desc">Recently Added, Never Played, Quick Picks &amp; Week Top</div>
+                </span>
+              </span>
+              <span class="nxtd-badge">Auto</span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="dups">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-pink">${ICONS.clean}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Duplicate Track Cleaner</div>
+                  <div class="nxtd-desc">Scan &amp; remove duplicate songs or videos safely</div>
+                </span>
+              </span>
+              <span class="nxtd-badge">Scan</span>
+            </button>
             <button type="button" class="nxtd-row-btn" data-nxtd="soty">
               <span class="nxtd-row-left">
                 <span class="nxtd-ic-box nxtd-ic-amber">${ICONS.spark}</span>
@@ -475,10 +543,13 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
       });
     };
 
+    run('[data-nxtd="trimmer"]', () => actions.openAudioTrimmer?.());
     run('[data-nxtd="4k"]', () => actions.open4kCapture());
     run('[data-nxtd="gif"]', () => actions.openVideoToGif());
     run('[data-nxtd="mp3"]', () => actions.openVideoToMp3());
     run('[data-nxtd="batch"]', () => actions.openBatchVideoImport());
+    run('[data-nxtd="crossfade"]', () => actions.openCrossfadeModal?.());
+    run('[data-nxtd="abloop"]', () => actions.openAbBookmarks?.());
     run('[data-nxtd="cybereq"]', () => actions.openCyberEq?.());
     run('[data-nxtd="slowed"]', () => actions.openSlowedReverb());
     run('[data-nxtd="hw"]', () => {
@@ -486,6 +557,8 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
       render();
     }, true);
     run('[data-nxtd="freemem"]', () => actions.freeMemory());
+    run('[data-nxtd="smartpl"]', () => actions.openSmartPlaylists?.());
+    run('[data-nxtd="dups"]', () => actions.openDuplicateCleaner?.());
     run('[data-nxtd="soty"]', () => actions.openSongsOfYear());
     run('[data-nxtd="stats"]', () => actions.openLibraryStats());
     run('[data-nxtd="recap"]', () => actions.openMonthlyRecap());

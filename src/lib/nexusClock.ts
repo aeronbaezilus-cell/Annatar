@@ -31,6 +31,7 @@ export interface NexusClockAlarm {
 
 export interface NexusClockPrefs {
   use24h: boolean;
+  showSeconds: boolean;
   shuffleSongs: boolean;
 }
 
@@ -64,9 +65,12 @@ let alarms: NexusClockAlarm[] = loadAlarms();
 let prefs: NexusClockPrefs = loadPrefs();
 
 let modalOverlayEl: HTMLDivElement | null = null;
+let alarmModalOverlayEl: HTMLDivElement | null = null;
 let fullClockEl: HTMLDivElement | null = null;
 let ringOverlayEl: HTMLDivElement | null = null;
 let headerClockHosts = new Set<HTMLElement>();
+let clockCardHosts = new Set<HTMLElement>();
+let alarmCardHosts = new Set<HTMLElement>();
 
 let showSongPicker = false;
 let songPickerTargetAlarmId: string | null = null; // null = global Clock Songs
@@ -107,6 +111,7 @@ function saveClockSongs(): void {
     // ignore
   }
   updateHeaderClocks();
+  refreshSettingsCards();
   deps?.onClockStateChange?.();
 }
 
@@ -141,20 +146,22 @@ function saveAlarms(): void {
     // ignore
   }
   updateHeaderClocks();
+  refreshSettingsCards();
   deps?.onClockStateChange?.();
 }
 
 function loadPrefs(): NexusClockPrefs {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) return { use24h: false, shuffleSongs: false };
+    if (!raw) return { use24h: false, showSeconds: true, shuffleSongs: false };
     const p = JSON.parse(raw);
     return {
       use24h: !!p?.use24h,
+      showSeconds: p?.showSeconds === undefined ? true : !!p.showSeconds,
       shuffleSongs: !!p?.shuffleSongs,
     };
   } catch {
-    return { use24h: false, shuffleSongs: false };
+    return { use24h: false, showSeconds: true, shuffleSongs: false };
   }
 }
 
@@ -165,6 +172,25 @@ function savePrefs(): void {
     // ignore
   }
   updateHeaderClocks();
+  updateLiveClockFaces();
+  refreshSettingsCards();
+}
+
+function refreshSettingsCards(): void {
+  for (const host of Array.from(clockCardHosts)) {
+    if (!host.isConnected) {
+      clockCardHosts.delete(host);
+      continue;
+    }
+    renderClockSettingsCard(host);
+  }
+  for (const host of Array.from(alarmCardHosts)) {
+    if (!host.isConnected) {
+      alarmCardHosts.delete(host);
+      continue;
+    }
+    renderAlarmSettingsCard(host);
+  }
 }
 
 function pad2(n: number): string {
@@ -284,27 +310,29 @@ export function addSongsToClock(ids: string[], openModalAfter = false): number {
   saveClockSongs();
   if (added > 0) {
     deps?.showToast(
-      added === 1 ? 'Added song to Clock' : `Added ${added} songs to Clock`
+      added === 1 ? 'Added song to Alarms' : `Added ${added} songs to Alarms`
     );
   } else {
-    deps?.showToast('Song already in Clock');
+    deps?.showToast('Song already in Alarm Queue');
   }
-  if (modalOverlayEl) renderClockModal();
-  if (openModalAfter && !modalOverlayEl) openClockModal();
+  if (alarmModalOverlayEl) renderAlarmModal();
+  if (openModalAfter && !alarmModalOverlayEl) openAlarmModal();
   return added;
 }
+
+export const addSongsToAlarmQueue = addSongsToClock;
 
 export function toggleSongInClock(id: string): boolean {
   const idx = clockSongIds.indexOf(id);
   if (idx >= 0) {
     clockSongIds.splice(idx, 1);
     saveClockSongs();
-    if (modalOverlayEl) renderClockModal();
+    if (alarmModalOverlayEl) renderAlarmModal();
     return false;
   }
   clockSongIds.push(id);
   saveClockSongs();
-  if (modalOverlayEl) renderClockModal();
+  if (alarmModalOverlayEl) renderAlarmModal();
   return true;
 }
 
@@ -415,7 +443,7 @@ function snoozeRingingAlarm(minutes = 5): void {
   });
   saveAlarms();
   deps?.showToast(`Snoozed ${minutes} minutes (${formatAlarmDisplay(hhmm, prefs.use24h).main})`);
-  if (modalOverlayEl) renderClockModal();
+  if (alarmModalOverlayEl) renderAlarmModal();
 }
 
 function renderRingOverlay(): void {
@@ -429,7 +457,7 @@ function renderRingOverlay(): void {
   }
   const pb = deps?.getPlaybackInfo?.();
   const trackLine = activeRingingAlarm.hadSongs
-    ? pb?.title || 'Playing Clock Songs'
+    ? pb?.title || 'Playing Alarm Songs'
     : 'Built-in Alarm Chime';
 
   ringOverlayEl.innerHTML = '';
@@ -509,23 +537,46 @@ function updateLiveClockFaces(): void {
   const parts = formatClockParts(now, prefs.use24h);
   if (modalOverlayEl) {
     const tEl = modalOverlayEl.querySelector('[data-nx-modal-time]');
-    const sEl = modalOverlayEl.querySelector('[data-nx-modal-sec]');
+    const sEl = modalOverlayEl.querySelector('[data-nx-modal-sec]') as HTMLElement | null;
     const aEl = modalOverlayEl.querySelector('[data-nx-modal-ampm]');
     const dEl = modalOverlayEl.querySelector('[data-nx-modal-date]');
     if (tEl) tEl.textContent = parts.hm;
-    if (sEl) sEl.textContent = `:${parts.sec}`;
+    if (sEl) {
+      sEl.textContent = `:${parts.sec}`;
+      sEl.style.display = prefs.showSeconds ? 'inline' : 'none';
+    }
+    if (aEl) aEl.textContent = parts.ampm;
+    if (dEl) dEl.textContent = parts.dateStr;
+  }
+  for (const host of Array.from(clockCardHosts)) {
+    if (!host.isConnected) {
+      clockCardHosts.delete(host);
+      continue;
+    }
+    const tEl = host.querySelector('[data-nx-card-time]');
+    const sEl = host.querySelector('[data-nx-card-sec]') as HTMLElement | null;
+    const aEl = host.querySelector('[data-nx-card-ampm]');
+    const dEl = host.querySelector('[data-nx-card-date]');
+    if (tEl) tEl.textContent = parts.hm;
+    if (sEl) {
+      sEl.textContent = `:${parts.sec}`;
+      sEl.style.display = prefs.showSeconds ? 'inline' : 'none';
+    }
     if (aEl) aEl.textContent = parts.ampm;
     if (dEl) dEl.textContent = parts.dateStr;
   }
   if (fullClockEl) {
     const tEl = fullClockEl.querySelector('[data-nx-full-time]');
-    const sEl = fullClockEl.querySelector('[data-nx-full-sec]');
+    const sEl = fullClockEl.querySelector('[data-nx-full-sec]') as HTMLElement | null;
     const aEl = fullClockEl.querySelector('[data-nx-full-ampm]');
     const dEl = fullClockEl.querySelector('[data-nx-full-date]');
     const nEl = fullClockEl.querySelector('[data-nx-full-nowplaying]');
     const pBtn = fullClockEl.querySelector('[data-nx-full-playbtn]');
     if (tEl) tEl.textContent = parts.hm;
-    if (sEl) sEl.textContent = `:${parts.sec}`;
+    if (sEl) {
+      sEl.textContent = `:${parts.sec}`;
+      sEl.style.display = prefs.showSeconds ? 'inline' : 'none';
+    }
     if (aEl) aEl.textContent = parts.ampm;
     if (dEl) dEl.textContent = parts.dateStr;
     const pb = deps?.getPlaybackInfo?.();
@@ -535,11 +586,7 @@ function updateLiveClockFaces(): void {
           pb.artist && pb.artist !== '<unknown>' ? ` — ${pb.artist}` : ''
         }`;
       } else {
-        const cnt = getClockSongsCount();
-        nEl.textContent =
-          cnt > 0
-            ? `${cnt} song${cnt === 1 ? '' : 's'} ready in Clock`
-            : 'No song playing · Add songs to Clock';
+        nEl.textContent = 'Desk Clock';
       }
     }
     if (pBtn) {
@@ -575,7 +622,7 @@ function tickClockEngine(): void {
   }
   if (disabledOnce) {
     saveAlarms();
-    if (modalOverlayEl) renderClockModal();
+    if (alarmModalOverlayEl) renderAlarmModal();
   }
   triggerAlarm(due[0]);
 }
@@ -699,17 +746,6 @@ export function openFullClockScreen(): void {
   dateEl.setAttribute('data-nx-full-date', '1');
   center.appendChild(dateEl);
 
-  const armed = alarms.filter((a) => a.enabled);
-  if (armed.length > 0) {
-    const alarmPill = document.createElement('div');
-    alarmPill.className = 'nx-clk-full-alarm';
-    const nextDisp = formatAlarmDisplay(armed[0].time, prefs.use24h);
-    alarmPill.textContent = `Alarm set · ${nextDisp.main}${
-      nextDisp.ampm ? ` ${nextDisp.ampm}` : ''
-    }${armed.length > 1 ? ` (+${armed.length - 1} more)` : ''}`;
-    center.appendChild(alarmPill);
-  }
-
   const npEl = document.createElement('div');
   npEl.className = 'nx-clk-full-np';
   npEl.setAttribute('data-nx-full-nowplaying', '1');
@@ -730,12 +766,7 @@ export function openFullClockScreen(): void {
   playBtn.setAttribute('data-nx-full-playbtn', '1');
   playBtn.textContent = 'Play';
   playBtn.onclick = () => {
-    const pb = deps?.getPlaybackInfo?.();
-    if (!pb?.currentTrackId && clockSongIds.length > 0) {
-      playSongsQueue(clockSongIds);
-    } else {
-      deps?.togglePlayPause?.();
-    }
+    deps?.togglePlayPause?.();
     setTimeout(updateLiveClockFaces, 60);
   };
 
@@ -749,18 +780,6 @@ export function openFullClockScreen(): void {
   ctrlRow.appendChild(playBtn);
   ctrlRow.appendChild(nextBtn);
 
-  if (clockSongIds.length > 0) {
-    const clkPlayBtn = document.createElement('button');
-    clkPlayBtn.type = 'button';
-    clkPlayBtn.className = 'nx-clk-btn';
-    clkPlayBtn.textContent = 'Play Clock Songs';
-    clkPlayBtn.onclick = () => {
-      playSongsQueue(clockSongIds);
-      setTimeout(updateLiveClockFaces, 60);
-    };
-    ctrlRow.appendChild(clkPlayBtn);
-  }
-
   center.appendChild(ctrlRow);
   fullClockEl.appendChild(center);
   document.body.appendChild(fullClockEl);
@@ -768,9 +787,6 @@ export function openFullClockScreen(): void {
 }
 
 export function closeClockModal(): void {
-  showSongPicker = false;
-  songPickerTargetAlarmId = null;
-  songPickerQuery = '';
   if (modalOverlayEl) {
     modalOverlayEl.remove();
     modalOverlayEl = null;
@@ -785,13 +801,40 @@ export function openClockModal(): void {
     modalOverlayEl.setAttribute('data-nexus-modal', 'true');
     modalOverlayEl.setAttribute('role', 'dialog');
     modalOverlayEl.setAttribute('aria-modal', 'true');
-    modalOverlayEl.setAttribute('aria-label', 'Clock and Music Alarms');
+    modalOverlayEl.setAttribute('aria-label', 'Clock');
     modalOverlayEl.addEventListener('click', (e) => {
       if (e.target === modalOverlayEl) closeClockModal();
     });
     document.body.appendChild(modalOverlayEl);
   }
   renderClockModal();
+}
+
+export function closeAlarmModal(): void {
+  showSongPicker = false;
+  songPickerTargetAlarmId = null;
+  songPickerQuery = '';
+  if (alarmModalOverlayEl) {
+    alarmModalOverlayEl.remove();
+    alarmModalOverlayEl = null;
+  }
+}
+
+export function openAlarmModal(): void {
+  ensureClockStyles();
+  if (!alarmModalOverlayEl) {
+    alarmModalOverlayEl = document.createElement('div');
+    alarmModalOverlayEl.className = 'nh-overlay nx-clk-overlay';
+    alarmModalOverlayEl.setAttribute('data-nexus-modal', 'true');
+    alarmModalOverlayEl.setAttribute('role', 'dialog');
+    alarmModalOverlayEl.setAttribute('aria-modal', 'true');
+    alarmModalOverlayEl.setAttribute('aria-label', 'Music Alarms');
+    alarmModalOverlayEl.addEventListener('click', (e) => {
+      if (e.target === alarmModalOverlayEl) closeAlarmModal();
+    });
+    document.body.appendChild(alarmModalOverlayEl);
+  }
+  renderAlarmModal();
 }
 
 function getTargetSongSet(): Set<string> {
@@ -814,12 +857,116 @@ function toggleTargetSong(id: string): void {
     toggleSongInClock(id);
     return;
   }
-  renderClockModal();
+  renderAlarmModal();
 }
 
 function renderClockModal(): void {
   if (!modalOverlayEl) return;
   modalOverlayEl.innerHTML = '';
+
+  const sheet = document.createElement('div');
+  sheet.className = 'nx-clk-sheet';
+
+  const top = document.createElement('div');
+  top.className = 'nx-clk-header';
+  const titleEl = document.createElement('h2');
+  titleEl.className = 'nx-clk-title';
+  titleEl.textContent = 'Clock';
+  top.appendChild(titleEl);
+
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'nx-clk-icon-btn';
+  closeBtn.setAttribute('aria-label', 'Close clock');
+  closeBtn.textContent = '✕';
+  closeBtn.onclick = closeClockModal;
+  top.appendChild(closeBtn);
+  sheet.appendChild(top);
+
+  const body = document.createElement('div');
+  body.className = 'nx-clk-body';
+
+  // Live Clock Hero (pure clock — separated from Alarms)
+  const hero = document.createElement('div');
+  hero.className = 'nx-clk-hero';
+
+  const heroLeft = document.createElement('div');
+  const timeWrap = document.createElement('div');
+  timeWrap.className = 'nx-clk-hero-time-row';
+  const modalTime = document.createElement('span');
+  modalTime.className = 'nx-clk-hero-time';
+  modalTime.setAttribute('data-nx-modal-time', '1');
+  const modalSec = document.createElement('span');
+  modalSec.className = 'nx-clk-hero-sec';
+  modalSec.setAttribute('data-nx-modal-sec', '1');
+  const modalAmPm = document.createElement('span');
+  modalAmPm.className = 'nx-clk-hero-ampm';
+  modalAmPm.setAttribute('data-nx-modal-ampm', '1');
+  timeWrap.appendChild(modalTime);
+  timeWrap.appendChild(modalSec);
+  timeWrap.appendChild(modalAmPm);
+
+  const modalDate = document.createElement('div');
+  modalDate.className = 'nx-clk-hero-date';
+  modalDate.setAttribute('data-nx-modal-date', '1');
+  heroLeft.appendChild(timeWrap);
+  heroLeft.appendChild(modalDate);
+  hero.appendChild(heroLeft);
+  body.appendChild(hero);
+
+  // Clock Display Controls
+  const optsCard = document.createElement('div');
+  optsCard.className = 'nx-clk-card';
+  const optsHead = document.createElement('div');
+  optsHead.innerHTML = `<div class="nx-clk-card-title">Clock Display</div><div class="nx-clk-card-sub">Customize how the clock looks in Settings and Full Screen</div>`;
+  optsCard.appendChild(optsHead);
+
+  const btnRow = document.createElement('div');
+  btnRow.className = 'nx-clk-hero-actions';
+
+  const fmtToggle = document.createElement('button');
+  fmtToggle.type = 'button';
+  fmtToggle.className = `nx-clk-chip ${prefs.use24h ? 'is-active' : ''}`;
+  fmtToggle.textContent = prefs.use24h ? 'Format: 24-Hour' : 'Format: 12-Hour';
+  fmtToggle.onclick = () => {
+    prefs.use24h = !prefs.use24h;
+    savePrefs();
+    renderClockModal();
+  };
+
+  const secToggle = document.createElement('button');
+  secToggle.type = 'button';
+  secToggle.className = `nx-clk-chip ${prefs.showSeconds ? 'is-active' : ''}`;
+  secToggle.textContent = prefs.showSeconds ? 'Seconds: Shown' : 'Seconds: Hidden';
+  secToggle.onclick = () => {
+    prefs.showSeconds = !prefs.showSeconds;
+    savePrefs();
+    renderClockModal();
+  };
+
+  const fullBtn = document.createElement('button');
+  fullBtn.type = 'button';
+  fullBtn.className = 'nx-clk-btn nx-clk-btn-primary';
+  fullBtn.textContent = 'Full Screen Clock';
+  fullBtn.onclick = () => {
+    closeClockModal();
+    openFullClockScreen();
+  };
+
+  btnRow.appendChild(fmtToggle);
+  btnRow.appendChild(secToggle);
+  btnRow.appendChild(fullBtn);
+  optsCard.appendChild(btnRow);
+  body.appendChild(optsCard);
+
+  sheet.appendChild(body);
+  modalOverlayEl.appendChild(sheet);
+  updateLiveClockFaces();
+}
+
+function renderAlarmModal(): void {
+  if (!alarmModalOverlayEl) return;
+  alarmModalOverlayEl.innerHTML = '';
 
   const sheet = document.createElement('div');
   sheet.className = 'nx-clk-sheet';
@@ -837,8 +984,8 @@ function renderClockModal(): void {
   titleEl.textContent = showSongPicker
     ? songPickerTargetAlarmId
       ? 'Select Alarm Songs'
-      : 'Add Songs to Clock'
-    : 'Clock & Music Alarms';
+      : 'Add Alarm Songs'
+    : 'Music Alarms';
   titleWrap.appendChild(titleEl);
   top.appendChild(titleWrap);
 
@@ -854,16 +1001,16 @@ function renderClockModal(): void {
       showSongPicker = false;
       songPickerTargetAlarmId = null;
       songPickerQuery = '';
-      renderClockModal();
+      renderAlarmModal();
     };
     rightBtns.appendChild(doneBtn);
   } else {
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'nx-clk-icon-btn';
-    closeBtn.setAttribute('aria-label', 'Close clock');
+    closeBtn.setAttribute('aria-label', 'Close alarms');
     closeBtn.textContent = '✕';
-    closeBtn.onclick = closeClockModal;
+    closeBtn.onclick = closeAlarmModal;
     rightBtns.appendChild(closeBtn);
   }
   top.appendChild(rightBtns);
@@ -920,7 +1067,7 @@ function renderClockModal(): void {
             }
           }
           saveAlarms();
-          renderClockModal();
+          renderAlarmModal();
         }
       } else {
         addSongsToClock(matched.map((x) => x.id));
@@ -937,12 +1084,12 @@ function renderClockModal(): void {
         if (al) {
           al.songIds = [];
           saveAlarms();
-          renderClockModal();
+          renderAlarmModal();
         }
       } else {
         clockSongIds = [];
         saveClockSongs();
-        renderClockModal();
+        renderAlarmModal();
       }
     };
     bulkRow.appendChild(addAllBtn);
@@ -1013,190 +1160,26 @@ function renderClockModal(): void {
 
     renderPickerRows();
     sheet.appendChild(body);
-    modalOverlayEl.appendChild(sheet);
+    alarmModalOverlayEl.appendChild(sheet);
     return;
   }
 
-  // 1. Live Clock Hero
-  const hero = document.createElement('div');
-  hero.className = 'nx-clk-hero';
-
-  const heroLeft = document.createElement('div');
-  const timeWrap = document.createElement('div');
-  timeWrap.className = 'nx-clk-hero-time-row';
-  const modalTime = document.createElement('span');
-  modalTime.className = 'nx-clk-hero-time';
-  modalTime.setAttribute('data-nx-modal-time', '1');
-  const modalSec = document.createElement('span');
-  modalSec.className = 'nx-clk-hero-sec';
-  modalSec.setAttribute('data-nx-modal-sec', '1');
-  const modalAmPm = document.createElement('span');
-  modalAmPm.className = 'nx-clk-hero-ampm';
-  modalAmPm.setAttribute('data-nx-modal-ampm', '1');
-  timeWrap.appendChild(modalTime);
-  timeWrap.appendChild(modalSec);
-  timeWrap.appendChild(modalAmPm);
-
-  const modalDate = document.createElement('div');
-  modalDate.className = 'nx-clk-hero-date';
-  modalDate.setAttribute('data-nx-modal-date', '1');
-  heroLeft.appendChild(timeWrap);
-  heroLeft.appendChild(modalDate);
-
-  const heroBtns = document.createElement('div');
-  heroBtns.className = 'nx-clk-hero-actions';
-
-  const fmtToggle = document.createElement('button');
-  fmtToggle.type = 'button';
-  fmtToggle.className = 'nx-clk-chip';
-  fmtToggle.textContent = prefs.use24h ? '24-Hour' : '12-Hour';
-  fmtToggle.onclick = () => {
-    prefs.use24h = !prefs.use24h;
-    savePrefs();
-    renderClockModal();
-  };
-
-  const fullBtn = document.createElement('button');
-  fullBtn.type = 'button';
-  fullBtn.className = 'nx-clk-chip';
-  fullBtn.textContent = 'Full Screen Clock';
-  fullBtn.onclick = () => {
-    closeClockModal();
-    openFullClockScreen();
-  };
-
-  heroBtns.appendChild(fmtToggle);
-  heroBtns.appendChild(fullBtn);
-  hero.appendChild(heroLeft);
-  hero.appendChild(heroBtns);
-  body.appendChild(hero);
-
-  // 2. Clock Songs Section
+  // 1. Scheduled Alarms Section
   const validClockSongs = resolveValidSongs(clockSongIds);
-  const songsCard = document.createElement('div');
-  songsCard.className = 'nx-clk-card';
-
-  const songsTop = document.createElement('div');
-  songsTop.className = 'nx-clk-card-head';
-  const songsHeading = document.createElement('div');
-  songsHeading.innerHTML = `<div class="nx-clk-card-title">Clock Songs (${validClockSongs.length})</div><div class="nx-clk-card-sub">Songs added to the Clock for playback & alarms</div>`;
-  songsTop.appendChild(songsHeading);
-
-  const songsActions = document.createElement('div');
-  songsActions.style.display = 'flex';
-  songsActions.style.flexWrap = 'wrap';
-  songsActions.style.gap = '6px';
-
-  const addSongsBtn = document.createElement('button');
-  addSongsBtn.type = 'button';
-  addSongsBtn.className = 'nx-clk-btn nx-clk-btn-primary';
-  addSongsBtn.textContent = '+ Add Songs';
-  addSongsBtn.onclick = () => {
-    songPickerTargetAlarmId = null;
-    songPickerQuery = '';
-    showSongPicker = true;
-    renderClockModal();
-  };
-  songsActions.appendChild(addSongsBtn);
-
-  if (validClockSongs.length > 0) {
-    const shufBtn = document.createElement('button');
-    shufBtn.type = 'button';
-    shufBtn.className = `nx-clk-chip ${prefs.shuffleSongs ? 'is-active' : ''}`;
-    shufBtn.textContent = prefs.shuffleSongs ? 'Shuffle: On' : 'Shuffle: Off';
-    shufBtn.onclick = () => {
-      prefs.shuffleSongs = !prefs.shuffleSongs;
-      savePrefs();
-      renderClockModal();
-    };
-
-    const playClkBtn = document.createElement('button');
-    playClkBtn.type = 'button';
-    playClkBtn.className = 'nx-clk-chip';
-    playClkBtn.textContent = 'Play All';
-    playClkBtn.onclick = () => {
-      if (playSongsQueue(clockSongIds)) {
-        deps?.setWorkspace?.('audio');
-        closeClockModal();
-      }
-    };
-    songsActions.appendChild(shufBtn);
-    songsActions.appendChild(playClkBtn);
-  }
-
-  songsTop.appendChild(songsActions);
-  songsCard.appendChild(songsTop);
-
-  if (validClockSongs.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'nx-clk-empty';
-    empty.textContent = 'No songs added to the Clock yet. Tap "+ Add Songs" to pick tracks.';
-    songsCard.appendChild(empty);
-  } else {
-    const sList = document.createElement('div');
-    sList.className = 'nx-clk-song-list';
-    for (let idx = 0; idx < validClockSongs.length; idx++) {
-      const entry = validClockSongs[idx];
-      const m = metaMap[entry.id];
-      const row = document.createElement('div');
-      row.className = 'nx-clk-added-row';
-
-      const playMain = document.createElement('button');
-      playMain.type = 'button';
-      playMain.className = 'nx-clk-added-main';
-      playMain.onclick = () => {
-        const rest = validClockSongs.slice(idx).concat(validClockSongs.slice(0, idx));
-        deps?.playAudioTrack(
-          entry.id,
-          rest.map((x) => x.id)
-        );
-        deps?.setWorkspace?.('audio');
-        closeClockModal();
-      };
-      const tDiv = document.createElement('div');
-      tDiv.className = 'nx-clk-song-title';
-      tDiv.textContent = m?.title || stripExt(entry.name);
-      const sDiv = document.createElement('div');
-      sDiv.className = 'nx-clk-song-sub';
-      sDiv.textContent = [
-        m?.artist && m.artist !== '<unknown>' ? m.artist : '',
-        m?.duration ? formatDur(m.duration) : '',
-      ]
-        .filter(Boolean)
-        .join(' · ') || entry.name;
-      playMain.appendChild(tDiv);
-      playMain.appendChild(sDiv);
-      row.appendChild(playMain);
-
-      const remBtn = document.createElement('button');
-      remBtn.type = 'button';
-      remBtn.className = 'nx-clk-icon-btn-sm';
-      remBtn.setAttribute('aria-label', 'Remove song from clock');
-      remBtn.textContent = '✕';
-      remBtn.onclick = () => toggleSongInClock(entry.id);
-      row.appendChild(remBtn);
-
-      sList.appendChild(row);
-    }
-    songsCard.appendChild(sList);
-  }
-  body.appendChild(songsCard);
-
-  // 3. Alarms Section
   const alarmsCard = document.createElement('div');
   alarmsCard.className = 'nx-clk-card';
 
   const alarmsTop = document.createElement('div');
   alarmsTop.className = 'nx-clk-card-head';
-  alarmsTop.innerHTML = `<div class="nx-clk-card-title">Clock Alarms (${alarms.length})</div><div class="nx-clk-card-sub">Play your Clock songs automatically at a set time</div>`;
+  alarmsTop.innerHTML = `<div class="nx-clk-card-title">Scheduled Alarms (${alarms.length})</div><div class="nx-clk-card-sub">Play your alarm songs automatically at a set time</div>`;
 
   const addAlarmToggle = document.createElement('button');
   addAlarmToggle.type = 'button';
-  addAlarmToggle.className = 'nx-clk-btn';
+  addAlarmToggle.className = 'nx-clk-btn nx-clk-btn-primary';
   addAlarmToggle.textContent = showNewAlarmForm ? 'Cancel' : '+ New Alarm';
   addAlarmToggle.onclick = () => {
     showNewAlarmForm = !showNewAlarmForm;
-    renderClockModal();
+    renderAlarmModal();
   };
   alarmsTop.appendChild(addAlarmToggle);
   alarmsCard.appendChild(alarmsTop);
@@ -1219,7 +1202,7 @@ function renderClockModal(): void {
       saveAlarms();
       showNewAlarmForm = false;
       deps?.showToast(`Alarm set for ${formatAlarmDisplay(newAl.time, prefs.use24h).main}`);
-      renderClockModal();
+      renderAlarmModal();
     };
 
     const row1 = document.createElement('div');
@@ -1256,7 +1239,7 @@ function renderClockModal(): void {
     onceBtn.onclick = () => {
       editingAlarmOnce = !editingAlarmOnce;
       if (editingAlarmOnce) editingAlarmDays = [];
-      renderClockModal();
+      renderAlarmModal();
     };
     daysRow.appendChild(onceBtn);
 
@@ -1271,7 +1254,7 @@ function renderClockModal(): void {
         const idx = editingAlarmDays.indexOf(dIdx);
         if (idx >= 0) editingAlarmDays.splice(idx, 1);
         else editingAlarmDays.push(dIdx);
-        renderClockModal();
+        renderAlarmModal();
       };
       daysRow.appendChild(b);
     });
@@ -1321,7 +1304,7 @@ function renderClockModal(): void {
       const songText =
         customSongs.length > 0
           ? `${customSongs.length} custom song${customSongs.length === 1 ? '' : 's'}`
-          : `Clock Songs (${validClockSongs.length})`;
+          : `Default Queue (${validClockSongs.length})`;
       metaLine.textContent = `${al.label} · ${repeatText} · ${songText}`;
 
       left.appendChild(tLine);
@@ -1340,7 +1323,7 @@ function renderClockModal(): void {
         songPickerTargetAlarmId = al.id;
         songPickerQuery = '';
         showSongPicker = true;
-        renderClockModal();
+        renderAlarmModal();
       };
 
       const testBtn = document.createElement('button');
@@ -1348,7 +1331,7 @@ function renderClockModal(): void {
       testBtn.className = 'nx-clk-chip';
       testBtn.textContent = 'Test';
       testBtn.onclick = () => {
-        closeClockModal();
+        closeAlarmModal();
         triggerAlarm(al);
       };
 
@@ -1360,7 +1343,7 @@ function renderClockModal(): void {
       toggleBtn.onclick = () => {
         al.enabled = !al.enabled;
         saveAlarms();
-        renderClockModal();
+        renderAlarmModal();
       };
 
       const delBtn = document.createElement('button');
@@ -1371,7 +1354,7 @@ function renderClockModal(): void {
       delBtn.onclick = () => {
         alarms = alarms.filter((x) => x.id !== al.id);
         saveAlarms();
-        renderClockModal();
+        renderAlarmModal();
       };
 
       ctrls.appendChild(pickSongsBtn);
@@ -1385,9 +1368,289 @@ function renderClockModal(): void {
   }
   body.appendChild(alarmsCard);
 
+  // 2. Default Alarm Songs Queue Section
+  const songsCard = document.createElement('div');
+  songsCard.className = 'nx-clk-card';
+
+  const songsTop = document.createElement('div');
+  songsTop.className = 'nx-clk-card-head';
+  const songsHeading = document.createElement('div');
+  songsHeading.innerHTML = `<div class="nx-clk-card-title">Alarm Songs (${validClockSongs.length})</div><div class="nx-clk-card-sub">Default song queue used when an alarm rings</div>`;
+  songsTop.appendChild(songsHeading);
+
+  const songsActions = document.createElement('div');
+  songsActions.style.display = 'flex';
+  songsActions.style.flexWrap = 'wrap';
+  songsActions.style.gap = '6px';
+
+  const addSongsBtn = document.createElement('button');
+  addSongsBtn.type = 'button';
+  addSongsBtn.className = 'nx-clk-btn';
+  addSongsBtn.textContent = '+ Add Songs';
+  addSongsBtn.onclick = () => {
+    songPickerTargetAlarmId = null;
+    songPickerQuery = '';
+    showSongPicker = true;
+    renderAlarmModal();
+  };
+  songsActions.appendChild(addSongsBtn);
+
+  if (validClockSongs.length > 0) {
+    const shufBtn = document.createElement('button');
+    shufBtn.type = 'button';
+    shufBtn.className = `nx-clk-chip ${prefs.shuffleSongs ? 'is-active' : ''}`;
+    shufBtn.textContent = prefs.shuffleSongs ? 'Shuffle: On' : 'Shuffle: Off';
+    shufBtn.onclick = () => {
+      prefs.shuffleSongs = !prefs.shuffleSongs;
+      savePrefs();
+      renderAlarmModal();
+    };
+
+    const playClkBtn = document.createElement('button');
+    playClkBtn.type = 'button';
+    playClkBtn.className = 'nx-clk-chip';
+    playClkBtn.textContent = 'Play All';
+    playClkBtn.onclick = () => {
+      if (playSongsQueue(clockSongIds)) {
+        deps?.setWorkspace?.('audio');
+        closeAlarmModal();
+      }
+    };
+    songsActions.appendChild(shufBtn);
+    songsActions.appendChild(playClkBtn);
+  }
+
+  songsTop.appendChild(songsActions);
+  songsCard.appendChild(songsTop);
+
+  if (validClockSongs.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'nx-clk-empty';
+    empty.textContent = 'No alarm songs added yet. Tap "+ Add Songs" to pick wake-up tracks.';
+    songsCard.appendChild(empty);
+  } else {
+    const sList = document.createElement('div');
+    sList.className = 'nx-clk-song-list';
+    for (let idx = 0; idx < validClockSongs.length; idx++) {
+      const entry = validClockSongs[idx];
+      const m = metaMap[entry.id];
+      const row = document.createElement('div');
+      row.className = 'nx-clk-added-row';
+
+      const playMain = document.createElement('button');
+      playMain.type = 'button';
+      playMain.className = 'nx-clk-added-main';
+      playMain.onclick = () => {
+        const rest = validClockSongs.slice(idx).concat(validClockSongs.slice(0, idx));
+        deps?.playAudioTrack(
+          entry.id,
+          rest.map((x) => x.id)
+        );
+        deps?.setWorkspace?.('audio');
+        closeAlarmModal();
+      };
+      const tDiv = document.createElement('div');
+      tDiv.className = 'nx-clk-song-title';
+      tDiv.textContent = m?.title || stripExt(entry.name);
+      const sDiv = document.createElement('div');
+      sDiv.className = 'nx-clk-song-sub';
+      sDiv.textContent = [
+        m?.artist && m.artist !== '<unknown>' ? m.artist : '',
+        m?.duration ? formatDur(m.duration) : '',
+      ]
+        .filter(Boolean)
+        .join(' · ') || entry.name;
+      playMain.appendChild(tDiv);
+      playMain.appendChild(sDiv);
+      row.appendChild(playMain);
+
+      const remBtn = document.createElement('button');
+      remBtn.type = 'button';
+      remBtn.className = 'nx-clk-icon-btn-sm';
+      remBtn.setAttribute('aria-label', 'Remove song from alarm queue');
+      remBtn.textContent = '✕';
+      remBtn.onclick = () => toggleSongInClock(entry.id);
+      row.appendChild(remBtn);
+
+      sList.appendChild(row);
+    }
+    songsCard.appendChild(sList);
+  }
+  body.appendChild(songsCard);
+
   sheet.appendChild(body);
-  modalOverlayEl.appendChild(sheet);
+  alarmModalOverlayEl.appendChild(sheet);
+}
+
+function renderClockSettingsCard(host: HTMLElement): void {
+  if (!host.isConnected) return;
+  host.innerHTML = '';
+
+  const card = document.createElement('div');
+  card.className = 'nexus-ps-card nexus-ps-slate space-y-2.5 rounded-xl border border-zinc-800 bg-zinc-950 p-3.5';
+  card.setAttribute('data-nxclk-settings-card', '1');
+
+  const top = document.createElement('div');
+  top.style.display = 'flex';
+  top.style.alignItems = 'center';
+  top.style.justifyContent = 'space-between';
+  top.style.gap = '10px';
+  top.style.flexWrap = 'wrap';
+
+  const left = document.createElement('div');
+  left.style.minWidth = '0';
+  const title = document.createElement('p');
+  title.className = 'text-sm font-medium text-zinc-100';
+  title.textContent = 'Clock';
+
+  const dateLine = document.createElement('p');
+  dateLine.className = 'text-[11px] text-zinc-400';
+  dateLine.setAttribute('data-nx-card-date', '1');
+
+  left.append(title, dateLine);
+
+  const timeBox = document.createElement('div');
+  timeBox.style.display = 'flex';
+  timeBox.style.alignItems = 'baseline';
+  timeBox.style.gap = '2px';
+  timeBox.style.fontVariantNumeric = 'tabular-nums';
+  timeBox.style.flexShrink = '0';
+
+  const tSpan = document.createElement('span');
+  tSpan.setAttribute('data-nx-card-time', '1');
+  tSpan.style.fontSize = '22px';
+  tSpan.style.fontWeight = '800';
+  tSpan.style.letterSpacing = '-0.02em';
+  tSpan.style.color = '#f4f4f5';
+
+  const sSpan = document.createElement('span');
+  sSpan.setAttribute('data-nx-card-sec', '1');
+  sSpan.style.fontSize = '12px';
+  sSpan.style.fontWeight = '600';
+  sSpan.style.color = '#a1a1aa';
+
+  const aSpan = document.createElement('span');
+  aSpan.setAttribute('data-nx-card-ampm', '1');
+  aSpan.style.fontSize = '11px';
+  aSpan.style.fontWeight = '700';
+  aSpan.style.marginLeft = '4px';
+  aSpan.style.color = '#fbbf24';
+
+  timeBox.append(tSpan, sSpan, aSpan);
+  top.append(left, timeBox);
+  card.appendChild(top);
+
+  const btnRow = document.createElement('div');
+  btnRow.style.display = 'flex';
+  btnRow.style.flexWrap = 'wrap';
+  btnRow.style.gap = '6px';
+
+  const makeBtn = (label: string, active: boolean, onClick: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.style.padding = '6px 10px';
+    b.style.borderRadius = '8px';
+    b.style.fontSize = '11.5px';
+    b.style.fontWeight = active ? '700' : '500';
+    b.style.border = active ? '1px solid #fbbf24' : '1px solid rgba(255,255,255,0.14)';
+    b.style.background = active ? 'rgba(251,191,36,0.18)' : 'rgba(255,255,255,0.05)';
+    b.style.color = active ? '#fde68a' : '#e4e4e7';
+    b.style.cursor = 'pointer';
+    b.onclick = onClick;
+    return b;
+  };
+
+  btnRow.append(
+    makeBtn(prefs.use24h ? '24-Hour' : '12-Hour', prefs.use24h, () => {
+      prefs.use24h = !prefs.use24h;
+      savePrefs();
+    }),
+    makeBtn(prefs.showSeconds ? 'Seconds On' : 'Seconds Off', prefs.showSeconds, () => {
+      prefs.showSeconds = !prefs.showSeconds;
+      savePrefs();
+    }),
+    makeBtn('Open Clock', false, () => openClockModal()),
+    makeBtn('Full Screen', false, () => openFullClockScreen()),
+  );
+
+  card.appendChild(btnRow);
+  host.appendChild(card);
   updateLiveClockFaces();
+}
+
+export function mountClockSettingsCard(host: HTMLElement | null): void {
+  if (!host) return;
+  ensureClockStyles();
+  clockCardHosts.add(host);
+  renderClockSettingsCard(host);
+  ensureClockLoop();
+}
+
+function renderAlarmSettingsCard(host: HTMLElement): void {
+  if (!host.isConnected) return;
+  host.innerHTML = '';
+
+  const armed = getArmedAlarmsCount();
+  const songsCnt = getClockSongsCount();
+
+  const card = document.createElement('div');
+  card.className = 'nexus-ps-card nexus-ps-slate space-y-2 rounded-xl border border-zinc-800 bg-zinc-950 p-3.5';
+  card.setAttribute('data-nxalm-settings-card', '1');
+
+  const row = document.createElement('div');
+  row.style.display = 'flex';
+  row.style.alignItems = 'center';
+  row.style.justifyContent = 'space-between';
+  row.style.gap = '10px';
+
+  const left = document.createElement('div');
+  left.style.minWidth = '0';
+  const title = document.createElement('p');
+  title.className = 'text-sm font-medium text-zinc-100';
+  title.textContent = 'Music Alarms';
+  const desc = document.createElement('p');
+  desc.className = 'text-[11px] text-zinc-400';
+  const armedText = armed > 0 ? `${armed} alarm${armed === 1 ? '' : 's'} armed` : 'No active alarms';
+  const songText = `${songsCnt} alarm song${songsCnt === 1 ? '' : 's'}`;
+  desc.textContent = `${armedText} · ${songText}`;
+  left.append(title, desc);
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = 'Manage Alarms';
+  btn.style.height = '32px';
+  btn.style.padding = '0 12px';
+  btn.style.borderRadius = '8px';
+  btn.style.flexShrink = '0';
+  btn.style.border = armed > 0 ? '1px solid #fbbf24' : '1px solid rgba(255,255,255,0.16)';
+  btn.style.background = armed > 0 ? 'rgba(251,191,36,0.18)' : 'rgba(255,255,255,0.06)';
+  btn.style.color = armed > 0 ? '#fde68a' : '#f4f4f5';
+  btn.style.fontSize = '11.5px';
+  btn.style.fontWeight = '600';
+  btn.style.cursor = 'pointer';
+  btn.onclick = () => openAlarmModal();
+
+  row.append(left, btn);
+  card.appendChild(row);
+  host.appendChild(card);
+}
+
+export function mountAlarmSettingsCard(host: HTMLElement | null): void {
+  if (!host) return;
+  ensureClockStyles();
+  alarmCardHosts.add(host);
+  renderAlarmSettingsCard(host);
+  ensureClockLoop();
+}
+
+export function reloadClockCache(): void {
+  clockSongIds = loadClockSongs();
+  alarms = loadAlarms();
+  prefs = loadPrefs();
+  updateHeaderClocks();
+  updateLiveClockFaces();
+  refreshSettingsCards();
 }
 
 function ensureClockStyles(): void {

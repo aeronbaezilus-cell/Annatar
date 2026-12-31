@@ -39,12 +39,19 @@ export interface SettingsTabActions {
   downloadOfflineHtml: () => void;
   mountBackgroundCard?: (el: HTMLElement | null) => void;
   mountBluetoothCard?: (el: HTMLElement | null) => void;
+  mountClockCard?: (el: HTMLElement | null) => void;
+  mountAlarmCard?: (el: HTMLElement | null) => void;
+  mountCrossfadeCard?: (el: HTMLElement | null) => void;
   mountSongResumeCard?: (el: HTMLElement | null) => void;
   mountAutoBackupCard?: (el: HTMLElement | null) => void;
   softRefresh: () => void;
   showToast: (msg: string) => void;
   openUploadToFolder?: () => void;
   openRemoveAllVideos?: () => void;
+  openAudioTrimmer?: () => void;
+  openAbBookmarks?: () => void;
+  openSmartPlaylists?: () => void;
+  openDuplicateCleaner?: () => void;
 }
 
 const STYLE_ID = 'nexus-settings-tab-styles';
@@ -1783,6 +1790,8 @@ const ICONS = {
   viewCompact: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="3" y1="14" x2="21" y2="14"/><line x1="3" y1="18" x2="21" y2="18"/></svg>`,
   viewGrid: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>`,
   viewTheater: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/></svg>`,
+  clock: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`,
+  bell: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
 };
 
 interface SettingAliasRule {
@@ -1822,6 +1831,13 @@ const SETTING_ALIAS_RULES: SettingAliasRule[] = [
   { match: ['restore backup', 'restore library backup'], aliases: 'restore import backup load json recover' },
   { match: ['keep playing after clear all'], aliases: 'background playback battery optimization exempt kill swipe recent clear all' },
   { match: ['bluetooth playback', 'when bluetooth connects'], aliases: 'bluetooth bt connect disconnect headphones earbuds speaker auto pause keep playing resume noisy' },
+  { match: ['clock', 'desk clock'], aliases: 'clock time date desk clock 12h 24h seconds full screen' },
+  { match: ['music alarms', 'alarms'], aliases: 'alarm wake schedule morning snooze chime song queue' },
+  { match: ['crossfade', 'gapless'], aliases: 'crossfade gapless transition fade blend smooth overlap silence' },
+  { match: ['a-b loop', 'bookmarks'], aliases: 'ab loop repeat section bookmark timestamp mark jump chorus' },
+  { match: ['audio trimmer', 'cutter'], aliases: 'trim cut crop clip ringtone alarm mp3 wav slice' },
+  { match: ['smart playlists'], aliases: 'smart playlist auto never played recently added quick picks week favorites' },
+  { match: ['duplicate', 'cleaner'], aliases: 'duplicate dedup cleaner remove copies extra storage free space' },
   { match: ['remember song position'], aliases: 'resume timestamp position remember where left off progress bookmark minutes' },
   { match: ['auto-backup'], aliases: 'auto backup notify reminder days schedule automatic save notification alert' },
   { match: ['lock-screen'], aliases: 'lock screen wallpaper swipe controls above lockscreen notification' },
@@ -1854,6 +1870,94 @@ interface DeepSettingJump {
 function getDeepSettingsCatalog(): DeepSettingJump[] {
   const openHub = () => (window as any).__NEXUS_HUB__;
   return [
+    {
+      id: 'desk-clock',
+      title: 'Clock',
+      sub: 'Live time, 12h/24h format, seconds & full-screen desk clock',
+      badge: 'Time',
+      icon: 'clock',
+      keywords: 'clock time date desk full screen 12 hour 24 hour seconds',
+      modalOnly: true,
+      run: () => {
+        const hub = openHub();
+        if (hub?.openClockModal) hub.openClockModal();
+      },
+    },
+    {
+      id: 'music-alarms',
+      title: 'Music Alarms',
+      sub: 'Scheduled alarms, wake-up songs & snooze controls',
+      badge: 'Alarm',
+      icon: 'bell',
+      keywords: 'alarm alarms wake morning schedule snooze chime song queue timer',
+      modalOnly: true,
+      run: () => {
+        const hub = openHub();
+        if (hub?.openAlarmModal) hub.openAlarmModal();
+      },
+    },
+    {
+      id: 'crossfade-gapless',
+      title: 'Crossfade & Gapless Playback',
+      sub: 'Smooth 0–12s fade transitions & zero-silence gapless mode',
+      badge: 'Fade',
+      icon: 'music',
+      keywords: 'crossfade gapless transition fade blend smooth overlap silence',
+      modalOnly: true,
+      run: () => {
+        const hub = openHub();
+        if (hub?.openCrossfadeModal) hub.openCrossfadeModal();
+      },
+    },
+    {
+      id: 'ab-bookmarks',
+      title: 'A–B Loop & Timestamp Bookmarks',
+      sub: 'Loop A→B sections & save jumpable timestamp notes on songs/videos',
+      badge: 'A–B',
+      icon: 'clock',
+      keywords: 'ab loop repeat section bookmark timestamp mark jump chorus',
+      modalOnly: true,
+      run: () => {
+        const hub = openHub();
+        if (hub?.openAbBookmarksModal) hub.openAbBookmarksModal();
+      },
+    },
+    {
+      id: 'audio-trimmer',
+      title: 'Audio Trimmer & Alarm Cutter',
+      sub: 'Cut ringtones & alarm clips from any song offline',
+      badge: 'Cut',
+      icon: 'tools',
+      keywords: 'audio trimmer cut ringtone alarm cutter slice mp3 wav clip',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openAudioTrimmer) actions.openAudioTrimmer();
+      },
+    },
+    {
+      id: 'smart-playlists',
+      title: 'Smart Playlists',
+      sub: 'Recently Added, Most Replayed This Week, Never Played & Quick Picks',
+      badge: 'Auto',
+      icon: 'spark',
+      keywords: 'smart playlists auto recently added never played quick picks favorites mix week',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openSmartPlaylists) actions.openSmartPlaylists();
+      },
+    },
+    {
+      id: 'duplicate-cleaner',
+      title: 'Duplicate Track Finder & Cleaner',
+      sub: 'Find and safely delete duplicate songs or videos',
+      badge: 'Clean',
+      icon: 'reload',
+      keywords: 'duplicate track finder cleaner dedup extra copies remove storage reclaim',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openDuplicateCleaner) actions.openDuplicateCleaner();
+      },
+    },
     {
       id: 'cyber-eq',
       title: 'Cyber Equalizer & Spectrum',
@@ -2827,8 +2931,11 @@ export function mountSettingsTab(host: HTMLElement | null): void {
       </div>
 
       <div class="nxset-section">
-        <div class="nxset-sec-title"><span class="nxset-slash">// </span>Audio &amp; Auto-Backup Controls</div>
+        <div class="nxset-sec-title"><span class="nxset-slash">// </span>Clock &amp; Separate Controls</div>
         <div class="nxset-mount-stack">
+          <div data-nxset-mount="clock"></div>
+          <div data-nxset-mount="alarms"></div>
+          <div data-nxset-mount="crossfade"></div>
           <div data-nxset-mount="bg"></div>
           <div data-nxset-mount="bluetooth"></div>
           <div data-nxset-mount="resume"></div>
@@ -2894,11 +3001,17 @@ export function mountSettingsTab(host: HTMLElement | null): void {
   });
   bind('[data-act="offline-html"]', () => actions?.downloadOfflineHtml());
 
+  const clockSlot = host.querySelector('[data-nxset-mount="clock"]') as HTMLElement | null;
+  const alarmsSlot = host.querySelector('[data-nxset-mount="alarms"]') as HTMLElement | null;
+  const crossfadeSlot = host.querySelector('[data-nxset-mount="crossfade"]') as HTMLElement | null;
   const bgSlot = host.querySelector('[data-nxset-mount="bg"]') as HTMLElement | null;
   const btSlot = host.querySelector('[data-nxset-mount="bluetooth"]') as HTMLElement | null;
   const resumeSlot = host.querySelector('[data-nxset-mount="resume"]') as HTMLElement | null;
   const backupSlot = host.querySelector('[data-nxset-mount="backup"]') as HTMLElement | null;
   try {
+    actions?.mountClockCard?.(clockSlot);
+    actions?.mountAlarmCard?.(alarmsSlot);
+    actions?.mountCrossfadeCard?.(crossfadeSlot);
     actions?.mountBackgroundCard?.(bgSlot);
     actions?.mountBluetoothCard?.(btSlot);
     actions?.mountSongResumeCard?.(resumeSlot);
@@ -2945,15 +3058,15 @@ const SETTINGS_FOLDER_DEFS: SettingsFolderDef[] = [
     id: 'artwork',
     title: 'Artwork, Themes & Visuals',
     sub: 'DIY themes, OLED, song art, wallpapers, tags & colors',
-    keywords: 'artwork themes visuals diy studio oled black amoled song art album cover wallpaper background dimming blur tags id3 metadata 4k gif letter text font line border color lock screen',
+    keywords: 'artwork themes visuals diy studio oled black amoled song art album cover wallpaper background dimming blur tags id3 metadata 4k gif letter text font line border color lock screen clock time desk 12h 24h seconds',
     icon: 'palette',
     headerOrder: 10,
   },
   {
     id: 'playback',
     title: 'Playback & Audio',
-    sub: 'Equalizer, slowed+reverb, speed, sleep timer & resume',
-    keywords: 'playback audio equalizer eq spectrum cyber bass synthwave slowed reverb speed shuffle repeat remember song position resume sleep timer ambience ambient rain loop background clear all keep playing bluetooth bt connect disconnect headphones earbuds speaker',
+    sub: 'Equalizer, slowed+reverb, alarms, sleep timer & resume',
+    keywords: 'playback audio equalizer eq spectrum cyber bass synthwave slowed reverb speed shuffle repeat remember song position resume sleep timer alarm alarms wake snooze ambience ambient rain loop background clear all keep playing bluetooth bt connect disconnect headphones earbuds speaker',
     icon: 'music',
     headerOrder: 20,
   },
@@ -3036,14 +3149,17 @@ function classifySettingElement(el: HTMLElement): { folder: SettingsFolderId; or
   if (txt.includes('letter color')) return { folder: 'artwork', order: 17 };
   if (txt.includes('line color')) return { folder: 'artwork', order: 18 };
   if (txt.includes('lock-screen') || txt.includes('lock screen')) return { folder: 'artwork', order: 19 };
+  if (el.getAttribute('data-nxclk-settings-card') === '1' || el.querySelector('[data-nxclk-settings-card]')) return { folder: 'artwork', order: 20 };
 
   // Playback & Audio
   if (txt.includes('playback speed') || (txt.includes('shuffle') && txt.includes('repeat'))) return { folder: 'playback', order: 21 };
   if (txt.includes('remember song position')) return { folder: 'playback', order: 22 };
   if (txt.includes('sleep timer')) return { folder: 'playback', order: 23 };
   if (txt.includes('background ambience')) return { folder: 'playback', order: 24 };
-  if (txt.includes('keep playing') || txt.includes('clear all')) return { folder: 'playback', order: 25 };
-  if (txt.includes('bluetooth playback') || txt.includes('bluetooth connects')) return { folder: 'playback', order: 26 };
+  if (el.getAttribute('data-nxcf-settings-card') === '1' || el.querySelector('[data-nxcf-settings-card]') || txt.includes('crossfade')) return { folder: 'playback', order: 25 };
+  if (txt.includes('keep playing') || txt.includes('clear all')) return { folder: 'playback', order: 26 };
+  if (txt.includes('bluetooth playback') || txt.includes('bluetooth connects')) return { folder: 'playback', order: 27 };
+  if (el.getAttribute('data-nxalm-settings-card') === '1' || el.querySelector('[data-nxalm-settings-card]') || txt.includes('music alarms')) return { folder: 'playback', order: 28 };
 
   // Library, Scan & Layout
   if (txt.includes('scan phone songs')) return { folder: 'library', order: 31 };
