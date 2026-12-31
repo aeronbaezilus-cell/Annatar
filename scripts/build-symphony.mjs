@@ -6767,6 +6767,15 @@ ${nxCp('.nx-np-pchk[data-added="true"]', 'background:var(--cp-y);border-color:va
   if (!html.includes(__nxConnDevOrig)) throw new Error('Missing Step 97 Connected Device Storage anchor');
   html = html.replace(__nxConnDevOrig, 'null');
 
+  // Step 98: Mount Bluetooth Connect/Disconnect Playback settings card in Player Settings modal
+  const __nxBtAnchor =
+    'mountBackgroundPlaybackSettingsCard&&window.__NEXUS_HUB__.mountBackgroundPlaybackSettingsCard(e)}catch{}}})';
+  if (!html.includes(__nxBtAnchor)) throw new Error('Missing Step 98 Bluetooth Playback card anchor');
+  html = html.replace(
+    __nxBtAnchor,
+    'mountBackgroundPlaybackSettingsCard&&window.__NEXUS_HUB__.mountBackgroundPlaybackSettingsCard(e)}catch{}}}),(0,$.jsx)(`div`,{ref:e=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.mountBluetoothSettingsCard&&window.__NEXUS_HUB__.mountBluetoothSettingsCard(e)}catch{}}})',
+  );
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,

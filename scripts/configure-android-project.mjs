@@ -418,6 +418,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
@@ -541,9 +543,16 @@ public class MediaNotificationService extends Service {
     private boolean nativePrepared = false;
     private boolean nativePlayingWanted = false;
     private boolean pausedByFocusLoss = false;
+    private boolean pausedByBtDisconnect = false;
     private long pendingSeekMs = 0L;
     private float currentVolume = 1.0f;
     private boolean noisyReceiverRegistered = false;
+    public static final String BT_PREFS_NAME = "nexus_bt_playback";
+    private volatile boolean keepPlayingOnBtConnect = true;
+    private volatile boolean keepPlayingOnBtDisconnect = false;
+    private boolean btCallbackRegistered = false;
+    private boolean lastBtOutputConnected = false;
+    private long btRegisteredAtMs = 0L;
 
     private final List<QueueEntry> queueItems = new ArrayList<>();
     private int queueIndex = 0;
@@ -702,13 +711,167 @@ public class MediaNotificationService extends Service {
         }
     }
 
+    public static void applyBluetoothConfig(Context ctx, boolean keepOnConnect, boolean keepOnDisconnect) {
+        if (ctx != null) {
+            try {
+                SharedPreferences bp = ctx.getSharedPreferences(BT_PREFS_NAME, Context.MODE_PRIVATE);
+                bp.edit()
+                    .putBoolean("keepOnConnect", keepOnConnect)
+                    .putBoolean("keepOnDisconnect", keepOnDisconnect)
+                    .apply();
+            } catch (Throwable ignored) {}
+        }
+        MediaNotificationService svc = runningInstance;
+        if (svc != null) {
+            svc.keepPlayingOnBtConnect = keepOnConnect;
+            svc.keepPlayingOnBtDisconnect = keepOnDisconnect;
+            if (!keepOnConnect) {
+                svc.pausedByBtDisconnect = false;
+            }
+        }
+    }
+
+    private void loadBluetoothConfig() {
+        try {
+            SharedPreferences bp = getSharedPreferences(BT_PREFS_NAME, Context.MODE_PRIVATE);
+            keepPlayingOnBtConnect = bp.getBoolean("keepOnConnect", true);
+            keepPlayingOnBtDisconnect = bp.getBoolean("keepOnDisconnect", false);
+        } catch (Throwable ignored) {
+            keepPlayingOnBtConnect = true;
+            keepPlayingOnBtDisconnect = false;
+        }
+    }
+
+    private static boolean isBluetoothAudioOutput(AudioDeviceInfo info) {
+        if (info == null || !info.isSink()) return false;
+        int t = info.getType();
+        // 26 = TYPE_BLE_HEADSET (API 31), 27 = TYPE_BLE_SPEAKER (API 31), 30 = TYPE_BLE_BROADCAST (API 33)
+        return t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+            || t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+            || t == 26
+            || t == 27
+            || t == 30;
+    }
+
+    private boolean isAnyBluetoothOutputConnected() {
+        if (audioManager == null) return false;
+        try {
+            AudioDeviceInfo[] outs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+            if (outs == null) return false;
+            for (AudioDeviceInfo d : outs) {
+                if (isBluetoothAudioOutput(d)) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    private void handleBluetoothDisconnect() {
+        if (keepPlayingOnBtDisconnect) {
+            pausedByBtDisconnect = false;
+            return;
+        }
+        if (isNativeEngineActive && currentPlaying) {
+            pauseNativePlayback();
+            pausedByBtDisconnect = true;
+        } else if (!isNativeEngineActive) {
+            pausedByBtDisconnect = true;
+            MediaNotificationPlugin.emitMediaAction("pause", -1L);
+        }
+    }
+
+    private void handleBluetoothConnect() {
+        if (!keepPlayingOnBtConnect) {
+            pausedByBtDisconnect = false;
+            if (isNativeEngineActive && currentPlaying) {
+                pauseNativePlayback();
+            } else if (!isNativeEngineActive) {
+                MediaNotificationPlugin.emitMediaAction("pause", -1L);
+            }
+        } else if (pausedByBtDisconnect) {
+            pausedByBtDisconnect = false;
+            if (isNativeEngineActive && !currentPlaying) {
+                resumeNativePlayback();
+            } else if (!isNativeEngineActive) {
+                MediaNotificationPlugin.emitMediaAction("play", -1L);
+            }
+        }
+    }
+
+    private final AudioDeviceCallback btDeviceCallback = new AudioDeviceCallback() {
+        @Override
+        public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
+            boolean hasBt = false;
+            if (addedDevices != null) {
+                for (AudioDeviceInfo d : addedDevices) {
+                    if (isBluetoothAudioOutput(d)) {
+                        hasBt = true;
+                        break;
+                    }
+                }
+            }
+            if (!hasBt) return;
+            boolean prev = lastBtOutputConnected;
+            lastBtOutputConnected = true;
+            // Ignore initial registration callback fired immediately by Android
+            if ((SystemClock.elapsedRealtime() - btRegisteredAtMs) < 1200L) return;
+            if (!prev) {
+                handleBluetoothConnect();
+            }
+        }
+
+        @Override
+        public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
+            boolean hadBt = false;
+            if (removedDevices != null) {
+                for (AudioDeviceInfo d : removedDevices) {
+                    if (isBluetoothAudioOutput(d)) {
+                        hadBt = true;
+                        break;
+                    }
+                }
+            }
+            if (!hadBt) return;
+            boolean stillConnected = isAnyBluetoothOutputConnected();
+            boolean prev = lastBtOutputConnected;
+            lastBtOutputConnected = stillConnected;
+            if ((SystemClock.elapsedRealtime() - btRegisteredAtMs) < 1200L) return;
+            if (prev && !stillConnected) {
+                handleBluetoothDisconnect();
+            }
+        }
+    };
+
+    private void registerBluetoothCallback() {
+        if (btCallbackRegistered || audioManager == null) return;
+        try {
+            lastBtOutputConnected = isAnyBluetoothOutputConnected();
+            btRegisteredAtMs = SystemClock.elapsedRealtime();
+            audioManager.registerAudioDeviceCallback(btDeviceCallback, mainHandler);
+            btCallbackRegistered = true;
+        } catch (Throwable ignored) {}
+    }
+
+    private void unregisterBluetoothCallback() {
+        if (!btCallbackRegistered || audioManager == null) return;
+        try {
+            audioManager.unregisterAudioDeviceCallback(btDeviceCallback);
+        } catch (Throwable ignored) {}
+        btCallbackRegistered = false;
+    }
+
     private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction())) {
+                if (keepPlayingOnBtDisconnect) {
+                    pausedByBtDisconnect = false;
+                    return;
+                }
                 if (isNativeEngineActive && currentPlaying) {
                     pauseNativePlayback();
+                    pausedByBtDisconnect = true;
                 } else {
+                    pausedByBtDisconnect = true;
                     MediaNotificationPlugin.emitMediaAction("pause", -1L);
                 }
             }
@@ -850,6 +1013,8 @@ public class MediaNotificationService extends Service {
             }
         });
         mediaSession.setActive(true);
+        loadBluetoothConfig();
+        registerBluetoothCallback();
         registerScreenStateReceiver();
     }
 
@@ -1269,6 +1434,7 @@ public class MediaNotificationService extends Service {
         nativePlayingWanted = true;
         currentPlaying = true;
         pausedByFocusLoss = false;
+        pausedByBtDisconnect = false;
         stalePlayTicks = 0;
         tickPersistCounter = 0;
 
@@ -1398,6 +1564,7 @@ public class MediaNotificationService extends Service {
     private void pauseNativePlayback() {
         nativePlayingWanted = false;
         currentPlaying = false;
+        pausedByBtDisconnect = false;
         stalePlayTicks = 0;
         lastPausedAtMs = System.currentTimeMillis();
         mainHandler.removeCallbacks(progressTickRunnable);
@@ -1422,6 +1589,7 @@ public class MediaNotificationService extends Service {
     private void resumeNativePlayback() {
         nativePlayingWanted = true;
         pausedByFocusLoss = false;
+        pausedByBtDisconnect = false;
         stalePlayTicks = 0;
         lastPausedAtMs = 0L;
         if (mediaSession != null && !mediaSession.isActive()) {
@@ -1787,6 +1955,7 @@ public class MediaNotificationService extends Service {
         releaseNativePlayerOnly();
         abandonNativeAudioFocus();
         unregisterNoisyReceiver();
+        pausedByBtDisconnect = false;
         updateWakeLock(false);
         emitState(false, false);
         try {
@@ -1976,6 +2145,7 @@ public class MediaNotificationService extends Service {
         releaseNativePlayerOnly();
         abandonNativeAudioFocus();
         unregisterNoisyReceiver();
+        unregisterBluetoothCallback();
         unregisterScreenStateReceiver();
         updateWakeLock(false);
         try { artExec.shutdownNow(); } catch (Throwable ignored) {}
@@ -2005,6 +2175,7 @@ import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.media.AudioManager;
@@ -2594,6 +2765,28 @@ public class MediaNotificationPlugin extends Plugin {
     @PluginMethod
     public void setAudioFocusConfig(PluginCall call) {
         call.resolve();
+    }
+
+    @PluginMethod
+    public void setBluetoothConfig(PluginCall call) {
+        boolean keepOnConnect = Boolean.TRUE.equals(call.getBoolean("keepOnConnect", true));
+        boolean keepOnDisconnect = Boolean.TRUE.equals(call.getBoolean("keepOnDisconnect", false));
+        MediaNotificationService.applyBluetoothConfig(getContext(), keepOnConnect, keepOnDisconnect);
+        JSObject res = new JSObject();
+        res.put("keepOnConnect", keepOnConnect);
+        res.put("keepOnDisconnect", keepOnDisconnect);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void getBluetoothConfig(PluginCall call) {
+        SharedPreferences bp = getContext().getSharedPreferences(MediaNotificationService.BT_PREFS_NAME, Context.MODE_PRIVATE);
+        boolean keepOnConnect = bp.getBoolean("keepOnConnect", true);
+        boolean keepOnDisconnect = bp.getBoolean("keepOnDisconnect", false);
+        JSObject res = new JSObject();
+        res.put("keepOnConnect", keepOnConnect);
+        res.put("keepOnDisconnect", keepOnDisconnect);
+        call.resolve(res);
     }
 
     private void notifySystemVolume() {

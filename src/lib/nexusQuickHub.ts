@@ -98,6 +98,13 @@ import {
   syncNativeQueue,
 } from './nexusBackgroundAudio';
 import {
+  getBluetoothPlaybackPref,
+  initBluetoothPlaybackPrefs,
+  mountBluetoothSettingsCard,
+  reloadBluetoothPrefCache,
+  setBluetoothPlaybackPref,
+} from './nexusBluetoothPrefs';
+import {
   closeLockScreenOverlay,
   getLockScreenPrefs,
   mountLockScreenSettingsCard,
@@ -4346,6 +4353,8 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     importBackupFile: (file: File) => appState?.onImportBackupFile?.(file),
     downloadOfflineHtml: () => appState?.onExportStandaloneHtml?.(),
     mountBackgroundCard: (el) => mountBackgroundPlaybackSettingsCard(el),
+    mountBluetoothCard: (el) =>
+      mountBluetoothSettingsCard(el, (m) => appState?.showToast(m)),
     mountSongResumeCard: (el) => mountSongResumeSettingsCard(el),
     mountAutoBackupCard: (el) => mountAutoBackupSettingsCard(el),
     softRefresh: () => {
@@ -4810,6 +4819,7 @@ export function initNexusQuickHub(): void {
   initLetterTheme();
   initDiyTheme();
   reloadCyberEqCache();
+  initBluetoothPlaybackPrefs();
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (hasOpenVideoBatchModal()) {
@@ -5083,6 +5093,11 @@ export function initNexusQuickHub(): void {
     getNativePlaybackState,
     subscribeNativePlaybackState,
     mountBackgroundPlaybackSettingsCard,
+    mountBluetoothSettingsCard: (el: HTMLElement | null) =>
+      mountBluetoothSettingsCard(el, (m) => appState?.showToast(m)),
+    getBluetoothPlaybackPref,
+    setBluetoothPlaybackPref,
+    reloadBluetoothPrefCache,
     syncLockScreenHost,
     mountLockScreenSettingsCard,
     openLockScreenSettingsModal,
@@ -5194,6 +5209,7 @@ export function initNexusQuickHub(): void {
       initLetterTheme();
       initDiyTheme();
       reloadCyberEqCache();
+      reloadBluetoothPrefCache();
       try {
         window.dispatchEvent(new CustomEvent('nexus:notes-restored'));
       } catch {

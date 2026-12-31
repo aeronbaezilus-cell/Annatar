@@ -38,6 +38,7 @@ export interface SettingsTabActions {
   importBackupFile: (file: File) => void;
   downloadOfflineHtml: () => void;
   mountBackgroundCard?: (el: HTMLElement | null) => void;
+  mountBluetoothCard?: (el: HTMLElement | null) => void;
   mountSongResumeCard?: (el: HTMLElement | null) => void;
   mountAutoBackupCard?: (el: HTMLElement | null) => void;
   softRefresh: () => void;
@@ -1820,6 +1821,7 @@ const SETTING_ALIAS_RULES: SettingAliasRule[] = [
   { match: ['export backup', 'export library backup'], aliases: 'backup export save json copy library' },
   { match: ['restore backup', 'restore library backup'], aliases: 'restore import backup load json recover' },
   { match: ['keep playing after clear all'], aliases: 'background playback battery optimization exempt kill swipe recent clear all' },
+  { match: ['bluetooth playback', 'when bluetooth connects'], aliases: 'bluetooth bt connect disconnect headphones earbuds speaker auto pause keep playing resume noisy' },
   { match: ['remember song position'], aliases: 'resume timestamp position remember where left off progress bookmark minutes' },
   { match: ['auto-backup'], aliases: 'auto backup notify reminder days schedule automatic save notification alert' },
   { match: ['lock-screen'], aliases: 'lock screen wallpaper swipe controls above lockscreen notification' },
@@ -2828,6 +2830,7 @@ export function mountSettingsTab(host: HTMLElement | null): void {
         <div class="nxset-sec-title"><span class="nxset-slash">// </span>Audio &amp; Auto-Backup Controls</div>
         <div class="nxset-mount-stack">
           <div data-nxset-mount="bg"></div>
+          <div data-nxset-mount="bluetooth"></div>
           <div data-nxset-mount="resume"></div>
           <div data-nxset-mount="backup"></div>
         </div>
@@ -2892,10 +2895,12 @@ export function mountSettingsTab(host: HTMLElement | null): void {
   bind('[data-act="offline-html"]', () => actions?.downloadOfflineHtml());
 
   const bgSlot = host.querySelector('[data-nxset-mount="bg"]') as HTMLElement | null;
+  const btSlot = host.querySelector('[data-nxset-mount="bluetooth"]') as HTMLElement | null;
   const resumeSlot = host.querySelector('[data-nxset-mount="resume"]') as HTMLElement | null;
   const backupSlot = host.querySelector('[data-nxset-mount="backup"]') as HTMLElement | null;
   try {
     actions?.mountBackgroundCard?.(bgSlot);
+    actions?.mountBluetoothCard?.(btSlot);
     actions?.mountSongResumeCard?.(resumeSlot);
     actions?.mountAutoBackupCard?.(backupSlot);
   } catch {
@@ -2948,7 +2953,7 @@ const SETTINGS_FOLDER_DEFS: SettingsFolderDef[] = [
     id: 'playback',
     title: 'Playback & Audio',
     sub: 'Equalizer, slowed+reverb, speed, sleep timer & resume',
-    keywords: 'playback audio equalizer eq spectrum cyber bass synthwave slowed reverb speed shuffle repeat remember song position resume sleep timer ambience ambient rain loop background clear all keep playing',
+    keywords: 'playback audio equalizer eq spectrum cyber bass synthwave slowed reverb speed shuffle repeat remember song position resume sleep timer ambience ambient rain loop background clear all keep playing bluetooth bt connect disconnect headphones earbuds speaker',
     icon: 'music',
     headerOrder: 20,
   },
@@ -3038,6 +3043,7 @@ function classifySettingElement(el: HTMLElement): { folder: SettingsFolderId; or
   if (txt.includes('sleep timer')) return { folder: 'playback', order: 23 };
   if (txt.includes('background ambience')) return { folder: 'playback', order: 24 };
   if (txt.includes('keep playing') || txt.includes('clear all')) return { folder: 'playback', order: 25 };
+  if (txt.includes('bluetooth playback') || txt.includes('bluetooth connects')) return { folder: 'playback', order: 26 };
 
   // Library, Scan & Layout
   if (txt.includes('scan phone songs')) return { folder: 'library', order: 31 };
