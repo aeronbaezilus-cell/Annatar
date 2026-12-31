@@ -16,6 +16,8 @@ interface AudioReverbGraph {
   ctx: AudioContext;
   source: MediaElementAudioSourceNode;
   eqFilters: BiquadFilterNode[];
+  compressor: DynamicsCompressorNode | null;
+  levelerGain: GainNode | null;
   analyser: AnalyserNode | null;
   dryGain: GainNode;
   wetGain: GainNode;
@@ -27,6 +29,15 @@ const EQ_BAND_FREQS = [60, 230, 910, 3600, 14000];
 let lastAudioElement: HTMLAudioElement | null = null;
 let pendingEqGains: number[] = [0, 0, 0, 0, 0];
 let pendingEqEnabled = false;
+let pendingLeveler = {
+  enabled: false,
+  threshold: -20,
+  knee: 18,
+  ratio: 4,
+  attack: 0.008,
+  release: 0.22,
+  makeupGain: 1,
+};
 
 const STORAGE_KEY = 'nexus_slowed_reverb_v1';
 const STYLE_ID = 'nexus-slowed-reverb-styles';
@@ -193,7 +204,27 @@ function ensureAudioGraph(el: HTMLAudioElement): AudioReverbGraph | null {
       // keep chainEnd as source if EQ filter creation fails
     }
 
-    // Shared real-time FFT analyser for live spectrum visualization
+    // Dynamics compressor + makeup gain (shared with Auto Volume Leveling & Night Mode)
+    let compressor: DynamicsCompressorNode | null = null;
+    let levelerGain: GainNode | null = null;
+    try {
+      compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.value = pendingLeveler.enabled ? pendingLeveler.threshold : 0;
+      compressor.knee.value = pendingLeveler.enabled ? pendingLeveler.knee : 0;
+      compressor.ratio.value = pendingLeveler.enabled ? pendingLeveler.ratio : 1;
+      compressor.attack.value = pendingLeveler.attack;
+      compressor.release.value = pendingLeveler.release;
+      levelerGain = ctx.createGain();
+      levelerGain.gain.value = pendingLeveler.enabled ? pendingLeveler.makeupGain : 1;
+      chainEnd.connect(compressor);
+      compressor.connect(levelerGain);
+      chainEnd = levelerGain;
+    } catch {
+      compressor = null;
+      levelerGain = null;
+    }
+
+    // Shared real-time FFT analyser for live spectrum visualization (post-leveler)
     let analyser: AnalyserNode | null = null;
     try {
       analyser = ctx.createAnalyser();
@@ -236,6 +267,8 @@ function ensureAudioGraph(el: HTMLAudioElement): AudioReverbGraph | null {
       ctx,
       source,
       eqFilters,
+      compressor,
+      levelerGain,
       analyser,
       dryGain,
       wetGain,
@@ -313,7 +346,11 @@ export function applySlowedReverbToAudioElement(
       // ignore
     }
 
-    const needGraph = audioGraphMap.has(el) || (st.enabled && st.reverb > 0) || pendingEqEnabled;
+    const needGraph =
+      audioGraphMap.has(el) ||
+      (st.enabled && st.reverb > 0) ||
+      pendingEqEnabled ||
+      pendingLeveler.enabled;
     if (needGraph) {
       const graph = ensureAudioGraph(el);
       if (graph) {
@@ -335,9 +372,79 @@ export function applySlowedReverbToAudioElement(
             f.gain.value = target;
           }
         });
+        syncGraphLeveler(graph);
       }
     }
   }
+}
+
+function syncGraphLeveler(graph: AudioReverbGraph): void {
+  const now = graph.ctx.currentTime;
+  if (graph.compressor) {
+    const t = pendingLeveler.enabled ? pendingLeveler.threshold : 0;
+    const k = pendingLeveler.enabled ? pendingLeveler.knee : 0;
+    const r = pendingLeveler.enabled ? pendingLeveler.ratio : 1;
+    try {
+      graph.compressor.threshold.setTargetAtTime(t, now, 0.03);
+      graph.compressor.knee.setTargetAtTime(k, now, 0.03);
+      graph.compressor.ratio.setTargetAtTime(r, now, 0.03);
+      graph.compressor.attack.setTargetAtTime(pendingLeveler.attack, now, 0.03);
+      graph.compressor.release.setTargetAtTime(pendingLeveler.release, now, 0.03);
+    } catch {
+      graph.compressor.threshold.value = t;
+      graph.compressor.ratio.value = r;
+    }
+  }
+  if (graph.levelerGain) {
+    const g = pendingLeveler.enabled ? pendingLeveler.makeupGain : 1;
+    try {
+      graph.levelerGain.gain.setTargetAtTime(g, now, 0.03);
+    } catch {
+      graph.levelerGain.gain.value = g;
+    }
+  }
+}
+
+export function applyLevelerToSharedAudioGraph(
+  cfg: {
+    enabled: boolean;
+    threshold: number;
+    knee: number;
+    ratio: number;
+    attack: number;
+    release: number;
+    makeupGain: number;
+  },
+  forceInit = false,
+): boolean {
+  pendingLeveler = {
+    enabled: Boolean(cfg.enabled),
+    threshold: clamp(cfg.threshold, -60, 0, -20),
+    knee: clamp(cfg.knee, 0, 40, 18),
+    ratio: clamp(cfg.ratio, 1, 20, 4),
+    attack: clamp(cfg.attack, 0.001, 0.25, 0.008),
+    release: clamp(cfg.release, 0.02, 1, 0.22),
+    makeupGain: clamp(cfg.makeupGain, 0.25, 3, 1),
+  };
+  const el = getActiveAudioElement();
+  if (!el) return false;
+  if (!audioGraphMap.has(el) && !pendingLeveler.enabled && !forceInit) return false;
+  const graph = ensureAudioGraph(el);
+  if (!graph) return false;
+  if (graph.ctx.state === 'suspended' && !el.paused) {
+    graph.ctx.resume().catch(() => {});
+  }
+  syncGraphLeveler(graph);
+  return true;
+}
+
+export function getSharedCompressorReductionDb(): number {
+  const el = getActiveAudioElement();
+  if (!el) return 0;
+  const graph = audioGraphMap.get(el);
+  if (!graph?.compressor) return 0;
+  const r = Number(graph.compressor.reduction);
+  return Number.isFinite(r) ? r : 0;
 }
 
 function injectStyles(): void {

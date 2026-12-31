@@ -18,6 +18,14 @@ export interface ToolsDrawerActions {
   isCrossfadeOn?: () => boolean;
   openSmartPlaylists?: () => void;
   openDuplicateCleaner?: () => void;
+  openVolumeLeveler?: () => void;
+  getVolumeLevelerLabel?: () => string;
+  isVolumeLevelerOn?: () => boolean;
+  openLyricsStudio?: () => void;
+  openStorageBreakdown?: () => void;
+  openSmartQueue?: () => void;
+  getSmartQueueLabel?: () => string;
+  isSmartQueueOn?: () => boolean;
   openCyberEq?: () => void;
   getCyberEqLabel?: () => string;
   isCyberEqOn?: () => boolean;
@@ -53,6 +61,10 @@ const ICONS = {
   crossfade: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>`,
   layers: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
   clean: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`,
+  volume: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+  lyrics: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h12"/><path d="M4 18h8"/><circle cx="18" cy="17" r="2.5"/><path d="M20.5 17V10l-3 1"/></svg>`,
+  storage: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>`,
+  queue: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`,
 };
 
 function injectStyles(): void {
@@ -336,6 +348,10 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
     const cfLbl = actions.getCrossfadeLabel ? actions.getCrossfadeLabel() : 'Off';
     const abOn = actions.isAbLoopOn ? actions.isAbLoopOn() : false;
     const abLbl = actions.getAbLoopLabel ? actions.getAbLoopLabel() : 'Off';
+    const vlOn = actions.isVolumeLevelerOn ? actions.isVolumeLevelerOn() : false;
+    const vlLbl = actions.getVolumeLevelerLabel ? actions.getVolumeLevelerLabel() : 'Off';
+    const sqOn = actions.isSmartQueueOn ? actions.isSmartQueueOn() : false;
+    const sqLbl = actions.getSmartQueueLabel ? actions.getSmartQueueLabel() : 'Off';
     const hwOn = actions.getHwDecodeEnabled();
 
     sheet.innerHTML = `
@@ -440,6 +456,36 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
               </span>
               <span class="nxtd-badge ${eqOn ? 'is-on' : ''}">${eqLbl}</span>
             </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="leveler">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-emerald">${ICONS.volume}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Auto Volume Leveling</div>
+                  <div class="nxtd-desc">Balance loudness across tracks &amp; Night Mode</div>
+                </span>
+              </span>
+              <span class="nxtd-badge ${vlOn ? 'is-on' : ''}">${vlLbl}</span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="lyrics">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-sky">${ICONS.lyrics}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Synced Lyrics Studio (.LRC)</div>
+                  <div class="nxtd-desc">Karaoke scroll, tap-sync timing &amp; .lrc import/export</div>
+                </span>
+              </span>
+              <span class="nxtd-badge">LRC</span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="smartqueue">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-violet">${ICONS.queue}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Smart Queue &amp; Clip Filter</div>
+                  <div class="nxtd-desc">Skip short audio clips &amp; save Up Next queues</div>
+                </span>
+              </span>
+              <span class="nxtd-badge ${sqOn ? 'is-on' : ''}">${sqLbl}</span>
+            </button>
             <button type="button" class="nxtd-row-btn" data-nxtd="slowed">
               <span class="nxtd-row-left">
                 <span class="nxtd-ic-box nxtd-ic-violet">${ICONS.music}</span>
@@ -496,6 +542,16 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
               </span>
               <span class="nxtd-badge">Scan</span>
             </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="storage">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-amber">${ICONS.storage}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Storage Breakdown</div>
+                  <div class="nxtd-desc">Space used by folders &amp; heaviest files</div>
+                </span>
+              </span>
+              <span class="nxtd-badge">Size</span>
+            </button>
             <button type="button" class="nxtd-row-btn" data-nxtd="soty">
               <span class="nxtd-row-left">
                 <span class="nxtd-ic-box nxtd-ic-amber">${ICONS.spark}</span>
@@ -550,6 +606,9 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
     run('[data-nxtd="batch"]', () => actions.openBatchVideoImport());
     run('[data-nxtd="crossfade"]', () => actions.openCrossfadeModal?.());
     run('[data-nxtd="abloop"]', () => actions.openAbBookmarks?.());
+    run('[data-nxtd="leveler"]', () => actions.openVolumeLeveler?.());
+    run('[data-nxtd="lyrics"]', () => actions.openLyricsStudio?.());
+    run('[data-nxtd="smartqueue"]', () => actions.openSmartQueue?.());
     run('[data-nxtd="cybereq"]', () => actions.openCyberEq?.());
     run('[data-nxtd="slowed"]', () => actions.openSlowedReverb());
     run('[data-nxtd="hw"]', () => {
@@ -559,6 +618,7 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
     run('[data-nxtd="freemem"]', () => actions.freeMemory());
     run('[data-nxtd="smartpl"]', () => actions.openSmartPlaylists?.());
     run('[data-nxtd="dups"]', () => actions.openDuplicateCleaner?.());
+    run('[data-nxtd="storage"]', () => actions.openStorageBreakdown?.());
     run('[data-nxtd="soty"]', () => actions.openSongsOfYear());
     run('[data-nxtd="stats"]', () => actions.openLibraryStats());
     run('[data-nxtd="recap"]', () => actions.openMonthlyRecap());

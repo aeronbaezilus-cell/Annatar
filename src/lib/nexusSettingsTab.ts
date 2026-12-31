@@ -42,6 +42,8 @@ export interface SettingsTabActions {
   mountClockCard?: (el: HTMLElement | null) => void;
   mountAlarmCard?: (el: HTMLElement | null) => void;
   mountCrossfadeCard?: (el: HTMLElement | null) => void;
+  mountVolumeLevelerCard?: (el: HTMLElement | null) => void;
+  mountSmartQueueCard?: (el: HTMLElement | null) => void;
   mountSongResumeCard?: (el: HTMLElement | null) => void;
   mountAutoBackupCard?: (el: HTMLElement | null) => void;
   softRefresh: () => void;
@@ -52,6 +54,10 @@ export interface SettingsTabActions {
   openAbBookmarks?: () => void;
   openSmartPlaylists?: () => void;
   openDuplicateCleaner?: () => void;
+  openVolumeLeveler?: () => void;
+  openLyricsStudio?: () => void;
+  openStorageBreakdown?: () => void;
+  openSmartQueue?: () => void;
 }
 
 const STYLE_ID = 'nexus-settings-tab-styles';
@@ -1838,6 +1844,10 @@ const SETTING_ALIAS_RULES: SettingAliasRule[] = [
   { match: ['audio trimmer', 'cutter'], aliases: 'trim cut crop clip ringtone alarm mp3 wav slice' },
   { match: ['smart playlists'], aliases: 'smart playlist auto never played recently added quick picks week favorites' },
   { match: ['duplicate', 'cleaner'], aliases: 'duplicate dedup cleaner remove copies extra storage free space' },
+  { match: ['volume leveling', 'night mode'], aliases: 'volume normalize loudness replaygain leveler night mode compressor quiet loud steady' },
+  { match: ['synced lyrics', 'lrc'], aliases: 'lrc karaoke synced lyrics tap sync timestamps import export edit' },
+  { match: ['storage breakdown', 'heavy'], aliases: 'storage breakdown folder size heavy largest files cleanup space gb mb' },
+  { match: ['short-clip', 'queue rules'], aliases: 'short clip auto skip queue snapshot save load voice notes' },
   { match: ['remember song position'], aliases: 'resume timestamp position remember where left off progress bookmark minutes' },
   { match: ['auto-backup'], aliases: 'auto backup notify reminder days schedule automatic save notification alert' },
   { match: ['lock-screen'], aliases: 'lock screen wallpaper swipe controls above lockscreen notification' },
@@ -1956,6 +1966,54 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       modalOnly: true,
       run: () => {
         if (actions?.openDuplicateCleaner) actions.openDuplicateCleaner();
+      },
+    },
+    {
+      id: 'volume-leveler',
+      title: 'Auto Volume Leveling & Night Mode',
+      sub: 'Keep quiet and loud songs balanced & tame sudden peaks at night',
+      badge: 'Level',
+      icon: 'music',
+      keywords: 'volume leveling normalize loudness replaygain night mode compressor boost quiet',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openVolumeLeveler) actions.openVolumeLeveler();
+      },
+    },
+    {
+      id: 'lyrics-studio',
+      title: 'Synced Lyrics Studio (.LRC)',
+      sub: 'Karaoke player, tap-sync timestamps & .lrc file import/export',
+      badge: 'LRC',
+      icon: 'music',
+      keywords: 'lrc karaoke synced lyrics tap sync timestamps import export text edit',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openLyricsStudio) actions.openLyricsStudio();
+      },
+    },
+    {
+      id: 'storage-breakdown',
+      title: 'Storage & Heavy File Breakdown',
+      sub: 'See space used per folder & quickly delete oversized files',
+      badge: 'Size',
+      icon: 'folder',
+      keywords: 'storage breakdown folder space size heavy largest files delete cleanup',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openStorageBreakdown) actions.openStorageBreakdown();
+      },
+    },
+    {
+      id: 'smart-queue',
+      title: 'Smart Queue & Short-Clip Filter',
+      sub: 'Skip short audio clips automatically & save Up Next snapshots',
+      badge: 'Queue',
+      icon: 'tools',
+      keywords: 'smart queue rules short clip auto skip snapshot save load up next',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openSmartQueue) actions.openSmartQueue();
       },
     },
     {
@@ -2936,6 +2994,8 @@ export function mountSettingsTab(host: HTMLElement | null): void {
           <div data-nxset-mount="clock"></div>
           <div data-nxset-mount="alarms"></div>
           <div data-nxset-mount="crossfade"></div>
+          <div data-nxset-mount="leveler"></div>
+          <div data-nxset-mount="smartqueue"></div>
           <div data-nxset-mount="bg"></div>
           <div data-nxset-mount="bluetooth"></div>
           <div data-nxset-mount="resume"></div>
@@ -3004,6 +3064,8 @@ export function mountSettingsTab(host: HTMLElement | null): void {
   const clockSlot = host.querySelector('[data-nxset-mount="clock"]') as HTMLElement | null;
   const alarmsSlot = host.querySelector('[data-nxset-mount="alarms"]') as HTMLElement | null;
   const crossfadeSlot = host.querySelector('[data-nxset-mount="crossfade"]') as HTMLElement | null;
+  const levelerSlot = host.querySelector('[data-nxset-mount="leveler"]') as HTMLElement | null;
+  const smartQueueSlot = host.querySelector('[data-nxset-mount="smartqueue"]') as HTMLElement | null;
   const bgSlot = host.querySelector('[data-nxset-mount="bg"]') as HTMLElement | null;
   const btSlot = host.querySelector('[data-nxset-mount="bluetooth"]') as HTMLElement | null;
   const resumeSlot = host.querySelector('[data-nxset-mount="resume"]') as HTMLElement | null;
@@ -3012,6 +3074,8 @@ export function mountSettingsTab(host: HTMLElement | null): void {
     actions?.mountClockCard?.(clockSlot);
     actions?.mountAlarmCard?.(alarmsSlot);
     actions?.mountCrossfadeCard?.(crossfadeSlot);
+    actions?.mountVolumeLevelerCard?.(levelerSlot);
+    actions?.mountSmartQueueCard?.(smartQueueSlot);
     actions?.mountBackgroundCard?.(bgSlot);
     actions?.mountBluetoothCard?.(btSlot);
     actions?.mountSongResumeCard?.(resumeSlot);
@@ -3157,6 +3221,8 @@ function classifySettingElement(el: HTMLElement): { folder: SettingsFolderId; or
   if (txt.includes('sleep timer')) return { folder: 'playback', order: 23 };
   if (txt.includes('background ambience')) return { folder: 'playback', order: 24 };
   if (el.getAttribute('data-nxcf-settings-card') === '1' || el.querySelector('[data-nxcf-settings-card]') || txt.includes('crossfade')) return { folder: 'playback', order: 25 };
+  if (el.getAttribute('data-nxvl-settings-card') === '1' || el.querySelector('[data-nxvl-settings-card]') || txt.includes('auto volume leveling')) return { folder: 'playback', order: 25.3 };
+  if (el.getAttribute('data-nxsq-settings-card') === '1' || el.querySelector('[data-nxsq-settings-card]') || txt.includes('short-clip auto-skip')) return { folder: 'playback', order: 25.6 };
   if (txt.includes('keep playing') || txt.includes('clear all')) return { folder: 'playback', order: 26 };
   if (txt.includes('bluetooth playback') || txt.includes('bluetooth connects')) return { folder: 'playback', order: 27 };
   if (el.getAttribute('data-nxalm-settings-card') === '1' || el.querySelector('[data-nxalm-settings-card]') || txt.includes('music alarms')) return { folder: 'playback', order: 28 };

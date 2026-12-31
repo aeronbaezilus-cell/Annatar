@@ -235,6 +235,36 @@ import {
   openSmartPlaylistsModal,
   setSmartLibraryDeps,
 } from './nexusSmartLibrary';
+import {
+  closeVolumeLevelerModal,
+  getVolumeLevelerLabel,
+  getVolumeLevelerState,
+  isVolumeLevelerEnabled,
+  mountVolumeLevelerSettingsCard,
+  openVolumeLevelerModal,
+  reloadVolumeLevelerCache,
+  setVolumeLevelerState,
+  syncVolumeLevelerAudio,
+} from './nexusVolumeLeveler';
+import {
+  closeLyricsStudioModal,
+  openLyricsStudioModal,
+  setLyricsStudioDeps,
+} from './nexusLyricsStudio';
+import {
+  closeSmartQueueModal,
+  closeStorageBreakdownModal,
+  getShortClipLabel,
+  getSmartQueueRule,
+  isShortClipFilterOn,
+  mountSmartQueueSettingsCard,
+  openSmartQueueModal,
+  openStorageBreakdownModal,
+  reloadSmartQueueCache,
+  setSmartQueueRule,
+  setStorageAndQueueDeps,
+  shouldSkipShortTrack,
+} from './nexusStorageAndQueue';
 
 export type HubSectionId =
   | 'video'
@@ -4398,6 +4428,8 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     mountAlarmCard: (el) => mountAlarmSettingsCard(el),
     mountCrossfadeCard: (el) =>
       mountCrossfadeSettingsCard(el, (m) => appState?.showToast(m)),
+    mountVolumeLevelerCard: (el) => mountVolumeLevelerSettingsCard(el),
+    mountSmartQueueCard: (el) => mountSmartQueueSettingsCard(el),
     mountSongResumeCard: (el) => mountSongResumeSettingsCard(el),
     mountAutoBackupCard: (el) => mountAutoBackupSettingsCard(el),
     softRefresh: () => {
@@ -4416,6 +4448,10 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     openAbBookmarks: () => openAbBookmarksModal(),
     openSmartPlaylists: () => openSmartPlaylistsModal(),
     openDuplicateCleaner: () => openDuplicateCleanerModal(),
+    openVolumeLeveler: () => openVolumeLevelerModal((m) => appState?.showToast(m)),
+    openLyricsStudio: () => openLyricsStudioModal(),
+    openStorageBreakdown: () => openStorageBreakdownModal(),
+    openSmartQueue: () => openSmartQueueModal(),
   });
 
   setAudioTrimmerDeps({
@@ -4458,6 +4494,51 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     },
     showToast: (msg: string) => appState?.showToast(msg),
   });
+
+  setLyricsStudioDeps({
+    getAudioEntries: () => appState?.audioEntries || [],
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    getCurrentTrackId: () =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getPlaybackInfo?.()?.currentTrackId || null,
+    getCurrentTime: () =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getCurrentTime?.() || 0,
+    getDuration: () => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getDuration?.() || 0,
+    isPlaying: () =>
+      Boolean((window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getPlaybackInfo?.()?.isPlaying),
+    seekTo: (sec: number) => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.seekTo?.(sec),
+    togglePlayPause: () => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.togglePlayPause?.(),
+    playTrack: (id: string) => appState?.playAudioTrack(id),
+    saveTrackLyrics: (id: string, lyrics: string) =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.saveTrackLyrics?.(id, lyrics),
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
+
+  setStorageAndQueueDeps({
+    getAudioEntries: () => appState?.audioEntries || [],
+    getVideoEntries: () => getVideoEntriesVisible(),
+    getPdfEntries: () => appState?.pdfEntries || [],
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    getQueueIds: () => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getQueueIds?.() || [],
+    setQueueIds: (ids: string[]) =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.setQueueIds?.(ids),
+    getCurrentTrackId: () =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getPlaybackInfo?.()?.currentTrackId || null,
+    playAudioTrack: (id: string, queueIds?: string[]) => appState?.playAudioTrack(id, queueIds),
+    openVideoEntry: (entry) => playOrOpenEntry(entry as HubFileEntry),
+    openPdfEntry: (entry) => {
+      appState?.openPdf(entry as HubFileEntry);
+      appState?.setWorkspace('pdf');
+    },
+    deleteEntries: async (entries) => {
+      if (appState?.deleteEntries) {
+        await appState.deleteEntries(entries as HubFileEntry[]);
+        refreshAllUI();
+      }
+    },
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
+
+  syncVolumeLevelerAudio(false);
 
   initNexusFileOpener({
     openPdf: (entry: HubFileEntry) => {
@@ -4728,6 +4809,14 @@ function openToolsDrawer(): void {
     isCrossfadeOn: () => isCrossfadeOrGaplessActive(),
     openSmartPlaylists: () => openSmartPlaylistsModal(),
     openDuplicateCleaner: () => openDuplicateCleanerModal(),
+    openVolumeLeveler: () => openVolumeLevelerModal((m) => appState?.showToast(m)),
+    getVolumeLevelerLabel: () => getVolumeLevelerLabel(),
+    isVolumeLevelerOn: () => isVolumeLevelerEnabled(),
+    openLyricsStudio: () => openLyricsStudioModal(),
+    openStorageBreakdown: () => openStorageBreakdownModal(),
+    openSmartQueue: () => openSmartQueueModal(),
+    getSmartQueueLabel: () => getShortClipLabel(),
+    isSmartQueueOn: () => isShortClipFilterOn(),
     openCyberEq: () =>
       openCyberEqModal({
         onToast: (m: string) => appState?.showToast(m),
@@ -5112,6 +5201,8 @@ export function initNexusQuickHub(): void {
     mountAlarmSettingsCard,
     mountCrossfadeSettingsCard: (el: HTMLElement | null) =>
       mountCrossfadeSettingsCard(el, (m) => appState?.showToast(m)),
+    mountVolumeLevelerSettingsCard: (el: HTMLElement | null) => mountVolumeLevelerSettingsCard(el),
+    mountSmartQueueSettingsCard: (el: HTMLElement | null) => mountSmartQueueSettingsCard(el),
     openClockModal,
     openAlarmModal,
     closeAlarmModal,
@@ -5137,6 +5228,24 @@ export function initNexusQuickHub(): void {
     closeSmartPlaylistsModal,
     openDuplicateCleanerModal,
     closeDuplicateCleanerModal,
+    openVolumeLevelerModal: () => openVolumeLevelerModal((m) => appState?.showToast(m)),
+    closeVolumeLevelerModal,
+    getVolumeLevelerState,
+    setVolumeLevelerState,
+    getVolumeLevelerLabel,
+    isVolumeLevelerEnabled,
+    syncVolumeLevelerAudio,
+    openLyricsStudioModal,
+    closeLyricsStudioModal,
+    openStorageBreakdownModal,
+    closeStorageBreakdownModal,
+    openSmartQueueModal,
+    closeSmartQueueModal,
+    shouldSkipShortTrack,
+    getSmartQueueRule,
+    setSmartQueueRule,
+    getShortClipLabel,
+    isShortClipFilterOn,
     openLineColorModal,
     openLetterColorModal,
     openDiyThemeModal: () => openDiyThemeModal({ onToast: (msg) => appState?.showToast(msg) }),
@@ -5342,6 +5451,8 @@ export function initNexusQuickHub(): void {
       reloadMonthlyRecapCache();
       reloadCrossfadeCache();
       reloadBookmarksCache();
+      reloadVolumeLevelerCache();
+      reloadSmartQueueCache();
       videoFavorites = loadJsonSet(VIDEO_FAVS_KEY);
       videoFavoritesMeta = loadVideoFavsMeta();
       videoHistory = loadVideoHistory();
