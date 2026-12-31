@@ -45,6 +45,8 @@ export interface ToolsDrawerActions {
   openTimeCapsule?: () => void;
   openComicReader?: () => void;
   openImageOcr?: () => void;
+  toggleScreenLens?: () => boolean;
+  isScreenLensOn?: () => boolean;
   openCyberEq?: () => void;
   getCyberEqLabel?: () => string;
   isCyberEqOn?: () => boolean;
@@ -95,6 +97,7 @@ const ICONS = {
   hourglass: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>`,
   book: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
   ocr: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="17" y2="13"/><line x1="7" y1="17" x2="13" y2="17"/></svg>`,
+  lens: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><circle cx="11" cy="11" r="2.5"/></svg>`,
 };
 
 function injectStyles(): void {
@@ -700,6 +703,16 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
               </span>
               <span class="nxtd-badge">OCR</span>
             </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="screenlens">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-sky">${ICONS.lens}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Magnifying Lens (All Screens)</div>
+                  <div class="nxtd-desc">Hold any spot on PDFs, lyrics or lists—or toggle drag mode</div>
+                </span>
+              </span>
+              <span class="nxtd-badge ${actions.isScreenLensOn?.() ? 'is-on' : ''}">${actions.isScreenLensOn?.() ? 'ON' : 'Hold'}</span>
+            </button>
             <button type="button" class="nxtd-row-btn" data-nxtd="soty">
               <span class="nxtd-row-left">
                 <span class="nxtd-ic-box nxtd-ic-amber">${ICONS.spark}</span>
@@ -778,6 +791,9 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
     run('[data-nxtd="capsule"]', () => actions.openTimeCapsule?.());
     run('[data-nxtd="comicreader"]', () => actions.openComicReader?.());
     run('[data-nxtd="imgocr"]', () => actions.openImageOcr?.());
+    run('[data-nxtd="screenlens"]', () => {
+      actions.toggleScreenLens?.();
+    });
     run('[data-nxtd="soty"]', () => actions.openSongsOfYear());
     run('[data-nxtd="stats"]', () => actions.openLibraryStats());
     run('[data-nxtd="recap"]', () => actions.openMonthlyRecap());

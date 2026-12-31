@@ -345,6 +345,12 @@ import {
   ocrPdfPage,
   openImageOcrModal,
 } from './nexusImageOcr';
+import {
+  initScreenLens,
+  isGlobalLensLatched,
+  setScreenLensPower,
+  toggleGlobalLensLatched,
+} from './nexusScreenLens';
 
 export type HubSectionId =
   | 'video'
@@ -4546,6 +4552,8 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     openTimeCapsule: () => openTimeCapsuleModal(),
     openComicReader: () => openComicShelfModal(),
     openImageOcr: () => openImageOcrModal({ onToast: (m) => appState?.showToast(m) }),
+    toggleScreenLens: () => toggleGlobalLensLatched(),
+    isScreenLensOn: () => isGlobalLensLatched(),
   });
 
   setAudioTrimmerDeps({
@@ -5050,6 +5058,8 @@ function openToolsDrawer(): void {
     openTimeCapsule: () => openTimeCapsuleModal(),
     openComicReader: () => openComicShelfModal(),
     openImageOcr: () => openImageOcrModal({ onToast: (m) => appState?.showToast(m) }),
+    toggleScreenLens: () => toggleGlobalLensLatched(),
+    isScreenLensOn: () => isGlobalLensLatched(),
     openCyberEq: () =>
       openCyberEqModal({
         onToast: (m: string) => appState?.showToast(m),
@@ -5400,6 +5410,8 @@ export function initNexusQuickHub(): void {
     onClockStateChange: () => refreshAllUI(),
   });
 
+  initScreenLens({ onToast: (msg: string) => appState?.showToast(msg) });
+
   initPlaybackEnhance({
     getAudioElement: () => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getAudioElement?.() || null,
     getPlaybackInfo: () =>
@@ -5523,6 +5535,9 @@ export function initNexusQuickHub(): void {
     openImageOcrModal: () => openImageOcrModal({ onToast: (m) => appState?.showToast(m) }),
     closeImageOcrModal,
     ocrPdfPage,
+    toggleScreenLens: toggleGlobalLensLatched,
+    isScreenLensOn: isGlobalLensLatched,
+    setScreenLensPower,
     openLineColorModal,
     openLetterColorModal,
     openDiyThemeModal: () => openDiyThemeModal({ onToast: (msg) => appState?.showToast(msg) }),

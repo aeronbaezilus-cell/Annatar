@@ -71,6 +71,8 @@ export interface SettingsTabActions {
   openTimeCapsule?: () => void;
   openComicReader?: () => void;
   openImageOcr?: () => void;
+  toggleScreenLens?: () => boolean;
+  isScreenLensOn?: () => boolean;
 }
 
 const STYLE_ID = 'nexus-settings-tab-styles';
@@ -2163,6 +2165,18 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       modalOnly: true,
       run: () => {
         if (actions?.openImageOcr) actions.openImageOcr();
+      },
+    },
+    {
+      id: 'screen-lens',
+      title: 'Magnifying Lens (All Screens)',
+      sub: 'Hold any spot on PDFs, lyrics, lists or images—or toggle drag mode',
+      badge: 'Lens',
+      icon: 'tools',
+      keywords: 'lens magnifier zoom amplify hold text pdf comic lyrics reader',
+      modalOnly: true,
+      run: () => {
+        actions?.toggleScreenLens?.();
       },
     },
     {
