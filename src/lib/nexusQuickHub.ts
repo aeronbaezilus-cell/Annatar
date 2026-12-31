@@ -294,6 +294,43 @@ import {
   openStreaksModal,
   setStreaksDeps,
 } from './nexusStreaks';
+import {
+  closePodcastModeModal,
+  getPodcastModeLabel,
+  getPodcastModePref,
+  isPodcastModeOn,
+  mountPodcastModeSettingsCard,
+  openPodcastModeModal,
+  reloadPodcastModeCache,
+  setPodcastModeDeps,
+  setPodcastModePref,
+} from './nexusPodcastMode';
+import {
+  closeIntroOutroModal,
+  getIntroOutroLabel,
+  isIntroOutroEnabled,
+  openIntroOutroModal,
+  reloadIntroOutroCache,
+  setIntroOutroDeps,
+} from './nexusIntroOutroSkip';
+import {
+  closeMoodRatingsModal,
+  getMoodRatingsLabel,
+  openMoodRatingsModal,
+  reloadMoodRatingsCache,
+  setMoodRatingsDeps,
+} from './nexusMoodRatings';
+import {
+  closeQueueSnapshotsModal,
+  getQueueSnapshotsCount,
+  openQueueSnapshotsModal,
+  setQueueSnapshotsDeps,
+} from './nexusQueueSnapshots';
+import {
+  closeTimeCapsuleModal,
+  openTimeCapsuleModal,
+  setTimeCapsuleDeps,
+} from './nexusTimeCapsule';
 
 export type HubSectionId =
   | 'video'
@@ -4461,6 +4498,7 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     mountSmartQueueCard: (el) => mountSmartQueueSettingsCard(el),
     mountSpatialBalanceCard: (el) =>
       mountSpatialBalanceSettingsCard(el, (m) => appState?.showToast(m)),
+    mountPodcastModeCard: (el) => mountPodcastModeSettingsCard(el),
     mountSongResumeCard: (el) => mountSongResumeSettingsCard(el),
     mountAutoBackupCard: (el) => mountAutoBackupSettingsCard(el),
     softRefresh: () => {
@@ -4487,6 +4525,11 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     openBatchTagCleaner: () => openBatchTagCleanerModal(),
     openPlaylistShare: () => openPlaylistShareModal(),
     openStreaks: () => openStreaksModal(),
+    openPodcastMode: () => openPodcastModeModal(),
+    openIntroOutroSkip: () => openIntroOutroModal(),
+    openMoodRatings: () => openMoodRatingsModal(),
+    openQueueSnapshots: () => openQueueSnapshotsModal(),
+    openTimeCapsule: () => openTimeCapsuleModal(),
   });
 
   setAudioTrimmerDeps({
@@ -4599,6 +4642,82 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     getAudioEntries: () => appState?.audioEntries || [],
     getVideoEntries: () => getVideoEntriesVisible(),
     getTrackMetaMap: () => appState?.trackMetaMap || {},
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
+
+  setPodcastModeDeps({
+    getAudioEntries: () => appState?.audioEntries || [],
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    getCurrentTrackId: () =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getPlaybackInfo?.()?.currentTrackId || null,
+    getCurrentTime: () =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getCurrentTime?.() || 0,
+    getDuration: () => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getDuration?.() || 0,
+    isPlaying: () =>
+      Boolean((window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getPlaybackInfo?.()?.isPlaying),
+    getAudioElement: () =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getAudioElement?.() || null,
+    seekTo: (sec: number) => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.seekTo?.(sec),
+    seekDelta: (d: number) => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.seekDelta?.(d),
+    togglePlayPause: () => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.togglePlayPause?.(),
+    playAudioTrack: (id: string, queueIds?: string[]) => appState?.playAudioTrack(id, queueIds),
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
+
+  setIntroOutroDeps({
+    getAudioEntries: () => appState?.audioEntries || [],
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    getCurrentTrackId: () =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getPlaybackInfo?.()?.currentTrackId || null,
+    getCurrentTime: () =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getCurrentTime?.() || 0,
+    getDuration: () => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getDuration?.() || 0,
+    isPlaying: () =>
+      Boolean((window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getPlaybackInfo?.()?.isPlaying),
+    seekTo: (sec: number) => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.seekTo?.(sec),
+    nextTrack: (opts?: { gaplessAdvance?: boolean }) =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.nextTrack?.(opts),
+    playAudioTrack: (id: string) => appState?.playAudioTrack(id),
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
+
+  setMoodRatingsDeps({
+    getAudioEntries: () => appState?.audioEntries || [],
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    getCurrentTrackId: () =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getPlaybackInfo?.()?.currentTrackId || null,
+    playAudioTrack: (id: string, queueIds?: string[]) => appState?.playAudioTrack(id, queueIds),
+    createPlaylistWithTracks: (name: string, trackIds: string[]) => {
+      appState?.createPlaylistWithTracks(name, trackIds);
+      refreshAllUI();
+    },
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
+
+  setQueueSnapshotsDeps({
+    getAudioEntries: () => appState?.audioEntries || [],
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    getQueueIds: () => (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getQueueIds?.() || [],
+    setQueueIds: (ids: string[]) =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.setQueueIds?.(ids),
+    getCurrentTrackId: () =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.getPlaybackInfo?.()?.currentTrackId || null,
+    playAudioTrack: (id: string, queueIds?: string[]) => appState?.playAudioTrack(id, queueIds),
+    createPlaylistWithTracks: (name: string, trackIds: string[]) => {
+      appState?.createPlaylistWithTracks(name, trackIds);
+      refreshAllUI();
+    },
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
+
+  setTimeCapsuleDeps({
+    getAudioEntries: () => appState?.audioEntries || [],
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    playAudioTrack: (id: string, queueIds?: string[]) => appState?.playAudioTrack(id, queueIds),
+    createPlaylistWithTracks: (name: string, trackIds: string[]) => {
+      appState?.createPlaylistWithTracks(name, trackIds);
+      refreshAllUI();
+    },
     showToast: (msg: string) => appState?.showToast(msg),
   });
 
@@ -4885,6 +5004,17 @@ function openToolsDrawer(): void {
     openBatchTagCleaner: () => openBatchTagCleanerModal(),
     openPlaylistShare: () => openPlaylistShareModal(),
     openStreaks: () => openStreaksModal(),
+    openPodcastMode: () => openPodcastModeModal(),
+    getPodcastModeLabel: () => getPodcastModeLabel(),
+    isPodcastModeOn: () => isPodcastModeOn(),
+    openIntroOutroSkip: () => openIntroOutroModal(),
+    getIntroOutroLabel: () => getIntroOutroLabel(),
+    isIntroOutroOn: () => isIntroOutroEnabled(),
+    openMoodRatings: () => openMoodRatingsModal(),
+    getMoodRatingsLabel: () => getMoodRatingsLabel(),
+    openQueueSnapshots: () => openQueueSnapshotsModal(),
+    getQueueSnapshotsCount: () => getQueueSnapshotsCount(),
+    openTimeCapsule: () => openTimeCapsuleModal(),
     openCyberEq: () =>
       openCyberEqModal({
         onToast: (m: string) => appState?.showToast(m),
@@ -5273,6 +5403,7 @@ export function initNexusQuickHub(): void {
     mountSmartQueueSettingsCard: (el: HTMLElement | null) => mountSmartQueueSettingsCard(el),
     mountSpatialBalanceSettingsCard: (el: HTMLElement | null) =>
       mountSpatialBalanceSettingsCard(el, (m) => appState?.showToast(m)),
+    mountPodcastModeSettingsCard: (el: HTMLElement | null) => mountPodcastModeSettingsCard(el),
     openClockModal,
     openAlarmModal,
     closeAlarmModal,
@@ -5332,6 +5463,24 @@ export function initNexusQuickHub(): void {
     closePlaylistShareModal,
     openStreaksModal,
     closeStreaksModal,
+    openPodcastModeModal,
+    closePodcastModeModal,
+    getPodcastModePref,
+    setPodcastModePref,
+    getPodcastModeLabel,
+    isPodcastModeOn,
+    openIntroOutroModal,
+    closeIntroOutroModal,
+    getIntroOutroLabel,
+    isIntroOutroEnabled,
+    openMoodRatingsModal,
+    closeMoodRatingsModal,
+    getMoodRatingsLabel,
+    openQueueSnapshotsModal,
+    closeQueueSnapshotsModal,
+    getQueueSnapshotsCount,
+    openTimeCapsuleModal,
+    closeTimeCapsuleModal,
     openLineColorModal,
     openLetterColorModal,
     openDiyThemeModal: () => openDiyThemeModal({ onToast: (msg) => appState?.showToast(msg) }),
@@ -5540,6 +5689,9 @@ export function initNexusQuickHub(): void {
       reloadVolumeLevelerCache();
       reloadSmartQueueCache();
       reloadSpatialBalanceCache();
+      reloadPodcastModeCache();
+      reloadIntroOutroCache();
+      reloadMoodRatingsCache();
       videoFavorites = loadJsonSet(VIDEO_FAVS_KEY);
       videoFavoritesMeta = loadVideoFavsMeta();
       videoHistory = loadVideoHistory();

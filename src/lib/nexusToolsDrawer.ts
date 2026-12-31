@@ -32,6 +32,17 @@ export interface ToolsDrawerActions {
   openBatchTagCleaner?: () => void;
   openPlaylistShare?: () => void;
   openStreaks?: () => void;
+  openPodcastMode?: () => void;
+  getPodcastModeLabel?: () => string;
+  isPodcastModeOn?: () => boolean;
+  openIntroOutroSkip?: () => void;
+  getIntroOutroLabel?: () => string;
+  isIntroOutroOn?: () => boolean;
+  openMoodRatings?: () => void;
+  getMoodRatingsLabel?: () => string;
+  openQueueSnapshots?: () => void;
+  getQueueSnapshotsCount?: () => number;
+  openTimeCapsule?: () => void;
   openCyberEq?: () => void;
   getCyberEqLabel?: () => string;
   isCyberEqOn?: () => boolean;
@@ -75,6 +86,11 @@ const ICONS = {
   tag: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
   poster: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`,
   flame: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`,
+  mic: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>`,
+  skip: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>`,
+  star: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+  history: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/><polyline points="12 7 12 12 15 15"/></svg>`,
+  hourglass: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>`,
 };
 
 function injectStyles(): void {
@@ -364,6 +380,12 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
     const sqLbl = actions.getSmartQueueLabel ? actions.getSmartQueueLabel() : 'Off';
     const sbOn = actions.isSpatialBalanceOn ? actions.isSpatialBalanceOn() : false;
     const sbLbl = actions.getSpatialBalanceLabel ? actions.getSpatialBalanceLabel() : 'Stereo';
+    const podOn = actions.isPodcastModeOn ? actions.isPodcastModeOn() : true;
+    const podLbl = actions.getPodcastModeLabel ? actions.getPodcastModeLabel() : 'On';
+    const ioOn = actions.isIntroOutroOn ? actions.isIntroOutroOn() : true;
+    const ioLbl = actions.getIntroOutroLabel ? actions.getIntroOutroLabel() : 'On';
+    const mrLbl = actions.getMoodRatingsLabel ? actions.getMoodRatingsLabel() : 'Tag';
+    const qsCount = actions.getQueueSnapshotsCount ? actions.getQueueSnapshotsCount() : 0;
     const hwOn = actions.getHwDecodeEnabled();
 
     sheet.innerHTML = `
@@ -508,6 +530,36 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
               </span>
               <span class="nxtd-badge ${sbOn ? 'is-on' : ''}">${sbLbl}</span>
             </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="podcast">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-emerald">${ICONS.mic}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Podcast &amp; Audiobook Mode</div>
+                  <div class="nxtd-desc">Auto-resume, pause rewind, -15s/+30s &amp; voice speeds</div>
+                </span>
+              </span>
+              <span class="nxtd-badge ${podOn ? 'is-on' : ''}">${podLbl}</span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="introoutro">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-sky">${ICONS.skip}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Intro / Outro Skip</div>
+                  <div class="nxtd-desc">Skip long intros &amp; trailing silence per song</div>
+                </span>
+              </span>
+              <span class="nxtd-badge ${ioOn ? 'is-on' : ''}">${ioLbl}</span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="queuesnaps">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-violet">${ICONS.history}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Queue Snapshots &amp; History</div>
+                  <div class="nxtd-desc">Save/restore Up Next queues &amp; replay history</div>
+                </span>
+              </span>
+              <span class="nxtd-badge">${qsCount > 0 ? `${qsCount} saved` : 'Save'}</span>
+            </button>
             <button type="button" class="nxtd-row-btn" data-nxtd="slowed">
               <span class="nxtd-row-left">
                 <span class="nxtd-ic-box nxtd-ic-violet">${ICONS.music}</span>
@@ -604,6 +656,26 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
               </span>
               <span class="nxtd-badge">Streak</span>
             </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="moods">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-amber">${ICONS.star}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Mood Tags &amp; Star Ratings</div>
+                  <div class="nxtd-desc">Rate songs 1–5★, add moods &amp; shuffle mixes</div>
+                </span>
+              </span>
+              <span class="nxtd-badge">${mrLbl}</span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="capsule">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-pink">${ICONS.hourglass}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Forgotten Favorites &amp; Capsule</div>
+                  <div class="nxtd-desc">Rediscover songs you loved weeks ago</div>
+                </span>
+              </span>
+              <span class="nxtd-badge">Past</span>
+            </button>
             <button type="button" class="nxtd-row-btn" data-nxtd="soty">
               <span class="nxtd-row-left">
                 <span class="nxtd-ic-box nxtd-ic-amber">${ICONS.spark}</span>
@@ -675,6 +747,11 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
     run('[data-nxtd="plshare"]', () => actions.openPlaylistShare?.());
     run('[data-nxtd="storage"]', () => actions.openStorageBreakdown?.());
     run('[data-nxtd="streaks"]', () => actions.openStreaks?.());
+    run('[data-nxtd="podcast"]', () => actions.openPodcastMode?.());
+    run('[data-nxtd="introoutro"]', () => actions.openIntroOutroSkip?.());
+    run('[data-nxtd="queuesnaps"]', () => actions.openQueueSnapshots?.());
+    run('[data-nxtd="moods"]', () => actions.openMoodRatings?.());
+    run('[data-nxtd="capsule"]', () => actions.openTimeCapsule?.());
     run('[data-nxtd="soty"]', () => actions.openSongsOfYear());
     run('[data-nxtd="stats"]', () => actions.openLibraryStats());
     run('[data-nxtd="recap"]', () => actions.openMonthlyRecap());

@@ -80,12 +80,17 @@ function dispatchExternalPayload(item: File | NativeExternalPayload, handler: Ex
     }
   }
 
-  let nativeUrl = item.nativeUrl || '';
+  const encodeLocalUrl = (u: string): string => {
+    if (!u || /^blob:|^data:/i.test(u)) return u;
+    return u.replace(/%(?![0-9a-fA-F]{2})/g, '%25').replace(/#/g, '%23').replace(/\?/g, '%3F');
+  };
+
+  let nativeUrl = item.nativeUrl ? encodeLocalUrl(item.nativeUrl) : '';
   if (!nativeUrl && item.absolutePath) {
     try {
       const cap = (window as unknown as { Capacitor?: { convertFileSrc?: (p: string) => string } }).Capacitor;
       if (cap && typeof cap.convertFileSrc === 'function') {
-        nativeUrl = cap.convertFileSrc(item.absolutePath);
+        nativeUrl = encodeLocalUrl(cap.convertFileSrc(item.absolutePath));
       }
     } catch {
       // ignore

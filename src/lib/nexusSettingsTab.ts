@@ -45,6 +45,7 @@ export interface SettingsTabActions {
   mountVolumeLevelerCard?: (el: HTMLElement | null) => void;
   mountSmartQueueCard?: (el: HTMLElement | null) => void;
   mountSpatialBalanceCard?: (el: HTMLElement | null) => void;
+  mountPodcastModeCard?: (el: HTMLElement | null) => void;
   mountSongResumeCard?: (el: HTMLElement | null) => void;
   mountAutoBackupCard?: (el: HTMLElement | null) => void;
   softRefresh: () => void;
@@ -63,6 +64,11 @@ export interface SettingsTabActions {
   openBatchTagCleaner?: () => void;
   openPlaylistShare?: () => void;
   openStreaks?: () => void;
+  openPodcastMode?: () => void;
+  openIntroOutroSkip?: () => void;
+  openMoodRatings?: () => void;
+  openQueueSnapshots?: () => void;
+  openTimeCapsule?: () => void;
 }
 
 const STYLE_ID = 'nexus-settings-tab-styles';
@@ -2074,6 +2080,66 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       },
     },
     {
+      id: 'podcast-mode',
+      title: 'Podcast & Audiobook Mode',
+      sub: 'Auto-resume timestamps, smart pause rewind & -15s/+30s skip',
+      badge: 'Pod',
+      icon: 'music',
+      keywords: 'podcast audiobook long track auto resume rewind pause skip 15 30 speed voice',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openPodcastMode) actions.openPodcastMode();
+      },
+    },
+    {
+      id: 'intro-outro-skip',
+      title: 'Intro / Outro Skip Markers',
+      sub: 'Skip long intros & silence automatically per song',
+      badge: 'Skip',
+      icon: 'music',
+      keywords: 'intro outro skip silence start end marker trim per song',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openIntroOutroSkip) actions.openIntroOutroSkip();
+      },
+    },
+    {
+      id: 'mood-ratings',
+      title: 'Mood Tags & Star Ratings',
+      sub: 'Rate songs 1–5★, add mood tags & launch instant mood mixes',
+      badge: 'Mood',
+      icon: 'spark',
+      keywords: 'mood tag star rating chill gym drive sad focus party sleep happy mix',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openMoodRatings) actions.openMoodRatings();
+      },
+    },
+    {
+      id: 'queue-snapshots',
+      title: 'Queue Snapshots & History',
+      sub: 'Save/restore Up Next queues, undo switches & replay history',
+      badge: 'Queue',
+      icon: 'tools',
+      keywords: 'queue snapshot save restore undo up next history recently played',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openQueueSnapshots) actions.openQueueSnapshots();
+      },
+    },
+    {
+      id: 'time-capsule',
+      title: 'Forgotten Favorites & Time Capsule',
+      sub: 'Rediscover songs you loved weeks ago & past highlights',
+      badge: 'Past',
+      icon: 'spark',
+      keywords: 'forgotten favorites time capsule rediscover on this day throwback',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openTimeCapsule) actions.openTimeCapsule();
+      },
+    },
+    {
       id: 'cyber-eq',
       title: 'Cyber Equalizer & Spectrum',
       sub: 'Live frequency bars, presets & 5-band audio tuning',
@@ -3054,6 +3120,7 @@ export function mountSettingsTab(host: HTMLElement | null): void {
           <div data-nxset-mount="leveler"></div>
           <div data-nxset-mount="smartqueue"></div>
           <div data-nxset-mount="spatialbal"></div>
+          <div data-nxset-mount="podcastmode"></div>
           <div data-nxset-mount="bg"></div>
           <div data-nxset-mount="bluetooth"></div>
           <div data-nxset-mount="resume"></div>
@@ -3125,6 +3192,7 @@ export function mountSettingsTab(host: HTMLElement | null): void {
   const levelerSlot = host.querySelector('[data-nxset-mount="leveler"]') as HTMLElement | null;
   const smartQueueSlot = host.querySelector('[data-nxset-mount="smartqueue"]') as HTMLElement | null;
   const spatialBalSlot = host.querySelector('[data-nxset-mount="spatialbal"]') as HTMLElement | null;
+  const podcastSlot = host.querySelector('[data-nxset-mount="podcastmode"]') as HTMLElement | null;
   const bgSlot = host.querySelector('[data-nxset-mount="bg"]') as HTMLElement | null;
   const btSlot = host.querySelector('[data-nxset-mount="bluetooth"]') as HTMLElement | null;
   const resumeSlot = host.querySelector('[data-nxset-mount="resume"]') as HTMLElement | null;
@@ -3136,6 +3204,7 @@ export function mountSettingsTab(host: HTMLElement | null): void {
     actions?.mountVolumeLevelerCard?.(levelerSlot);
     actions?.mountSmartQueueCard?.(smartQueueSlot);
     actions?.mountSpatialBalanceCard?.(spatialBalSlot);
+    actions?.mountPodcastModeCard?.(podcastSlot);
     actions?.mountBackgroundCard?.(bgSlot);
     actions?.mountBluetoothCard?.(btSlot);
     actions?.mountSongResumeCard?.(resumeSlot);
@@ -3284,6 +3353,7 @@ function classifySettingElement(el: HTMLElement): { folder: SettingsFolderId; or
   if (el.getAttribute('data-nxvl-settings-card') === '1' || el.querySelector('[data-nxvl-settings-card]') || txt.includes('auto volume leveling')) return { folder: 'playback', order: 25.3 };
   if (el.getAttribute('data-nxsq-settings-card') === '1' || el.querySelector('[data-nxsq-settings-card]') || txt.includes('short-clip auto-skip')) return { folder: 'playback', order: 25.6 };
   if (el.getAttribute('data-nxsb-settings-card') === '1' || el.querySelector('[data-nxsb-settings-card]') || txt.includes('mono downmix')) return { folder: 'playback', order: 25.8 };
+  if (el.getAttribute('data-nxpod-settings-card') === '1' || el.querySelector('[data-nxpod-settings-card]') || txt.includes('podcast & audiobook')) return { folder: 'playback', order: 25.9 };
   if (txt.includes('keep playing') || txt.includes('clear all')) return { folder: 'playback', order: 26 };
   if (txt.includes('bluetooth playback') || txt.includes('bluetooth connects')) return { folder: 'playback', order: 27 };
   if (el.getAttribute('data-nxalm-settings-card') === '1' || el.querySelector('[data-nxalm-settings-card]') || txt.includes('music alarms')) return { folder: 'playback', order: 28 };
