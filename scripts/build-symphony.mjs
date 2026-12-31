@@ -6841,6 +6841,49 @@ ${nxCp('.nx-np-pchk[data-added="true"]', 'background:var(--cp-y);border-color:va
   html = html.replace(__nxU5Orig, __nxU5Patch);
   void __nxSafeUrlFn;
 
+  // Step 102: Comic & Manga Reader (.CBZ / .ZIP / .PDF) integration
+  const __nxJ7Orig = 'J7=new Set([`pdf`])';
+  if (!html.includes(__nxJ7Orig)) throw new Error('Missing Step 102 J7 anchor');
+  html = html.replace(__nxJ7Orig, 'J7=new Set([`pdf`,`cbz`])');
+
+  const __nxI5Orig = 'async function i5(){return r5||(r5=wn(()=>Promise.resolve().then(()=>(n5(),Rn)).then(e=>(e.GlobalWorkerOptions.workerSrc=_n,e)),[],import.meta.url)),r5}';
+  if (!html.includes(__nxI5Orig)) throw new Error('Missing Step 102 i5 anchor');
+  html = html.replace(
+    __nxI5Orig,
+    __nxI5Orig + ';if(typeof window<`u`)window.__NEXUS_GET_PDFJS__=i5;',
+  );
+
+  const __nxQOpenOrig = 'q=(0,L.useCallback)(e=>{vt(t=>{let n=t[e.id]||{id:e.id,starred:!1,lastOpenedAt:Date.now(),addedAt:e.lastModified||Date.now(),currentPage:1,totalPages:0,zoom:1},r={...n,addedAt:n.addedAt||e.lastModified||Date.now(),lastOpenedAt:Date.now()};return Y5(r),{...t,[e.id]:r}}),Mt(e)},[])';
+  if (!html.includes(__nxQOpenOrig)) throw new Error('Missing Step 102 q openPdf anchor');
+  html = html.replace(
+    __nxQOpenOrig,
+    'q=(0,L.useCallback)(e=>{if(e&&/\\.(cbz|zip|cbr)$/i.test(e.name||``)&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openComicEntry){window.__NEXUS_HUB__.openComicEntry(e);return}vt(t=>{let n=t[e.id]||{id:e.id,starred:!1,lastOpenedAt:Date.now(),addedAt:e.lastModified||Date.now(),currentPage:1,totalPages:0,zoom:1},r={...n,addedAt:n.addedAt||e.lastModified||Date.now(),lastOpenedAt:Date.now()};return Y5(r),{...t,[e.id]:r}}),Mt(e)},[])',
+  );
+
+  const __nxPdfHdrOrig =
+    'onClick:()=>se(e=>!e),"aria-label":`Toggle Natural Voice Reader`';
+  if (!html.includes(__nxPdfHdrOrig)) throw new Error('Missing Step 102 PDF header anchor');
+  html = html.replace(
+    __nxPdfHdrOrig,
+    'onClick:()=>window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openComicEntry&&window.__NEXUS_HUB__.openComicEntry(t),"aria-label":`Open in Comic Mode`,title:`Comic / Webtoon / Manga Mode`,className:`flex min-h-[40px] items-center gap-1 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 transition-colors`,children:[(0,$.jsx)(`span`,{children:`Comic`})]}),(0,$.jsxs)(`button`,{type:`button`,' +
+      __nxPdfHdrOrig,
+  );
+
+  const __nxStep102X7Orig = '`nexus_time_capsule_v1`]';
+  if (!html.includes(__nxStep102X7Orig)) throw new Error('Missing Step 102 x7 anchor');
+  html = html.replace(
+    __nxStep102X7Orig,
+    '`nexus_time_capsule_v1`,`nexus_comic_prefs_v1`,`nexus_comic_progress_v1`]',
+  );
+
+  // Step 103: PDF Reader Voice Read fallback to Image OCR when a page has no selectable text
+  const __nxPdfVoiceOrig =
+    'let i=await ZE(v,e);if(!i){B(`idle`),ge(``),me(`Page ${e} has no selectable text to read aloud.`);return}';
+  const __nxPdfVoicePatch =
+    'let i=await ZE(v,e);if(!i){if(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.ocrPdfPage){ge(`Scanning image text on page ${e}…`);let __ac=new AbortController;xe.current=__ac;try{let __ocrRes=await window.__NEXUS_HUB__.ocrPdfPage(v,e,{cacheKey:`pdf:${t.id}:p${e}`,signal:__ac.signal});if(xe.current===__ac)xe.current=null;if(__ac.signal.aborted)return;i=(__ocrRes&&__ocrRes.text)||``}catch(__oe){if(xe.current===__ac)xe.current=null;if(__ac.signal.aborted)return;B(`idle`),ge(``),me((__oe&&__oe.message)||`Page ${e} has no readable text.`);return}}if(!i){B(`idle`),ge(``),me(`Page ${e} has no selectable text to read aloud.`);return}}';
+  if (!html.includes(__nxPdfVoiceOrig)) throw new Error('Missing Step 103 PDF voice OCR anchor');
+  html = html.replace(__nxPdfVoiceOrig, __nxPdfVoicePatch);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,

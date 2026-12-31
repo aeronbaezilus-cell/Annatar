@@ -21,6 +21,7 @@ import {
   handleUploadChunk,
 } from './server/videoEngine.ts';
 import { handleAiAnalyze, handleAiStatus } from './server/aiAnalyst.ts';
+import { handleImageOcr } from './server/ocr.ts';
 import { handleTtsRequest } from './server/tts.ts';
 import {
   attachLiveCaptionsWebSocket,
@@ -205,6 +206,10 @@ async function startServer() {
       return;
     }
     next();
+  });
+
+  app.post('/api/ocr', express.json({ limit: '10mb' }), (req, res) => {
+    void handleImageOcr(req, res);
   });
 
   app.use(express.json({ limit: '4mb' }));

@@ -43,6 +43,8 @@ export interface ToolsDrawerActions {
   openQueueSnapshots?: () => void;
   getQueueSnapshotsCount?: () => number;
   openTimeCapsule?: () => void;
+  openComicReader?: () => void;
+  openImageOcr?: () => void;
   openCyberEq?: () => void;
   getCyberEqLabel?: () => string;
   isCyberEqOn?: () => boolean;
@@ -91,6 +93,8 @@ const ICONS = {
   star: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
   history: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/><polyline points="12 7 12 12 15 15"/></svg>`,
   hourglass: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>`,
+  book: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+  ocr: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="17" y2="13"/><line x1="7" y1="17" x2="13" y2="17"/></svg>`,
 };
 
 function injectStyles(): void {
@@ -676,6 +680,26 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
               </span>
               <span class="nxtd-badge">Past</span>
             </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="comicreader">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-sky">${ICONS.book}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Comic &amp; Manga Reader</div>
+                  <div class="nxtd-desc">.CBZ, .ZIP &amp; .PDF · Webtoon scroll &amp; RTL Manga</div>
+                </span>
+              </span>
+              <span class="nxtd-badge">CBZ/PDF</span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="imgocr">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-emerald">${ICONS.ocr}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Image Text Reader (OCR)</div>
+                  <div class="nxtd-desc">Scan comic bubbles, photos &amp; screenshots to read aloud</div>
+                </span>
+              </span>
+              <span class="nxtd-badge">OCR</span>
+            </button>
             <button type="button" class="nxtd-row-btn" data-nxtd="soty">
               <span class="nxtd-row-left">
                 <span class="nxtd-ic-box nxtd-ic-amber">${ICONS.spark}</span>
@@ -752,6 +776,8 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
     run('[data-nxtd="queuesnaps"]', () => actions.openQueueSnapshots?.());
     run('[data-nxtd="moods"]', () => actions.openMoodRatings?.());
     run('[data-nxtd="capsule"]', () => actions.openTimeCapsule?.());
+    run('[data-nxtd="comicreader"]', () => actions.openComicReader?.());
+    run('[data-nxtd="imgocr"]', () => actions.openImageOcr?.());
     run('[data-nxtd="soty"]', () => actions.openSongsOfYear());
     run('[data-nxtd="stats"]', () => actions.openLibraryStats());
     run('[data-nxtd="recap"]', () => actions.openMonthlyRecap());

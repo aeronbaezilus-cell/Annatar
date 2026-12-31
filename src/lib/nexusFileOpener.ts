@@ -27,7 +27,7 @@ const pendingPayloads: Array<File | NativeExternalPayload> = [];
 function detectCategory(name: string, mime: string): 'pdf' | 'audio' | 'video' {
   const m = (mime || '').toLowerCase();
   const ext = (name.split('.').pop() || '').toLowerCase();
-  if (m.includes('pdf') || ext === 'pdf') return 'pdf';
+  if (m.includes('pdf') || m.includes('cbz') || ext === 'pdf' || ext === 'cbz' || ext === 'cbr') return 'pdf';
   if (
     !['ogv', 'ogm', 'ogx'].includes(ext) &&
     (m.startsWith('audio/') ||

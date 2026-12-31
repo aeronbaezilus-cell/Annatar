@@ -331,6 +331,20 @@ import {
   openTimeCapsuleModal,
   setTimeCapsuleDeps,
 } from './nexusTimeCapsule';
+import {
+  closeComicShelfModal,
+  closeComicViewer,
+  openComicShelfModal,
+  openComicViewer,
+  reloadComicCache,
+  setComicReaderDeps,
+  type ComicEntryLike,
+} from './nexusComicReader';
+import {
+  closeImageOcrModal,
+  ocrPdfPage,
+  openImageOcrModal,
+} from './nexusImageOcr';
 
 export type HubSectionId =
   | 'video'
@@ -4530,6 +4544,8 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     openMoodRatings: () => openMoodRatingsModal(),
     openQueueSnapshots: () => openQueueSnapshotsModal(),
     openTimeCapsule: () => openTimeCapsuleModal(),
+    openComicReader: () => openComicShelfModal(),
+    openImageOcr: () => openImageOcrModal({ onToast: (m) => appState?.showToast(m) }),
   });
 
   setAudioTrimmerDeps({
@@ -4717,6 +4733,23 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     createPlaylistWithTracks: (name: string, trackIds: string[]) => {
       appState?.createPlaylistWithTracks(name, trackIds);
       refreshAllUI();
+    },
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
+
+  setComicReaderDeps({
+    getLibraryEntries: () => appState?.allEntries || appState?.pdfEntries || [],
+    getFile: async (entry: ComicEntryLike) => {
+      if (entry.file) return entry.file;
+      const bridge = (window as any).__KURODECK_VIDEO_BRIDGE__;
+      if (bridge && typeof bridge.getFile === 'function') {
+        try {
+          return await bridge.getFile(entry);
+        } catch {
+          return null;
+        }
+      }
+      return null;
     },
     showToast: (msg: string) => appState?.showToast(msg),
   });
@@ -5015,6 +5048,8 @@ function openToolsDrawer(): void {
     openQueueSnapshots: () => openQueueSnapshotsModal(),
     getQueueSnapshotsCount: () => getQueueSnapshotsCount(),
     openTimeCapsule: () => openTimeCapsuleModal(),
+    openComicReader: () => openComicShelfModal(),
+    openImageOcr: () => openImageOcrModal({ onToast: (m) => appState?.showToast(m) }),
     openCyberEq: () =>
       openCyberEqModal({
         onToast: (m: string) => appState?.showToast(m),
@@ -5481,6 +5516,13 @@ export function initNexusQuickHub(): void {
     getQueueSnapshotsCount,
     openTimeCapsuleModal,
     closeTimeCapsuleModal,
+    openComicShelfModal,
+    closeComicShelfModal,
+    openComicEntry: (entry: ComicEntryLike) => void openComicViewer(entry),
+    closeComicViewer,
+    openImageOcrModal: () => openImageOcrModal({ onToast: (m) => appState?.showToast(m) }),
+    closeImageOcrModal,
+    ocrPdfPage,
     openLineColorModal,
     openLetterColorModal,
     openDiyThemeModal: () => openDiyThemeModal({ onToast: (msg) => appState?.showToast(msg) }),
@@ -5692,6 +5734,7 @@ export function initNexusQuickHub(): void {
       reloadPodcastModeCache();
       reloadIntroOutroCache();
       reloadMoodRatingsCache();
+      reloadComicCache();
       videoFavorites = loadJsonSet(VIDEO_FAVS_KEY);
       videoFavoritesMeta = loadVideoFavsMeta();
       videoHistory = loadVideoHistory();

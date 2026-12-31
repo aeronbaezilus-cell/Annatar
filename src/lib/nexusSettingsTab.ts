@@ -69,6 +69,8 @@ export interface SettingsTabActions {
   openMoodRatings?: () => void;
   openQueueSnapshots?: () => void;
   openTimeCapsule?: () => void;
+  openComicReader?: () => void;
+  openImageOcr?: () => void;
 }
 
 const STYLE_ID = 'nexus-settings-tab-styles';
@@ -2137,6 +2139,30 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       modalOnly: true,
       run: () => {
         if (actions?.openTimeCapsule) actions.openTimeCapsule();
+      },
+    },
+    {
+      id: 'comic-reader',
+      title: 'Comic & Manga Reader (.CBZ / .PDF)',
+      sub: 'Webtoon continuous scroll, RTL Manga & 2-page comic spreads',
+      badge: 'Comic',
+      icon: 'tools',
+      keywords: 'comic manga cbz zip cbr pdf webtoon scroll rtl spread reader marvel',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openComicReader) actions.openComicReader();
+      },
+    },
+    {
+      id: 'image-ocr',
+      title: 'Image Text Reader (OCR)',
+      sub: 'Scan text from comic speech bubbles, screenshots & photos to read aloud',
+      badge: 'OCR',
+      icon: 'tools',
+      keywords: 'image text reader ocr scan comic bubbles manga screenshot photo read aloud speech voice',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openImageOcr) actions.openImageOcr();
       },
     },
     {
