@@ -265,6 +265,35 @@ import {
   setStorageAndQueueDeps,
   shouldSkipShortTrack,
 } from './nexusStorageAndQueue';
+import {
+  closeSpatialBalanceModal,
+  getFocusNoiseState,
+  getSpatialBalanceLabel,
+  getSpatialBalanceState,
+  isSpatialBalanceActive,
+  mountSpatialBalanceSettingsCard,
+  openSpatialBalanceModal,
+  reloadSpatialBalanceCache,
+  setFocusNoise,
+  setSpatialBalanceState,
+  stopFocusNoise,
+  syncSpatialBalanceAudio,
+} from './nexusSpatialBalance';
+import {
+  closeBatchTagCleanerModal,
+  openBatchTagCleanerModal,
+  setBatchTagCleanerDeps,
+} from './nexusBatchTagCleaner';
+import {
+  closePlaylistShareModal,
+  openPlaylistShareModal,
+  setPlaylistShareDeps,
+} from './nexusPlaylistShare';
+import {
+  closeStreaksModal,
+  openStreaksModal,
+  setStreaksDeps,
+} from './nexusStreaks';
 
 export type HubSectionId =
   | 'video'
@@ -4430,6 +4459,8 @@ function syncAppState(snapshot: HubAppSnapshot): void {
       mountCrossfadeSettingsCard(el, (m) => appState?.showToast(m)),
     mountVolumeLevelerCard: (el) => mountVolumeLevelerSettingsCard(el),
     mountSmartQueueCard: (el) => mountSmartQueueSettingsCard(el),
+    mountSpatialBalanceCard: (el) =>
+      mountSpatialBalanceSettingsCard(el, (m) => appState?.showToast(m)),
     mountSongResumeCard: (el) => mountSongResumeSettingsCard(el),
     mountAutoBackupCard: (el) => mountAutoBackupSettingsCard(el),
     softRefresh: () => {
@@ -4452,6 +4483,10 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     openLyricsStudio: () => openLyricsStudioModal(),
     openStorageBreakdown: () => openStorageBreakdownModal(),
     openSmartQueue: () => openSmartQueueModal(),
+    openSpatialBalance: () => openSpatialBalanceModal((m) => appState?.showToast(m)),
+    openBatchTagCleaner: () => openBatchTagCleanerModal(),
+    openPlaylistShare: () => openPlaylistShareModal(),
+    openStreaks: () => openStreaksModal(),
   });
 
   setAudioTrimmerDeps({
@@ -4539,6 +4574,33 @@ function syncAppState(snapshot: HubAppSnapshot): void {
   });
 
   syncVolumeLevelerAudio(false);
+  syncSpatialBalanceAudio(false);
+
+  setBatchTagCleanerDeps({
+    getAudioEntries: () => appState?.audioEntries || [],
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    updateTrackMeta: (id, patch) =>
+      (window as any).__NEXUS_AUDIO_PLAYER_CONTROLS__?.updateTrackMeta?.(id, patch),
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
+
+  setPlaylistShareDeps({
+    getPlaylists: () => appState?.playlists || [],
+    getAudioEntries: () => appState?.audioEntries || [],
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    createPlaylistWithTracks: (name: string, trackIds: string[]) => {
+      appState?.createPlaylistWithTracks(name, trackIds);
+      refreshAllUI();
+    },
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
+
+  setStreaksDeps({
+    getAudioEntries: () => appState?.audioEntries || [],
+    getVideoEntries: () => getVideoEntriesVisible(),
+    getTrackMetaMap: () => appState?.trackMetaMap || {},
+    showToast: (msg: string) => appState?.showToast(msg),
+  });
 
   initNexusFileOpener({
     openPdf: (entry: HubFileEntry) => {
@@ -4817,6 +4879,12 @@ function openToolsDrawer(): void {
     openSmartQueue: () => openSmartQueueModal(),
     getSmartQueueLabel: () => getShortClipLabel(),
     isSmartQueueOn: () => isShortClipFilterOn(),
+    openSpatialBalance: () => openSpatialBalanceModal((m) => appState?.showToast(m)),
+    getSpatialBalanceLabel: () => getSpatialBalanceLabel(),
+    isSpatialBalanceOn: () => isSpatialBalanceActive(),
+    openBatchTagCleaner: () => openBatchTagCleanerModal(),
+    openPlaylistShare: () => openPlaylistShareModal(),
+    openStreaks: () => openStreaksModal(),
     openCyberEq: () =>
       openCyberEqModal({
         onToast: (m: string) => appState?.showToast(m),
@@ -5203,6 +5271,8 @@ export function initNexusQuickHub(): void {
       mountCrossfadeSettingsCard(el, (m) => appState?.showToast(m)),
     mountVolumeLevelerSettingsCard: (el: HTMLElement | null) => mountVolumeLevelerSettingsCard(el),
     mountSmartQueueSettingsCard: (el: HTMLElement | null) => mountSmartQueueSettingsCard(el),
+    mountSpatialBalanceSettingsCard: (el: HTMLElement | null) =>
+      mountSpatialBalanceSettingsCard(el, (m) => appState?.showToast(m)),
     openClockModal,
     openAlarmModal,
     closeAlarmModal,
@@ -5246,6 +5316,22 @@ export function initNexusQuickHub(): void {
     setSmartQueueRule,
     getShortClipLabel,
     isShortClipFilterOn,
+    openSpatialBalanceModal: () => openSpatialBalanceModal((m) => appState?.showToast(m)),
+    closeSpatialBalanceModal,
+    getSpatialBalanceState,
+    setSpatialBalanceState,
+    getSpatialBalanceLabel,
+    isSpatialBalanceActive,
+    syncSpatialBalanceAudio,
+    setFocusNoise,
+    getFocusNoiseState,
+    stopFocusNoise,
+    openBatchTagCleanerModal,
+    closeBatchTagCleanerModal,
+    openPlaylistShareModal,
+    closePlaylistShareModal,
+    openStreaksModal,
+    closeStreaksModal,
     openLineColorModal,
     openLetterColorModal,
     openDiyThemeModal: () => openDiyThemeModal({ onToast: (msg) => appState?.showToast(msg) }),
@@ -5453,6 +5539,7 @@ export function initNexusQuickHub(): void {
       reloadBookmarksCache();
       reloadVolumeLevelerCache();
       reloadSmartQueueCache();
+      reloadSpatialBalanceCache();
       videoFavorites = loadJsonSet(VIDEO_FAVS_KEY);
       videoFavoritesMeta = loadVideoFavsMeta();
       videoHistory = loadVideoHistory();

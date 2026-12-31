@@ -19,6 +19,8 @@ interface AudioReverbGraph {
   compressor: DynamicsCompressorNode | null;
   levelerGain: GainNode | null;
   analyser: AnalyserNode | null;
+  outBus: GainNode | null;
+  panner: StereoPannerNode | null;
   dryGain: GainNode;
   wetGain: GainNode;
   convolver: ConvolverNode | null;
@@ -37,6 +39,11 @@ let pendingLeveler = {
   attack: 0.008,
   release: 0.22,
   makeupGain: 1,
+};
+let pendingSpatial = {
+  enabled: false,
+  pan: 0,
+  mono: false,
 };
 
 const STORAGE_KEY = 'nexus_slowed_reverb_v1';
@@ -238,12 +245,34 @@ function ensureAudioGraph(el: HTMLAudioElement): AudioReverbGraph | null {
       analyser = null;
     }
 
+    // Output bus with optional mono downmix + stereo panner
+    let outBus: GainNode | null = null;
+    let panner: StereoPannerNode | null = null;
+    try {
+      outBus = ctx.createGain();
+      outBus.channelCount = pendingSpatial.enabled && pendingSpatial.mono ? 1 : 2;
+      outBus.channelCountMode = pendingSpatial.enabled && pendingSpatial.mono ? 'explicit' : 'max';
+      if (typeof ctx.createStereoPanner === 'function') {
+        panner = ctx.createStereoPanner();
+        panner.pan.value = pendingSpatial.enabled ? pendingSpatial.pan : 0;
+        outBus.connect(panner);
+        panner.connect(ctx.destination);
+      } else {
+        outBus.connect(ctx.destination);
+      }
+    } catch {
+      outBus = null;
+      panner = null;
+    }
+
+    const finalDest: AudioNode = outBus || ctx.destination;
+
     const dryGain = ctx.createGain();
     const wetGain = ctx.createGain();
     dryGain.gain.value = 1;
     wetGain.gain.value = 0;
     chainEnd.connect(dryGain);
-    dryGain.connect(ctx.destination);
+    dryGain.connect(finalDest);
 
     let convolver: ConvolverNode | null = null;
     let lowpass: BiquadFilterNode | null = null;
@@ -257,7 +286,7 @@ function ensureAudioGraph(el: HTMLAudioElement): AudioReverbGraph | null {
       chainEnd.connect(convolver);
       convolver.connect(lowpass);
       lowpass.connect(wetGain);
-      wetGain.connect(ctx.destination);
+      wetGain.connect(finalDest);
     } catch {
       convolver = null;
       lowpass = null;
@@ -270,6 +299,8 @@ function ensureAudioGraph(el: HTMLAudioElement): AudioReverbGraph | null {
       compressor,
       levelerGain,
       analyser,
+      outBus,
+      panner,
       dryGain,
       wetGain,
       convolver,
@@ -350,7 +381,8 @@ export function applySlowedReverbToAudioElement(
       audioGraphMap.has(el) ||
       (st.enabled && st.reverb > 0) ||
       pendingEqEnabled ||
-      pendingLeveler.enabled;
+      pendingLeveler.enabled ||
+      pendingSpatial.enabled;
     if (needGraph) {
       const graph = ensureAudioGraph(el);
       if (graph) {
@@ -373,6 +405,7 @@ export function applySlowedReverbToAudioElement(
           }
         });
         syncGraphLeveler(graph);
+        syncGraphSpatial(graph);
       }
     }
   }
@@ -445,6 +478,48 @@ export function getSharedCompressorReductionDb(): number {
   if (!graph?.compressor) return 0;
   const r = Number(graph.compressor.reduction);
   return Number.isFinite(r) ? r : 0;
+}
+
+function syncGraphSpatial(graph: AudioReverbGraph): void {
+  const now = graph.ctx.currentTime;
+  if (graph.outBus) {
+    try {
+      const useMono = pendingSpatial.enabled && pendingSpatial.mono;
+      graph.outBus.channelCount = useMono ? 1 : 2;
+      graph.outBus.channelCountMode = useMono ? 'explicit' : 'max';
+    } catch {
+      // ignore channelCount restrictions on some webviews
+    }
+  }
+  if (graph.panner) {
+    const val = pendingSpatial.enabled ? pendingSpatial.pan : 0;
+    try {
+      graph.panner.pan.setTargetAtTime(val, now, 0.025);
+    } catch {
+      graph.panner.pan.value = val;
+    }
+  }
+}
+
+export function applySpatialToSharedAudioGraph(
+  cfg: { enabled: boolean; pan: number; mono: boolean },
+  forceInit = false,
+): boolean {
+  pendingSpatial = {
+    enabled: Boolean(cfg.enabled),
+    pan: clamp(cfg.pan, -1, 1, 0),
+    mono: Boolean(cfg.mono),
+  };
+  const el = getActiveAudioElement();
+  if (!el) return false;
+  if (!audioGraphMap.has(el) && !pendingSpatial.enabled && !forceInit) return false;
+  const graph = ensureAudioGraph(el);
+  if (!graph) return false;
+  if (graph.ctx.state === 'suspended' && !el.paused) {
+    graph.ctx.resume().catch(() => {});
+  }
+  syncGraphSpatial(graph);
+  return true;
 }
 
 function injectStyles(): void {

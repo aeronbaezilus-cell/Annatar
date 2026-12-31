@@ -44,6 +44,7 @@ export interface SettingsTabActions {
   mountCrossfadeCard?: (el: HTMLElement | null) => void;
   mountVolumeLevelerCard?: (el: HTMLElement | null) => void;
   mountSmartQueueCard?: (el: HTMLElement | null) => void;
+  mountSpatialBalanceCard?: (el: HTMLElement | null) => void;
   mountSongResumeCard?: (el: HTMLElement | null) => void;
   mountAutoBackupCard?: (el: HTMLElement | null) => void;
   softRefresh: () => void;
@@ -58,6 +59,10 @@ export interface SettingsTabActions {
   openLyricsStudio?: () => void;
   openStorageBreakdown?: () => void;
   openSmartQueue?: () => void;
+  openSpatialBalance?: () => void;
+  openBatchTagCleaner?: () => void;
+  openPlaylistShare?: () => void;
+  openStreaks?: () => void;
 }
 
 const STYLE_ID = 'nexus-settings-tab-styles';
@@ -1848,6 +1853,10 @@ const SETTING_ALIAS_RULES: SettingAliasRule[] = [
   { match: ['synced lyrics', 'lrc'], aliases: 'lrc karaoke synced lyrics tap sync timestamps import export edit' },
   { match: ['storage breakdown', 'heavy'], aliases: 'storage breakdown folder size heavy largest files cleanup space gb mb' },
   { match: ['short-clip', 'queue rules'], aliases: 'short clip auto skip queue snapshot save load voice notes' },
+  { match: ['mono downmix', 'balance'], aliases: 'mono single earbud left right stereo balance 8d orbit rain brown noise wind focus' },
+  { match: ['batch tag', 'title cleaner'], aliases: 'batch tag filename cleaner strip official video unknown artist album' },
+  { match: ['playlist poster', 'm3u'], aliases: 'playlist poster png card share m3u m3u8 import export mixtape' },
+  { match: ['streaks', 'milestones'], aliases: 'streaks heatmap daily goal listening badges achievements stats' },
   { match: ['remember song position'], aliases: 'resume timestamp position remember where left off progress bookmark minutes' },
   { match: ['auto-backup'], aliases: 'auto backup notify reminder days schedule automatic save notification alert' },
   { match: ['lock-screen'], aliases: 'lock screen wallpaper swipe controls above lockscreen notification' },
@@ -2014,6 +2023,54 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       modalOnly: true,
       run: () => {
         if (actions?.openSmartQueue) actions.openSmartQueue();
+      },
+    },
+    {
+      id: 'spatial-balance',
+      title: 'Mono Downmix, L/R Balance & Focus Sounds',
+      sub: '1-earbud mono mode, stereo pan, 8D orbit & rain/brown noise',
+      badge: 'Stereo',
+      icon: 'music',
+      keywords: 'mono downmix earbud left right balance 8d orbit pan rain brown noise wind focus sleep',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openSpatialBalance) actions.openSpatialBalance();
+      },
+    },
+    {
+      id: 'batch-tag-cleaner',
+      title: 'Batch Tag & Filename Cleaner',
+      sub: 'Strip [Official Video] junk, split Artist – Title & tag folders',
+      badge: 'Tags',
+      icon: 'tools',
+      keywords: 'batch tag filename cleaner strip official video unknown artist album split metadata',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openBatchTagCleaner) actions.openBatchTagCleaner();
+      },
+    },
+    {
+      id: 'playlist-share',
+      title: 'Playlist Poster & .M3U Import/Export',
+      sub: 'Render high-res Gallery poster PNGs or move .m3u playlists',
+      badge: 'M3U',
+      icon: 'spark',
+      keywords: 'playlist poster png card share m3u m3u8 import export mixtape artwork',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openPlaylistShare) actions.openPlaylistShare();
+      },
+    },
+    {
+      id: 'listening-streaks',
+      title: 'Listening Streaks & Milestones',
+      sub: '28-day heatmap, daily listening goal & unlockable badges',
+      badge: 'Streak',
+      icon: 'spark',
+      keywords: 'streaks heatmap daily goal listening badges achievements milestones',
+      modalOnly: true,
+      run: () => {
+        if (actions?.openStreaks) actions.openStreaks();
       },
     },
     {
@@ -2996,6 +3053,7 @@ export function mountSettingsTab(host: HTMLElement | null): void {
           <div data-nxset-mount="crossfade"></div>
           <div data-nxset-mount="leveler"></div>
           <div data-nxset-mount="smartqueue"></div>
+          <div data-nxset-mount="spatialbal"></div>
           <div data-nxset-mount="bg"></div>
           <div data-nxset-mount="bluetooth"></div>
           <div data-nxset-mount="resume"></div>
@@ -3066,6 +3124,7 @@ export function mountSettingsTab(host: HTMLElement | null): void {
   const crossfadeSlot = host.querySelector('[data-nxset-mount="crossfade"]') as HTMLElement | null;
   const levelerSlot = host.querySelector('[data-nxset-mount="leveler"]') as HTMLElement | null;
   const smartQueueSlot = host.querySelector('[data-nxset-mount="smartqueue"]') as HTMLElement | null;
+  const spatialBalSlot = host.querySelector('[data-nxset-mount="spatialbal"]') as HTMLElement | null;
   const bgSlot = host.querySelector('[data-nxset-mount="bg"]') as HTMLElement | null;
   const btSlot = host.querySelector('[data-nxset-mount="bluetooth"]') as HTMLElement | null;
   const resumeSlot = host.querySelector('[data-nxset-mount="resume"]') as HTMLElement | null;
@@ -3076,6 +3135,7 @@ export function mountSettingsTab(host: HTMLElement | null): void {
     actions?.mountCrossfadeCard?.(crossfadeSlot);
     actions?.mountVolumeLevelerCard?.(levelerSlot);
     actions?.mountSmartQueueCard?.(smartQueueSlot);
+    actions?.mountSpatialBalanceCard?.(spatialBalSlot);
     actions?.mountBackgroundCard?.(bgSlot);
     actions?.mountBluetoothCard?.(btSlot);
     actions?.mountSongResumeCard?.(resumeSlot);
@@ -3223,6 +3283,7 @@ function classifySettingElement(el: HTMLElement): { folder: SettingsFolderId; or
   if (el.getAttribute('data-nxcf-settings-card') === '1' || el.querySelector('[data-nxcf-settings-card]') || txt.includes('crossfade')) return { folder: 'playback', order: 25 };
   if (el.getAttribute('data-nxvl-settings-card') === '1' || el.querySelector('[data-nxvl-settings-card]') || txt.includes('auto volume leveling')) return { folder: 'playback', order: 25.3 };
   if (el.getAttribute('data-nxsq-settings-card') === '1' || el.querySelector('[data-nxsq-settings-card]') || txt.includes('short-clip auto-skip')) return { folder: 'playback', order: 25.6 };
+  if (el.getAttribute('data-nxsb-settings-card') === '1' || el.querySelector('[data-nxsb-settings-card]') || txt.includes('mono downmix')) return { folder: 'playback', order: 25.8 };
   if (txt.includes('keep playing') || txt.includes('clear all')) return { folder: 'playback', order: 26 };
   if (txt.includes('bluetooth playback') || txt.includes('bluetooth connects')) return { folder: 'playback', order: 27 };
   if (el.getAttribute('data-nxalm-settings-card') === '1' || el.querySelector('[data-nxalm-settings-card]') || txt.includes('music alarms')) return { folder: 'playback', order: 28 };

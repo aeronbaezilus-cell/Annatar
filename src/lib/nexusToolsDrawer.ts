@@ -26,6 +26,12 @@ export interface ToolsDrawerActions {
   openSmartQueue?: () => void;
   getSmartQueueLabel?: () => string;
   isSmartQueueOn?: () => boolean;
+  openSpatialBalance?: () => void;
+  getSpatialBalanceLabel?: () => string;
+  isSpatialBalanceOn?: () => boolean;
+  openBatchTagCleaner?: () => void;
+  openPlaylistShare?: () => void;
+  openStreaks?: () => void;
   openCyberEq?: () => void;
   getCyberEqLabel?: () => string;
   isCyberEqOn?: () => boolean;
@@ -65,6 +71,10 @@ const ICONS = {
   lyrics: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h12"/><path d="M4 18h8"/><circle cx="18" cy="17" r="2.5"/><path d="M20.5 17V10l-3 1"/></svg>`,
   storage: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>`,
   queue: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`,
+  balance: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>`,
+  tag: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
+  poster: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`,
+  flame: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`,
 };
 
 function injectStyles(): void {
@@ -352,6 +362,8 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
     const vlLbl = actions.getVolumeLevelerLabel ? actions.getVolumeLevelerLabel() : 'Off';
     const sqOn = actions.isSmartQueueOn ? actions.isSmartQueueOn() : false;
     const sqLbl = actions.getSmartQueueLabel ? actions.getSmartQueueLabel() : 'Off';
+    const sbOn = actions.isSpatialBalanceOn ? actions.isSpatialBalanceOn() : false;
+    const sbLbl = actions.getSpatialBalanceLabel ? actions.getSpatialBalanceLabel() : 'Stereo';
     const hwOn = actions.getHwDecodeEnabled();
 
     sheet.innerHTML = `
@@ -486,6 +498,16 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
               </span>
               <span class="nxtd-badge ${sqOn ? 'is-on' : ''}">${sqLbl}</span>
             </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="spatialbal">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-sky">${ICONS.balance}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Mono, Balance &amp; Focus Sounds</div>
+                  <div class="nxtd-desc">1-earbud mono, L/R balance, 8D pan &amp; rain noise</div>
+                </span>
+              </span>
+              <span class="nxtd-badge ${sbOn ? 'is-on' : ''}">${sbLbl}</span>
+            </button>
             <button type="button" class="nxtd-row-btn" data-nxtd="slowed">
               <span class="nxtd-row-left">
                 <span class="nxtd-ic-box nxtd-ic-violet">${ICONS.music}</span>
@@ -542,6 +564,26 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
               </span>
               <span class="nxtd-badge">Scan</span>
             </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="tagclean">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-sky">${ICONS.tag}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Batch Tag &amp; Title Cleaner</div>
+                  <div class="nxtd-desc">Strip [Official Video] junk &amp; auto-split Artist/Title</div>
+                </span>
+              </span>
+              <span class="nxtd-badge">Clean</span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="plshare">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-violet">${ICONS.poster}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Playlist Poster &amp; .M3U</div>
+                  <div class="nxtd-desc">Make shareable poster cards or import/export .m3u</div>
+                </span>
+              </span>
+              <span class="nxtd-badge">PNG/M3U</span>
+            </button>
             <button type="button" class="nxtd-row-btn" data-nxtd="storage">
               <span class="nxtd-row-left">
                 <span class="nxtd-ic-box nxtd-ic-amber">${ICONS.storage}</span>
@@ -551,6 +593,16 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
                 </span>
               </span>
               <span class="nxtd-badge">Size</span>
+            </button>
+            <button type="button" class="nxtd-row-btn" data-nxtd="streaks">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-emerald">${ICONS.flame}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Streaks &amp; Milestones</div>
+                  <div class="nxtd-desc">28-day listening heatmap, goals &amp; badges</div>
+                </span>
+              </span>
+              <span class="nxtd-badge">Streak</span>
             </button>
             <button type="button" class="nxtd-row-btn" data-nxtd="soty">
               <span class="nxtd-row-left">
@@ -609,6 +661,7 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
     run('[data-nxtd="leveler"]', () => actions.openVolumeLeveler?.());
     run('[data-nxtd="lyrics"]', () => actions.openLyricsStudio?.());
     run('[data-nxtd="smartqueue"]', () => actions.openSmartQueue?.());
+    run('[data-nxtd="spatialbal"]', () => actions.openSpatialBalance?.());
     run('[data-nxtd="cybereq"]', () => actions.openCyberEq?.());
     run('[data-nxtd="slowed"]', () => actions.openSlowedReverb());
     run('[data-nxtd="hw"]', () => {
@@ -618,7 +671,10 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
     run('[data-nxtd="freemem"]', () => actions.freeMemory());
     run('[data-nxtd="smartpl"]', () => actions.openSmartPlaylists?.());
     run('[data-nxtd="dups"]', () => actions.openDuplicateCleaner?.());
+    run('[data-nxtd="tagclean"]', () => actions.openBatchTagCleaner?.());
+    run('[data-nxtd="plshare"]', () => actions.openPlaylistShare?.());
     run('[data-nxtd="storage"]', () => actions.openStorageBreakdown?.());
+    run('[data-nxtd="streaks"]', () => actions.openStreaks?.());
     run('[data-nxtd="soty"]', () => actions.openSongsOfYear());
     run('[data-nxtd="stats"]', () => actions.openLibraryStats());
     run('[data-nxtd="recap"]', () => actions.openMonthlyRecap());
