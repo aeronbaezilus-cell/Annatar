@@ -6880,9 +6880,18 @@ ${nxCp('.nx-np-pchk[data-added="true"]', 'background:var(--cp-y);border-color:va
   const __nxPdfVoiceOrig =
     'let i=await ZE(v,e);if(!i){B(`idle`),ge(``),me(`Page ${e} has no selectable text to read aloud.`);return}';
   const __nxPdfVoicePatch =
-    'let i=await ZE(v,e);if(!i){if(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.ocrPdfPage){ge(`Scanning image text on page ${e}…`);let __ac=new AbortController;xe.current=__ac;try{let __ocrRes=await window.__NEXUS_HUB__.ocrPdfPage(v,e,{cacheKey:`pdf:${t.id}:p${e}`,signal:__ac.signal});if(xe.current===__ac)xe.current=null;if(__ac.signal.aborted)return;i=(__ocrRes&&__ocrRes.text)||``}catch(__oe){if(xe.current===__ac)xe.current=null;if(__ac.signal.aborted)return;B(`idle`),ge(``),me((__oe&&__oe.message)||`Page ${e} has no readable text.`);return}}if(!i){B(`idle`),ge(``),me(`Page ${e} has no selectable text to read aloud.`);return}}';
+    'let i=await ZE(v,e);if(!i){if(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.ocrPdfPage){ge(`Scanning image text on page ${e}…`);let __ac=new AbortController;xe.current=__ac;try{let __ocrRes=await window.__NEXUS_HUB__.ocrPdfPage(v,e,{cacheKey:`pdf:${t.id}:p${e}`,signal:__ac.signal,onProgress:m=>{try{__ac.signal.aborted||ge(m)}catch{}}});if(xe.current===__ac)xe.current=null;if(__ac.signal.aborted)return;i=(__ocrRes&&__ocrRes.text)||``}catch(__oe){if(xe.current===__ac)xe.current=null;if(__ac.signal.aborted)return;B(`idle`),ge(``),me((__oe&&__oe.message)||`Page ${e} has no readable text.`);return}}if(!i){B(`idle`),ge(``),me(`Page ${e} has no selectable text to read aloud.`);return}}';
   if (!html.includes(__nxPdfVoiceOrig)) throw new Error('Missing Step 103 PDF voice OCR anchor');
   html = html.replace(__nxPdfVoiceOrig, __nxPdfVoicePatch);
+
+  // Step 104: Expose native Capacitor / device TTS helper (_T / mT) for Image & Comic Text Reader
+  const __nxNativeTtsOrig =
+    'async function mT(){if(Qw+=1,eT())try{await Xw.stop()}catch{}if(typeof window<`u`&&`speechSynthesis`in window)try{window.speechSynthesis.cancel()}catch{}}';
+  const __nxNativeTtsPatch =
+    __nxNativeTtsOrig +
+    ';if(typeof window<`u`)window.__NEXUS_NATIVE_TTS__={speak:_T,stop:mT,isNative:eT};';
+  if (!html.includes(__nxNativeTtsOrig)) throw new Error('Missing Step 104 native TTS anchor');
+  html = html.replace(__nxNativeTtsOrig, __nxNativeTtsPatch);
 
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
