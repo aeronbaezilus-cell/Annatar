@@ -1853,6 +1853,19 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
   const openHub = () => (window as any).__NEXUS_HUB__;
   return [
     {
+      id: 'cyber-eq',
+      title: 'Cyber Equalizer & Spectrum',
+      sub: 'Live frequency bars, presets & 5-band audio tuning',
+      badge: 'EQ',
+      icon: 'music',
+      keywords: 'cyber equalizer eq spectrum visualizer bars wave mirror preset bass synthwave night city vocal club cinema 5 band frequency audio',
+      modalOnly: true,
+      run: () => {
+        const hub = openHub();
+        if (hub?.openCyberEqModal) hub.openCyberEqModal({ onToast: actions?.showToast });
+      },
+    },
+    {
       id: 'slowed-reverb',
       title: 'Slowed + Reverb',
       sub: 'Speed, pitch, echo, bass & dreamy reverb controls',
@@ -2797,6 +2810,7 @@ export function mountSettingsTab(host: HTMLElement | null): void {
           <button type="button" class="nxset-mini-btn emerald" data-act="export-backup">${ICONS.download}<span>Export Backup</span></button>
           <button type="button" class="nxset-mini-btn amber" data-act="restore-backup">${ICONS.upload}<span>Restore Backup</span></button>
         </div>
+        <p style="margin:2px 2px 6px;font-size:11px;color:#8e95a8;">Backups include playlists, tracks, PDFs, notes, to-dos, folders, EQ &amp; themes.</p>
 
         <button type="button" class="nxset-row" data-act="offline-html">
           <span class="nxset-row-left">
@@ -2933,8 +2947,8 @@ const SETTINGS_FOLDER_DEFS: SettingsFolderDef[] = [
   {
     id: 'playback',
     title: 'Playback & Audio',
-    sub: 'Speed, repeat, sleep timer, ambience & resume',
-    keywords: 'playback audio speed shuffle repeat remember song position resume sleep timer ambience ambient rain loop background clear all keep playing',
+    sub: 'Equalizer, slowed+reverb, speed, sleep timer & resume',
+    keywords: 'playback audio equalizer eq spectrum cyber bass synthwave slowed reverb speed shuffle repeat remember song position resume sleep timer ambience ambient rain loop background clear all keep playing',
     icon: 'music',
     headerOrder: 20,
   },
@@ -2965,8 +2979,8 @@ const SETTINGS_FOLDER_DEFS: SettingsFolderDef[] = [
   {
     id: 'storage',
     title: 'Storage, Security & Backup',
-    sub: 'Permissions, folder vault, data saver & backups',
-    keywords: 'storage permissions all files security gesture lock pin vault folder flexible data saver auto backup notify export restore json offline html install',
+    sub: 'Permissions, folder vault, data saver, notes & backups',
+    keywords: 'storage permissions all files security gesture lock pin vault folder flexible data saver auto backup notify export restore json notes todo notepad offline html install',
     icon: 'shield',
     headerOrder: 60,
   },

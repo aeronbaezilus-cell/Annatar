@@ -26,11 +26,7 @@ function main() {
 
   fs.copyFileSync(builtHtml, path.join(wwwDir, 'index.html'));
 
-  // 3. Copy Batman app cover image & manifest into www/ root so offline WebView & notifications can load them directly
-  const batmanCover = path.join(rootDir, 'public/batman-cover.jpg');
-  if (fs.existsSync(batmanCover)) {
-    fs.copyFileSync(batmanCover, path.join(wwwDir, 'batman-cover.jpg'));
-  }
+  // 3. Copy web manifest into www/ root so offline WebView can load it directly
   const webManifest = path.join(rootDir, 'public/manifest.webmanifest');
   if (fs.existsSync(webManifest)) {
     fs.copyFileSync(webManifest, path.join(wwwDir, 'manifest.webmanifest'));

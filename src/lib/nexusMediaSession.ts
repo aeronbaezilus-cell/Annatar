@@ -44,15 +44,14 @@ export function getNativeMediaPlugin(): MediaNotificationPluginLike | null {
   return cap.Plugins.MediaNotification;
 }
 
+const NEUTRAL_COVER_SVG_DATA_URL =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#0b0c10"/><circle cx="256" cy="256" r="176" fill="none" stroke="#272a36" stroke-width="10"/><path d="M220 330V184l118-24v124" fill="none" stroke="#71717a" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/><circle cx="192" cy="334" r="34" fill="#71717a"/><circle cx="310" cy="296" r="34" fill="#71717a"/></svg>',
+  );
+
 function resolveAbsoluteCoverFallback(): string {
-  if (typeof window !== 'undefined' && window.location && window.location.href) {
-    try {
-      return new URL('./batman-cover.jpg', window.location.href).href;
-    } catch {
-      // fallback below
-    }
-  }
-  return './batman-cover.jpg';
+  return NEUTRAL_COVER_SVG_DATA_URL;
 }
 
 const blobArtworkCache = new Map<string, string>();
@@ -104,35 +103,45 @@ async function compressArtworkSrcToDataUrl(src: string): Promise<string | null> 
 
 export async function getDefaultBatmanCoverDataUrl(): Promise<string | null> {
   if (cachedCoverDataUrl) return cachedCoverDataUrl;
-  if (typeof document === 'undefined') return null;
+  if (typeof document === 'undefined') return NEUTRAL_COVER_SVG_DATA_URL;
   if (coverLoadPromise) return coverLoadPromise;
 
   coverLoadPromise = (async () => {
     try {
-      const fallbackUrl = resolveAbsoluteCoverFallback();
-      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-        const el = new Image();
-        el.crossOrigin = 'anonymous';
-        el.onload = () => resolve(el);
-        el.onerror = () => reject(new Error('Cover load failed'));
-        el.src = fallbackUrl;
-      });
-      const size = 512;
+      const size = 256;
       const canvas = document.createElement('canvas');
       canvas.width = size;
       canvas.height = size;
       const ctx = canvas.getContext('2d');
-      if (!ctx) return null;
-      const scale = Math.max(size / (img.naturalWidth || size), size / (img.naturalHeight || size));
-      const drawW = (img.naturalWidth || size) * scale;
-      const drawH = (img.naturalHeight || size) * scale;
-      ctx.fillStyle = '#09090b';
+      if (!ctx) return NEUTRAL_COVER_SVG_DATA_URL;
+      ctx.fillStyle = '#0b0c10';
       ctx.fillRect(0, 0, size, size);
-      ctx.drawImage(img, (size - drawW) / 2, (size - drawH) / 2, drawW, drawH);
-      cachedCoverDataUrl = canvas.toDataURL('image/jpeg', 0.84);
+      ctx.strokeStyle = '#272a36';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(128, 128, 86, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#71717a';
+      ctx.strokeStyle = '#71717a';
+      ctx.lineWidth = 13;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(110, 165);
+      ctx.lineTo(110, 92);
+      ctx.lineTo(168, 80);
+      ctx.lineTo(168, 146);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(96, 167, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(154, 148, 17, 0, Math.PI * 2);
+      ctx.fill();
+      cachedCoverDataUrl = canvas.toDataURL('image/png');
       return cachedCoverDataUrl;
     } catch {
-      return null;
+      return NEUTRAL_COVER_SVG_DATA_URL;
     } finally {
       coverLoadPromise = null;
     }

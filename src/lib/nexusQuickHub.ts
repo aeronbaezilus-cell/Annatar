@@ -168,6 +168,15 @@ import {
   toggleSlowedReverb,
 } from './nexusSlowedReverb';
 import {
+  closeCyberEqModal,
+  getCyberEqLabel,
+  getCyberEqState,
+  isCyberEqEnabled,
+  openCyberEqModal,
+  reloadCyberEqCache,
+  syncCyberEqAudio,
+} from './nexusCyberEq';
+import {
   clearVideoManifest,
   closeRemoveAllVideosModal,
   closeUploadToFolderModal,
@@ -4594,11 +4603,32 @@ function open4kCapture(initialEntry?: HubFileEntry | null): void {
   );
 }
 
+function getNowPlayingEqLabel(): string {
+  try {
+    const curId = localStorage.getItem('symphony_last_track_id_v1') || '';
+    if (!curId) return 'Real-time spectrum & 5-band tuning';
+    const mt = appState?.trackMetaMap?.[curId];
+    const tr = appState?.audioEntries?.find((x) => x.id === curId);
+    const ttl = mt?.title || tr?.name?.replace(/\.[^.]+$/, '') || '';
+    const art = mt?.artist && mt.artist !== '<unknown>' ? mt.artist : '';
+    return [ttl, art].filter(Boolean).join(' · ') || 'Real-time spectrum & 5-band tuning';
+  } catch {
+    return 'Real-time spectrum & 5-band tuning';
+  }
+}
+
 function openToolsDrawer(): void {
   openToolsDrawerUi({
     open4kCapture: () => open4kCapture(),
     openVideoToGif: () => openVideoToGif(),
     openVideoToMp3: () => openVideoToMp3(),
+    openCyberEq: () =>
+      openCyberEqModal({
+        onToast: (m: string) => appState?.showToast(m),
+        getNowPlayingLabel: () => getNowPlayingEqLabel(),
+      }),
+    getCyberEqLabel: () => getCyberEqLabel(),
+    isCyberEqOn: () => isCyberEqEnabled(),
     openSlowedReverb: () =>
       openSlowedReverbModal({ onToast: (m: string) => appState?.showToast(m) }),
     getSlowedReverbLabel: () => {
@@ -4779,6 +4809,7 @@ export function initNexusQuickHub(): void {
   initLineTheme();
   initLetterTheme();
   initDiyTheme();
+  reloadCyberEqCache();
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (hasOpenVideoBatchModal()) {
@@ -5103,6 +5134,16 @@ export function initNexusQuickHub(): void {
     openSlowedReverbModal: (opts?: { onToast?: (m: string) => void }) =>
       openSlowedReverbModal({ onToast: opts?.onToast || ((m: string) => appState?.showToast(m)) }),
     closeSlowedReverbModal,
+    getCyberEqState,
+    getCyberEqLabel,
+    isCyberEqEnabled,
+    syncCyberEqAudio,
+    openCyberEqModal: (opts?: { onToast?: (m: string) => void; getNowPlayingLabel?: () => string }) =>
+      openCyberEqModal({
+        onToast: opts?.onToast || ((m: string) => appState?.showToast(m)),
+        getNowPlayingLabel: opts?.getNowPlayingLabel || (() => getNowPlayingEqLabel()),
+      }),
+    closeCyberEqModal,
     triggerAppReload: () => triggerAppReload((m) => appState?.showToast(m)),
     openUploadToFolderModal: () => openUploadToFolder(),
     openHubFolder,
@@ -5152,6 +5193,12 @@ export function initNexusQuickHub(): void {
       initLineTheme();
       initLetterTheme();
       initDiyTheme();
+      reloadCyberEqCache();
+      try {
+        window.dispatchEvent(new CustomEvent('nexus:notes-restored'));
+      } catch {
+        // ignore
+      }
       refreshAllUI();
       try {
         window.dispatchEvent(new CustomEvent('nexus:video-favs-updated'));

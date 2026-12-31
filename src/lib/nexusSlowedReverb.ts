@@ -15,11 +15,18 @@ export interface SlowedReverbState {
 interface AudioReverbGraph {
   ctx: AudioContext;
   source: MediaElementAudioSourceNode;
+  eqFilters: BiquadFilterNode[];
+  analyser: AnalyserNode | null;
   dryGain: GainNode;
   wetGain: GainNode;
   convolver: ConvolverNode | null;
   lowpass: BiquadFilterNode | null;
 }
+
+const EQ_BAND_FREQS = [60, 230, 910, 3600, 14000];
+let lastAudioElement: HTMLAudioElement | null = null;
+let pendingEqGains: number[] = [0, 0, 0, 0, 0];
+let pendingEqEnabled = false;
 
 const STORAGE_KEY = 'nexus_slowed_reverb_v1';
 const STYLE_ID = 'nexus-slowed-reverb-styles';
@@ -159,6 +166,7 @@ function buildReverbImpulse(ctx: AudioContext, durSec = 2.4, decay = 2.75): Audi
 }
 
 function ensureAudioGraph(el: HTMLAudioElement): AudioReverbGraph | null {
+  lastAudioElement = el;
   const existing = audioGraphMap.get(el);
   if (existing) return existing;
   const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
@@ -166,11 +174,44 @@ function ensureAudioGraph(el: HTMLAudioElement): AudioReverbGraph | null {
   try {
     const ctx: AudioContext = new AudioCtx();
     const source = ctx.createMediaElementSource(el);
+
+    // 5-band EQ filter chain (shared with Cyberpunk Visual Equalizer)
+    const eqFilters: BiquadFilterNode[] = [];
+    let chainEnd: AudioNode = source;
+    try {
+      for (let i = 0; i < EQ_BAND_FREQS.length; i++) {
+        const f = ctx.createBiquadFilter();
+        f.type = i === 0 ? 'lowshelf' : i === EQ_BAND_FREQS.length - 1 ? 'highshelf' : 'peaking';
+        f.frequency.value = EQ_BAND_FREQS[i];
+        f.Q.value = i === 0 || i === EQ_BAND_FREQS.length - 1 ? 0.8 : 1.05;
+        f.gain.value = pendingEqEnabled ? pendingEqGains[i] || 0 : 0;
+        chainEnd.connect(f);
+        chainEnd = f;
+        eqFilters.push(f);
+      }
+    } catch {
+      // keep chainEnd as source if EQ filter creation fails
+    }
+
+    // Shared real-time FFT analyser for live spectrum visualization
+    let analyser: AnalyserNode | null = null;
+    try {
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.78;
+      analyser.minDecibels = -92;
+      analyser.maxDecibels = -18;
+      chainEnd.connect(analyser);
+      chainEnd = analyser;
+    } catch {
+      analyser = null;
+    }
+
     const dryGain = ctx.createGain();
     const wetGain = ctx.createGain();
     dryGain.gain.value = 1;
     wetGain.gain.value = 0;
-    source.connect(dryGain);
+    chainEnd.connect(dryGain);
     dryGain.connect(ctx.destination);
 
     let convolver: ConvolverNode | null = null;
@@ -182,7 +223,7 @@ function ensureAudioGraph(el: HTMLAudioElement): AudioReverbGraph | null {
       lowpass.type = 'lowpass';
       lowpass.frequency.value = 3600;
       lowpass.Q.value = 0.7;
-      source.connect(convolver);
+      chainEnd.connect(convolver);
       convolver.connect(lowpass);
       lowpass.connect(wetGain);
       wetGain.connect(ctx.destination);
@@ -191,12 +232,65 @@ function ensureAudioGraph(el: HTMLAudioElement): AudioReverbGraph | null {
       lowpass = null;
     }
 
-    const graph: AudioReverbGraph = { ctx, source, dryGain, wetGain, convolver, lowpass };
+    const graph: AudioReverbGraph = {
+      ctx,
+      source,
+      eqFilters,
+      analyser,
+      dryGain,
+      wetGain,
+      convolver,
+      lowpass,
+    };
     audioGraphMap.set(el, graph);
     return graph;
   } catch {
     return null;
   }
+}
+
+export function getActiveAudioElement(): HTMLAudioElement | null {
+  if (lastAudioElement && lastAudioElement.isConnected) return lastAudioElement;
+  if (typeof document === 'undefined') return null;
+  const el = document.querySelector('audio') as HTMLAudioElement | null;
+  if (el) lastAudioElement = el;
+  return el;
+}
+
+export function applyEqToSharedAudioGraph(gainsDb: number[], enabled: boolean, forceInit = false): AnalyserNode | null {
+  pendingEqGains = EQ_BAND_FREQS.map((_, i) => clamp(gainsDb[i], -12, 12, 0));
+  pendingEqEnabled = Boolean(enabled);
+  const el = getActiveAudioElement();
+  if (!el) return null;
+  const hasExisting = audioGraphMap.has(el);
+  if (!hasExisting && !pendingEqEnabled && !forceInit) return null;
+  const graph = ensureAudioGraph(el);
+  if (!graph) return null;
+  if (graph.ctx.state === 'suspended' && !el.paused) {
+    graph.ctx.resume().catch(() => {});
+  }
+  const now = graph.ctx.currentTime;
+  graph.eqFilters.forEach((f, idx) => {
+    const target = pendingEqEnabled ? pendingEqGains[idx] || 0 : 0;
+    try {
+      f.gain.setTargetAtTime(target, now, 0.025);
+    } catch {
+      f.gain.value = target;
+    }
+  });
+  return graph.analyser;
+}
+
+export function getSharedAudioAnalyser(forceInit = false): AnalyserNode | null {
+  const el = getActiveAudioElement();
+  if (!el) return null;
+  if (!audioGraphMap.has(el) && !forceInit) return null;
+  const graph = ensureAudioGraph(el);
+  if (!graph) return null;
+  if (graph.ctx.state === 'suspended' && !el.paused) {
+    graph.ctx.resume().catch(() => {});
+  }
+  return graph.analyser;
 }
 
 export function applySlowedReverbToAudioElement(
@@ -219,7 +313,7 @@ export function applySlowedReverbToAudioElement(
       // ignore
     }
 
-    const needGraph = audioGraphMap.has(el) || (st.enabled && st.reverb > 0);
+    const needGraph = audioGraphMap.has(el) || (st.enabled && st.reverb > 0) || pendingEqEnabled;
     if (needGraph) {
       const graph = ensureAudioGraph(el);
       if (graph) {
@@ -233,6 +327,14 @@ export function applySlowedReverbToAudioElement(
         if (graph.lowpass) {
           graph.lowpass.frequency.setTargetAtTime(4800 - wet * 2200, now, 0.04);
         }
+        graph.eqFilters.forEach((f, idx) => {
+          const target = pendingEqEnabled ? pendingEqGains[idx] || 0 : 0;
+          try {
+            f.gain.setTargetAtTime(target, now, 0.025);
+          } catch {
+            f.gain.value = target;
+          }
+        });
       }
     }
   }

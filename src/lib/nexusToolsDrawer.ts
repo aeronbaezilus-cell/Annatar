@@ -9,6 +9,9 @@ export interface ToolsDrawerActions {
   open4kCapture: () => void;
   openVideoToGif: () => void;
   openVideoToMp3: () => void;
+  openCyberEq?: () => void;
+  getCyberEqLabel?: () => string;
+  isCyberEqOn?: () => boolean;
   openSlowedReverb: () => void;
   getSlowedReverbLabel: () => string;
   isSlowedReverbOn: () => boolean;
@@ -35,6 +38,7 @@ const ICONS = {
   stats: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>`,
   cal: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
   bolt: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+  eq: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="20" x2="5" y2="10"/><line x1="10" y1="20" x2="10" y2="4"/><line x1="15" y1="20" x2="15" y2="13"/><line x1="20" y1="20" x2="20" y2="7"/></svg>`,
 };
 
 function injectStyles(): void {
@@ -312,6 +316,8 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
   const render = () => {
     const srOn = actions.isSlowedReverbOn();
     const srLbl = actions.getSlowedReverbLabel();
+    const eqOn = actions.isCyberEqOn ? actions.isCyberEqOn() : false;
+    const eqLbl = actions.getCyberEqLabel ? actions.getCyberEqLabel() : 'OFF';
     const hwOn = actions.getHwDecodeEnabled();
 
     sheet.innerHTML = `
@@ -376,6 +382,16 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
         <div>
           <div class="nxtd-sec-label">Playback &amp; Performance</div>
           <div class="nxtd-list">
+            <button type="button" class="nxtd-row-btn" data-nxtd="cybereq">
+              <span class="nxtd-row-left">
+                <span class="nxtd-ic-box nxtd-ic-sky">${ICONS.eq}</span>
+                <span class="nxtd-row-text">
+                  <div class="nxtd-name">Cyber Equalizer</div>
+                  <div class="nxtd-desc">Spectrum bars, presets &amp; 5-band tuning</div>
+                </span>
+              </span>
+              <span class="nxtd-badge ${eqOn ? 'is-on' : ''}">${eqLbl}</span>
+            </button>
             <button type="button" class="nxtd-row-btn" data-nxtd="slowed">
               <span class="nxtd-row-left">
                 <span class="nxtd-ic-box nxtd-ic-violet">${ICONS.music}</span>
@@ -463,6 +479,7 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
     run('[data-nxtd="gif"]', () => actions.openVideoToGif());
     run('[data-nxtd="mp3"]', () => actions.openVideoToMp3());
     run('[data-nxtd="batch"]', () => actions.openBatchVideoImport());
+    run('[data-nxtd="cybereq"]', () => actions.openCyberEq?.());
     run('[data-nxtd="slowed"]', () => actions.openSlowedReverb());
     run('[data-nxtd="hw"]', () => {
       actions.toggleHwDecode();

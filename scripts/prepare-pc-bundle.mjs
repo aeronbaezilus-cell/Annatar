@@ -58,10 +58,6 @@ function copyFfmpegBundle(destFfmpegDir) {
 }
 
 function copyCommonAssets(targetDir) {
-  const batmanCover = path.join(rootDir, 'public/batman-cover.jpg');
-  if (fs.existsSync(batmanCover)) {
-    fs.copyFileSync(batmanCover, path.join(targetDir, 'batman-cover.jpg'));
-  }
   const webManifest = path.join(rootDir, 'public/manifest.webmanifest');
   if (fs.existsSync(webManifest)) {
     fs.copyFileSync(webManifest, path.join(targetDir, 'manifest.webmanifest'));

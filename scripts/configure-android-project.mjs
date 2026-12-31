@@ -227,9 +227,9 @@ function patchDrawables() {
   const drawableDir = path.join(appResDir, 'drawable');
   fs.mkdirSync(drawableDir, { recursive: true });
 
-  const batmanSrc = path.join(rootDir, 'public/batman-cover.jpg');
-  if (fs.existsSync(batmanSrc)) {
-    fs.copyFileSync(batmanSrc, path.join(drawableDir, 'batman_cover.jpg'));
+  const staleBatman = path.join(drawableDir, 'batman_cover.jpg');
+  if (fs.existsSync(staleBatman)) {
+    fs.rmSync(staleBatman, { force: true });
   }
 
   const vectors = {
@@ -967,22 +967,28 @@ public class MediaNotificationService extends Service {
 
     private void loadDefaultCover() {
         try {
-            int targetSize = getMaxArtworkSize();
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            BitmapFactory.decodeResource(getResources(), R.drawable.batman_cover, bounds);
-            BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
-            decodeOpts.inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, targetSize);
-            if (isLowRamDevice()) {
-                decodeOpts.inPreferredConfig = Bitmap.Config.RGB_565;
-            }
-            Bitmap raw = BitmapFactory.decodeResource(getResources(), R.drawable.batman_cover, decodeOpts);
-            if (raw != null) {
-                defaultCoverBitmap = cropSquareBitmap(raw, targetSize);
-                if (raw != defaultCoverBitmap && !raw.isRecycled()) {
-                    raw.recycle();
-                }
-            }
+            int size = Math.min(256, Math.max(128, getMaxArtworkSize()));
+            Bitmap bmp = Bitmap.createBitmap(size, size, isLowRamDevice() ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(bmp);
+            c.drawColor(android.graphics.Color.rgb(11, 12, 16));
+            android.graphics.Paint ring = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            ring.setStyle(android.graphics.Paint.Style.STROKE);
+            ring.setStrokeWidth(size * 0.022f);
+            ring.setColor(android.graphics.Color.rgb(39, 42, 54));
+            c.drawCircle(size * 0.5f, size * 0.5f, size * 0.34f, ring);
+            android.graphics.Paint note = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            note.setStyle(android.graphics.Paint.Style.STROKE);
+            note.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            note.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            note.setStrokeWidth(size * 0.052f);
+            note.setColor(android.graphics.Color.rgb(113, 113, 122));
+            c.drawLine(size * 0.43f, size * 0.64f, size * 0.43f, size * 0.36f, note);
+            c.drawLine(size * 0.43f, size * 0.36f, size * 0.66f, size * 0.31f, note);
+            c.drawLine(size * 0.66f, size * 0.31f, size * 0.66f, size * 0.57f, note);
+            note.setStyle(android.graphics.Paint.Style.FILL);
+            c.drawCircle(size * 0.375f, size * 0.65f, size * 0.068f, note);
+            c.drawCircle(size * 0.605f, size * 0.58f, size * 0.068f, note);
+            defaultCoverBitmap = bmp;
         } catch (Throwable ignored) {}
     }
 

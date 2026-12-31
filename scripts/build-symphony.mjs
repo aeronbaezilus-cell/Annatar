@@ -383,15 +383,20 @@ async function main() {
   if (!html.includes(vtUpgradesOrig)) throw new Error('Missing vT Backup & App Upgrades anchor');
   html = html.replace(vtUpgradesOrig, vtUpgradesPatch);
 
-  // 26. Set Batman cover image as web favicon, touch icon & OpenGraph cover
-  html = html.split('<link rel="icon" type="image/png" href="./favicon.png" />').join('<link rel="icon" type="image/jpeg" href="./batman-cover.jpg" /><meta property="og:image" content="./batman-cover.jpg" />');
-  html = html.split('<link rel="apple-touch-icon" href="./apple-touch-icon.png" />').join('<link rel="apple-touch-icon" href="./batman-cover.jpg" />');
+  // 26. Use a clean neutral dark music-note SVG icon (no bundled portrait/stock photo)
+  const __nxNeutralSvg =
+    'data:image/svg+xml,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#0b0c10"/><circle cx="256" cy="256" r="176" fill="none" stroke="#272a36" stroke-width="10"/><path d="M220 330V184l118-24v124" fill="none" stroke="#71717a" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/><circle cx="192" cy="334" r="34" fill="#71717a"/><circle cx="310" cy="296" r="34" fill="#71717a"/></svg>',
+    );
+  html = html.split('<link rel="icon" type="image/png" href="./favicon.png" />').join(`<link rel="icon" type="image/svg+xml" href="${__nxNeutralSvg}" />`);
+  html = html.split('<link rel="apple-touch-icon" href="./apple-touch-icon.png" />').join(`<link rel="apple-touch-icon" href="${__nxNeutralSvg}" />`);
 
-  // 27. Replace procedural fallback cover MT(), harden PT() decode & Android Binder/MediaMetadata size limits, and fix async MediaSession artwork race
+  // 27. Replace procedural fallback cover MT() with a clean minimal dark music-note icon (zero bundled portrait photo), harden PT() decode & Android Binder/MediaMetadata size limits, and fix async MediaSession artwork race
   const mtOrig =
     'function MT(){if(jT)return jT;if(typeof document>`u`)return null;try{let e=document.createElement(`canvas`);e.width=512,e.height=512;let t=e.getContext(`2d`);if(!t)return null;let n=t.createLinearGradient(0,0,512,512);n.addColorStop(0,`#1f1932`),n.addColorStop(.55,`#111827`),n.addColorStop(1,`#09090b`),t.fillStyle=n,t.fillRect(0,0,512,512);let r=t.createRadialGradient(256,256,25.6,256,256,225.28);return r.addColorStop(0,`rgba(249, 115, 22, 0.28)`),r.addColorStop(1,`rgba(249, 115, 22, 0)`),t.fillStyle=r,t.fillRect(0,0,512,512),t.fillStyle=`#fde68a`,t.strokeStyle=`#fde68a`,t.lineCap=`round`,t.lineJoin=`round`,t.beginPath(),t.ellipse(214,338,38,28,-.35,0,Math.PI*2),t.fill(),t.lineWidth=22,t.beginPath(),t.moveTo(242,330),t.lineTo(242,162),t.lineTo(324,146),t.lineTo(324,186),t.lineTo(242,202),t.stroke(),jT=e.toDataURL(`image/png`),jT}catch{return null}}';
   const mtPatch =
-    'function MT(){if(jT)return jT;let __kb=window.__KURODECK_VIDEO_BRIDGE__;if(__kb&&__kb.getDefaultCoverDataUrl&&!window.__nxCoverReq){window.__nxCoverReq=!0;__kb.getDefaultCoverDataUrl().then(d=>{if(d)jT=d}).catch(()=>{})}try{return new URL(`./batman-cover.jpg`,window.location.href).href}catch{return`./batman-cover.jpg`}}';
+    `function MT(){if(jT)return jT;jT=\`${__nxNeutralSvg}\`;return jT}`;
   if (!html.includes(mtOrig)) throw new Error('Missing MT hook point');
   html = html.replace(mtOrig, mtPatch);
 
@@ -408,7 +413,7 @@ async function main() {
     'artworkBase64:(d&&d.startsWith(`data:`)?d:l)||void 0,preferHardwareDecoder:!0,isVideo:!!e.isVideo';
   if (!html.includes(ftOrig)) throw new Error('Missing FT artworkBase64 hook point');
   html = html.replace(ftOrig, ftPatch);
-  html = html.split('/pwa-192x192.png').join('./batman-cover.jpg').split('/pwa-512x512.png').join('./batman-cover.jpg');
+  html = html.split('/pwa-192x192.png').join(__nxNeutralSvg).split('/pwa-512x512.png').join(__nxNeutralSvg);
 
   // 27b. Pre-warm PT(coverBlob) on track start and decouple async artwork decode from ce/ue/A cancellations in MediaSession useEffect
   const xrArtOrig =
@@ -6676,6 +6681,91 @@ ${nxCp('.nx-np-pchk[data-added="true"]', 'background:var(--cp-y);border-color:va
   const nMountPatch = 'nxRenderLyrStyleModal(),nxRenderNoteEditor(),(0,$.jsx)(uE,{entry:ni,videoPlaylist:na,';
   if (!html.includes(nMountOrig)) throw new Error('Missing Step 95 modal mount anchor');
   html = html.replace(nMountOrig, nMountPatch);
+
+  // Step 96: Explicit Notes/To-dos/Folders Backup & Live Restore + Cyber Equalizer menu hooks
+  for (const [label, orig, patch] of [
+    [
+      'Step 96 x7 include cyber EQ key',
+      '`nexus_player_notes_v1`,`nexus_player_todos_v1`,`nexus_player_note_folders_v1`]',
+      '`nexus_player_notes_v1`,`nexus_player_todos_v1`,`nexus_player_note_folders_v1`,`nexus_cyber_eq_v1`]',
+    ],
+    [
+      'Step 96 T7 flush pending notes before backup',
+      'async function T7(){let[e,t,n,fb]=',
+      'async function T7(){try{typeof window<`u`&&window.__NX_NOTES__&&window.__NX_NOTES__.flush&&window.__NX_NOTES__.flush()}catch{}let[e,t,n,fb]=',
+    ],
+    [
+      'Step 96 T7 top-level notes, todos & noteFolders payload fields',
+      'let payload={version:1,app:`NEXUS #1`,exportedAt:Date.now(),kv:r,localStorage:a,playlists:e,pdfStates:t,trackMeta:i,libraryManifest:mf};',
+      'let __nxParseArr=raw=>{try{let p=JSON.parse(raw||`[]`);return Array.isArray(p)?p:[]}catch{return[]}},__nxNotesArr=__nxParseArr(a.nexus_player_notes_v1),__nxTodosArr=__nxParseArr(a.nexus_player_todos_v1),__nxNoteFoldersArr=__nxParseArr(a.nexus_player_note_folders_v1);let payload={version:1,app:`NEXUS #1`,exportedAt:Date.now(),kv:r,localStorage:a,playlists:e,pdfStates:t,trackMeta:i,libraryManifest:mf,notes:__nxNotesArr,todos:__nxTodosArr,noteFolders:__nxNoteFoldersArr};',
+    ],
+    [
+      'Step 96 export modal displays notes & to-dos count',
+      '`${fileName} (${kb})${stats?` · ${stats.playlists} playlist(s), ${stats.tracks} track(s), ${stats.pdfs} PDF(s), & all themes/settings`:``}.`',
+      '`${fileName} (${kb})${stats?` · ${stats.playlists} playlist(s), ${stats.tracks} track(s), ${stats.pdfs} PDF(s), ${stats.notes||0} note(s), ${stats.todos||0} to-do(s), & all themes/settings`:``}.`',
+    ],
+    [
+      'Step 96 E7 restore top-level notes, todos & noteFolders + return counts',
+      'if(Array.isArray(n.libraryManifest)&&typeof window<`u`&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.hydrateVideoFavoritesFromManifest)try{window.__NEXUS_HUB__.hydrateVideoFavoritesFromManifest(n.libraryManifest)}catch{}return{playlistsRestored:r,tracksRestored:a,pdfsRestored:i}}',
+      'let __nr=0,__tr=0;if(typeof localStorage<`u`){if(Array.isArray(n.notes)){try{if(n.notes.length>0||!localStorage.getItem(`nexus_player_notes_v1`))localStorage.setItem(`nexus_player_notes_v1`,JSON.stringify(n.notes))}catch{}}if(Array.isArray(n.todos)){try{if(n.todos.length>0||!localStorage.getItem(`nexus_player_todos_v1`))localStorage.setItem(`nexus_player_todos_v1`,JSON.stringify(n.todos))}catch{}}if(Array.isArray(n.noteFolders)){try{if(n.noteFolders.length>0||!localStorage.getItem(`nexus_player_note_folders_v1`))localStorage.setItem(`nexus_player_note_folders_v1`,JSON.stringify(n.noteFolders))}catch{}}try{let __pN=JSON.parse(localStorage.getItem(`nexus_player_notes_v1`)||`[]`);__nr=Array.isArray(__pN)?__pN.length:0}catch{}try{let __pT=JSON.parse(localStorage.getItem(`nexus_player_todos_v1`)||`[]`);__tr=Array.isArray(__pT)?__pT.length:0}catch{}}if(Array.isArray(n.libraryManifest)&&typeof window<`u`&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.hydrateVideoFavoritesFromManifest)try{window.__NEXUS_HUB__.hydrateVideoFavoritesFromManifest(n.libraryManifest)}catch{}if(typeof window<`u`)try{window.dispatchEvent(new CustomEvent(`nexus:notes-restored`))}catch{}return{playlistsRestored:r,tracksRestored:a,pdfsRestored:i,notesRestored:__nr,todosRestored:__tr}}',
+    ],
+    [
+      'Step 96 ur stats include notes & to-dos',
+      'stats=parsed?{playlists:Array.isArray(parsed.playlists)?parsed.playlists.length:0,tracks:Array.isArray(parsed.trackMeta)?parsed.trackMeta.length:0,pdfs:Array.isArray(parsed.pdfStates)?parsed.pdfStates.length:0}:null;',
+      'stats=parsed?{playlists:Array.isArray(parsed.playlists)?parsed.playlists.length:0,tracks:Array.isArray(parsed.trackMeta)?parsed.trackMeta.length:0,pdfs:Array.isArray(parsed.pdfStates)?parsed.pdfStates.length:0,notes:Array.isArray(parsed.notes)?parsed.notes.length:0,todos:Array.isArray(parsed.todos)?parsed.todos.length:0}:null;',
+    ],
+    [
+      'Step 96 dr toast includes notes & to-dos',
+      'U(`Restored ${t.playlistsRestored} playlist(s), ${t.tracksRestored} track(s), and ${t.pdfsRestored} PDF state(s)`)',
+      'U(`Restored ${t.playlistsRestored} playlist(s), ${t.tracksRestored} track(s), ${t.pdfsRestored} PDF(s), ${t.notesRestored||0} note(s), and ${t.todosRestored||0} to-do(s)`)',
+    ],
+    [
+      'Step 96 live reload notes/todos/folders on nexus:notes-restored',
+      'nxRenderNotePicker()]})};let nxUpdateLyrStyle=patch=>',
+      'nxRenderNotePicker()]})};(0,L.useEffect)(()=>{let __onNr=()=>{try{let api=window.__NX_NOTES__;if(!api)return;nxSetNotes(api.sortNotes(api.load())),nxSetTodos(api.loadTodos()),nxSetNoteFolders(api.loadFolders())}catch{}};window.addEventListener(`nexus:notes-restored`,__onNr);return()=>window.removeEventListener(`nexus:notes-restored`,__onNr)},[]);let nxUpdateLyrStyle=patch=>',
+    ],
+    [
+      'Step 96 Song player 3-dot menu Cyber Equalizer button',
+      '(0,$.jsx)(`span`,{children:`Add to Clock`})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{Rn(null),window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openSlowedReverbModal&&window.__NEXUS_HUB__.openSlowedReverbModal()}',
+      '(0,$.jsx)(`span`,{children:`Add to Clock`})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{Rn(null),window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openCyberEqModal&&window.__NEXUS_HUB__.openCyberEqModal()},className:`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl px-3 text-sm text-zinc-100 hover:bg-zinc-800`,children:[(0,$.jsxs)(`span`,{className:`flex items-center gap-3`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2.1,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4 text-cyan-400`,children:[(0,$.jsx)(`line`,{x1:5,y1:20,x2:5,y2:10}),(0,$.jsx)(`line`,{x1:10,y1:20,x2:10,y2:4}),(0,$.jsx)(`line`,{x1:15,y1:20,x2:15,y2:13}),(0,$.jsx)(`line`,{x1:20,y1:20,x2:20,y2:7})]}),(0,$.jsx)(`span`,{children:`Cyber Equalizer`})]}),(0,$.jsx)(`span`,{className:`font-mono text-xs ${(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.isCyberEqEnabled&&window.__NEXUS_HUB__.isCyberEqEnabled())?`text-cyan-300 font-semibold`:`text-zinc-400`}`,children:(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.getCyberEqLabel?window.__NEXUS_HUB__.getCyberEqLabel():`OFF`)})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{Rn(null),window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openSlowedReverbModal&&window.__NEXUS_HUB__.openSlowedReverbModal()}',
+    ],
+    [
+      'Step 96 Video player 3-dot menu Cyber Equalizer button',
+      '(0,$.jsx)(`span`,{children:`Equalizer & Volume Boost`})]}),(0,$.jsx)(`span`,{className:`font-mono text-xs text-zinc-400`,children:lE[ce].label})]})',
+      '(0,$.jsx)(`span`,{children:`Equalizer & Volume Boost`})]}),(0,$.jsx)(`span`,{className:`font-mono text-xs text-zinc-400`,children:lE[ce].label})]}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{at(null),window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openCyberEqModal&&window.__NEXUS_HUB__.openCyberEqModal()},className:`flex min-h-[46px] w-full items-center justify-between rounded-xl px-3 text-sm hover:bg-zinc-800`,children:[(0,$.jsxs)(`span`,{className:`flex items-center gap-3`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:2.1,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4 text-cyan-400`,children:[(0,$.jsx)(`line`,{x1:5,y1:20,x2:5,y2:10}),(0,$.jsx)(`line`,{x1:10,y1:20,x2:10,y2:4}),(0,$.jsx)(`line`,{x1:15,y1:20,x2:15,y2:13}),(0,$.jsx)(`line`,{x1:20,y1:20,x2:20,y2:7})]}),(0,$.jsx)(`span`,{children:`Cyber Equalizer`})]}),(0,$.jsx)(`span`,{className:`font-mono text-xs ${(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.isCyberEqEnabled&&window.__NEXUS_HUB__.isCyberEqEnabled())?`text-cyan-300 font-semibold`:`text-zinc-400`}`,children:(window.__NEXUS_HUB__&&window.__NEXUS_HUB__.getCyberEqLabel?window.__NEXUS_HUB__.getCyberEqLabel():`OFF`)})]})',
+    ],
+  ]) {
+    if (!html.includes(orig)) throw new Error('Missing ' + label + ' anchor');
+    html = html.replace(orig, patch);
+  }
+
+  // Step 97: Remove all built-in / non-uploaded pictures from Wallpaper Studio (Song in Background grid & Connected Device Storage gallery)
+  const __nxSibSubOrig =
+    'children:`Put any song\'s cover art—or automatically follow the playing song—behind the player with custom dim, blur & fit above.`';
+  if (html.includes(__nxSibSubOrig)) {
+    html = html.replace(
+      __nxSibSubOrig,
+      'children:`Automatically follow the playing song behind the player, or add your own photo/GIF under Your Saved Wallpapers below.`',
+    );
+  }
+  const __nxSibGridOrig =
+    'p.length>0&&(0,$.jsx)(`div`,{className:`grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5`,children:p.slice(0,20).map(e=>{let n=i[e.id],r=h===`pinned-song`&&t.songTrackId===e.id&&t.scope!==`off`;return(0,$.jsxs)(`button`,{type:`button`,onClick:()=>s({...t,source:`pinned-song`,songTrackId:e.id,scope:t.scope===`off`?`global`:t.scope}),className:`group relative aspect-square overflow-hidden rounded-xl border text-left transition-colors ${r?`border-violet-400 ring-1 ring-violet-400/50`:`border-zinc-800 bg-zinc-900 hover:border-violet-500/60`}`,children:[(n==null?void 0:n.coverUrl)&&(0,$.jsx)(`img`,{loading:`lazy`,decoding:`async`,src:n.coverUrl,alt:n.title,referrerPolicy:`no-referrer`,className:`h-full w-full object-cover`}),(0,$.jsxs)(`div`,{className:`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-2 pt-6`,children:[(0,$.jsx)(`p`,{className:`truncate text-[11px] font-medium text-white`,children:(n==null?void 0:n.title)||e.name}),(0,$.jsx)(`p`,{className:`truncate text-[10px] text-zinc-300`,children:(n==null?void 0:n.artist)||``})]}),r&&(0,$.jsxs)(`span`,{className:`absolute left-1.5 top-1.5 flex items-center gap-1 rounded-md bg-violet-600 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow`,children:[(0,$.jsx)(Te,{className:`h-3 w-3`}),(0,$.jsx)(`span`,{children:`Active`})]})]},e.id)})})';
+  if (!html.includes(__nxSibGridOrig)) throw new Error('Missing Step 97 Song in Background grid anchor');
+  html = html.replace(
+    __nxSibGridOrig,
+    '(0,$.jsxs)(`div`,{className:`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-zinc-700/80 bg-zinc-950/60 px-4 py-3.5`,children:[(0,$.jsx)(`p`,{className:`text-xs text-zinc-400`,children:`Preset pictures removed — only backgrounds you upload are shown below.`}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{var e;return(e=l.current)==null?void 0:e.click()},className:`flex min-h-[38px] items-center gap-2 rounded-xl bg-violet-600 px-3.5 text-xs font-semibold text-white hover:bg-violet-500 transition-colors shrink-0`,children:[(0,$.jsx)(tt,{className:`h-3.5 w-3.5`}),(0,$.jsx)(`span`,{children:`Add Your Own Picture / GIF`})]})]})',
+  );
+  const __nxSavedEmptyOrig =
+    'No wallpapers saved yet. Add a 4K GIF or photo above, or tap any image in your device storage below.';
+  if (!html.includes(__nxSavedEmptyOrig)) throw new Error('Missing Step 97 Saved Wallpapers empty anchor');
+  html = html.replace(
+    __nxSavedEmptyOrig,
+    'No wallpapers saved yet. Tap Add 4K Wallpaper / GIF above to upload your own pictures.',
+  );
+  const __nxConnDevOrig =
+    'f.length>0&&(0,$.jsxs)(`div`,{className:`space-y-3`,children:[(0,$.jsxs)(`h2`,{className:`font-display text-base font-semibold text-zinc-100`,children:[`From Connected Device Storage (`,f.length,`)`]}),(0,$.jsx)(`div`,{className:`grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5`,children:f.slice(0,25).map(e=>(0,$.jsx)(iD,{entry:e,onUse:async()=>{let t=await m9(e);t&&await o(t)}},e.id))})]})';
+  if (!html.includes(__nxConnDevOrig)) throw new Error('Missing Step 97 Connected Device Storage anchor');
+  html = html.replace(__nxConnDevOrig, 'null');
 
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(

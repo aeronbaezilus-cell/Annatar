@@ -317,7 +317,7 @@ async function sendBackupNotification(title: string, body: string, fileName: str
   // 3. Browser / PWA Notification API
   try {
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      new Notification(title, { body, icon: '/batman-cover.jpg', tag: 'nexus-auto-backup' });
+      new Notification(title, { body, tag: 'nexus-auto-backup' });
     }
   } catch {
     // ignore notification errors
@@ -495,8 +495,8 @@ export function mountAutoBackupSettingsCard(host: HTMLElement | null): void {
     const desc = document.createElement('p');
     desc.className = 'text-[11px] text-zinc-400';
     desc.textContent = pref.enabled
-      ? `Every ${pref.intervalDays} day${pref.intervalDays === 1 ? '' : 's'} · ${formatAutoBackupCountdown(pref)}`
-      : formatAutoBackupCountdown(pref);
+      ? `Every ${pref.intervalDays} day${pref.intervalDays === 1 ? '' : 's'} · ${formatAutoBackupCountdown(pref)} · Includes notes & to-dos`
+      : `${formatAutoBackupCountdown(pref)} · Includes notes & to-dos`;
     titleBox.append(title, desc);
 
     const toggle = document.createElement('button');
