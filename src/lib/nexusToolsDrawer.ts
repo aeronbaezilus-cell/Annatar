@@ -707,8 +707,8 @@ export function openToolsDrawer(actions: ToolsDrawerActions): void {
               <span class="nxtd-row-left">
                 <span class="nxtd-ic-box nxtd-ic-sky">${ICONS.lens}</span>
                 <span class="nxtd-row-text">
-                  <div class="nxtd-name">Magnifying Lens (All Screens)</div>
-                  <div class="nxtd-desc">Hold any spot on PDFs, lyrics or lists—or toggle drag mode</div>
+                  <div class="nxtd-name">Magnifying Lens (PDF Reader)</div>
+                  <div class="nxtd-desc">Hold any spot on a PDF page—or toggle drag mode</div>
                 </span>
               </span>
               <span class="nxtd-badge ${actions.isScreenLensOn?.() ? 'is-on' : ''}">${actions.isScreenLensOn?.() ? 'ON' : 'Hold'}</span>

@@ -1,11 +1,12 @@
 /**
- * Universal Press-and-Hold Magnifying Lens for NEXUS #1.
+ * Press-and-Hold Magnifying Lens for the NEXUS #1 PDF Reader.
  *
- * Works across ALL screens & readers (not just comics):
- *  - Press and hold still (~290ms) on any spot anywhere in the app -> pops up
- *    a circular obsidian magnifying lens above your finger showing crisp
- *    amplified HTML text, PDF <canvas> pages, <img> artwork/photos, or <video> frames.
- *  - Optional latched Screen Lens Mode from Tools Drawer for instant drag-to-magnify.
+ * Scoped strictly to the built-in PDF Reader dialog:
+ *  - Press and hold still (~300ms) on any PDF page spot -> pops up a circular
+ *    obsidian magnifying lens above your finger showing crisp amplified
+ *    PDF <canvas> pages, images, or text.
+ *  - Never intercepts touches, holds, clicks, or scrolling anywhere else in the player.
+ *  - Optional latched PDF Lens Mode from Settings / Tools Drawer for instant drag-to-magnify.
  *  - Shares magnification power ('lensPower': 2 | 2.5 | 3) in 'nexus_comic_prefs_v1'.
  *
  * Zero backdrop-filter, zero window.alert/confirm/open.
@@ -47,7 +48,7 @@ function injectStyles(): void {
       user-select: none !important;
       -webkit-touch-callout: none !important;
     }
-    body.nxlens-latched {
+    body.nxlens-latched [role="dialog"][aria-label^="PDF Reader:"] {
       touch-action: none;
     }
     .nxlens-orb {
@@ -125,11 +126,14 @@ function getRenderedMediaBox(el: HTMLElement, nw: number, nh: number) {
   };
 }
 
+const PDF_READER_SELECTOR = '[role="dialog"][aria-label^="PDF Reader:"]';
+
 function isIgnoredTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return true;
   if (target.closest('#nexus-comic-viewer')) return true;
+  if (!target.closest(PDF_READER_SELECTOR)) return true;
   if (target.closest(`#${BADGE_ID}`)) return true;
-  if (target.closest('input[type="range"], input[type="checkbox"], input[type="radio"], select')) return true;
+  if (target.closest('header, footer, nav, button, input[type="range"], input[type="checkbox"], input[type="radio"], select')) return true;
   if (target.closest('[data-nx-pick-active="true"], [data-nxsp-active="true"]')) return true;
   return false;
 }
@@ -223,8 +227,6 @@ export function initScreenLens(opts?: { onToast?: (msg: string) => void }): void
     <div class="nxlens-layer" data-nxl-mode="text"><div class="nxlens-textbox" data-nxl-textbox></div></div>
     <div class="nxlens-reticle"></div>
   `;
-  document.body.appendChild(orb);
-
   const exitBtn = document.createElement('button');
   exitBtn.id = BADGE_ID;
   exitBtn.type = 'button';
@@ -234,7 +236,17 @@ export function initScreenLens(opts?: { onToast?: (msg: string) => void }): void
     <span>Lens ${activePower}× · Tap to Exit</span>
   `;
   exitBtn.addEventListener('click', () => toggleGlobalLensLatched(false));
-  document.body.appendChild(exitBtn);
+
+  const mountLensNodes = () => {
+    if (!document.body) return;
+    if (!orb.isConnected) document.body.appendChild(orb);
+    if (!exitBtn.isConnected) document.body.appendChild(exitBtn);
+  };
+  if (document.body) {
+    mountLensNodes();
+  } else {
+    document.addEventListener('DOMContentLoaded', mountLensNodes, { once: true });
+  }
 
   const imgLayer = orb.querySelector<HTMLElement>('[data-nxl-mode="img"]')!;
   const imgEl = orb.querySelector<HTMLImageElement>('[data-nxl-img]')!;
@@ -270,7 +282,7 @@ export function initScreenLens(opts?: { onToast?: (msg: string) => void }): void
     if (!showing) return;
     showing = false;
     orb.classList.remove('is-on');
-    document.body.classList.remove('nxlens-drag-lock');
+    document.body?.classList.remove('nxlens-drag-lock');
   };
 
   const clearHoldTimer = () => {
@@ -282,12 +294,19 @@ export function initScreenLens(opts?: { onToast?: (msg: string) => void }): void
 
   syncStateFn = () => {
     activePower = getComicPrefs().lensPower || 2.5;
-    document.body.classList.toggle('nxlens-latched', latchedMode);
+    document.body?.classList.toggle('nxlens-latched', latchedMode);
     exitBtn.classList.toggle('is-on', latchedMode);
     const lbl = exitBtn.querySelector('span');
     if (lbl) lbl.textContent = `Lens ${activePower}× · Tap to Exit`;
     if (!latchedMode && !holdActive) hideOrb();
-    if (latchedMode) onToastCb?.(`Screen Lens ${activePower}× on — slide finger anywhere`);
+    if (latchedMode) {
+      const inPdf = Boolean(document.querySelector(PDF_READER_SELECTOR));
+      onToastCb?.(
+        inPdf
+          ? `PDF Lens ${activePower}× on — slide finger on page`
+          : `PDF Lens ${activePower}× ready — open any PDF to magnify`,
+      );
+    }
   };
 
   const positionOrb = (cx: number, cy: number, isTouchInput: boolean) => {
@@ -305,7 +324,7 @@ export function initScreenLens(opts?: { onToast?: (msg: string) => void }): void
     if (!showing) {
       showing = true;
       orb.classList.add('is-on');
-      document.body.classList.add('nxlens-drag-lock');
+      document.body?.classList.add('nxlens-drag-lock');
     }
   };
 

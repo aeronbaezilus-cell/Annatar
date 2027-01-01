@@ -4554,6 +4554,14 @@ function syncAppState(snapshot: HubAppSnapshot): void {
     openImageOcr: () => openImageOcrModal({ onToast: (m) => appState?.showToast(m) }),
     toggleScreenLens: () => toggleGlobalLensLatched(),
     isScreenLensOn: () => isGlobalLensLatched(),
+    openSongsOfYear: () => openSongsOfYearModal(),
+    openCyberEq: () =>
+      openCyberEqModal({
+        onToast: (m: string) => appState?.showToast(m),
+        getNowPlayingLabel: () => getNowPlayingEqLabel(),
+      }),
+    openSlowedReverb: () =>
+      openSlowedReverbModal({ onToast: (m: string) => appState?.showToast(m) }),
   });
 
   setAudioTrimmerDeps({
@@ -5781,4 +5789,22 @@ export function initNexusQuickHub(): void {
       }
     },
   };
+
+  const ensureSettingsFoldersMounted = () => {
+    try {
+      const hosts = document.querySelectorAll<HTMLElement>('[data-nxsg-host="1"]');
+      hosts.forEach((h) => {
+        if (h.dataset.nxsqReady !== '1') {
+          mountSettingsQuickCard(h);
+        }
+      });
+    } catch {
+      // ignore
+    }
+  };
+  ensureSettingsFoldersMounted();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', ensureSettingsFoldersMounted, { once: true });
+  }
+  setTimeout(ensureSettingsFoldersMounted, 0);
 }

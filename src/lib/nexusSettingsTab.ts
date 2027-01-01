@@ -73,6 +73,9 @@ export interface SettingsTabActions {
   openImageOcr?: () => void;
   toggleScreenLens?: () => boolean;
   isScreenLensOn?: () => boolean;
+  openSongsOfYear?: () => void;
+  openCyberEq?: () => void;
+  openSlowedReverb?: () => void;
 }
 
 const STYLE_ID = 'nexus-settings-tab-styles';
@@ -489,6 +492,36 @@ function updateDynamicValues(host: HTMLElement): void {
   setTxt('[data-nxset-badge-lock]', actions.getLockScreenEnabled() ? 'On' : 'Off');
   setTxt('[data-nxset-badge-vault]', actions.getGestureLockEnabled() ? 'On' : 'Off');
   setTxt('[data-nxset-badge-lib]', `${songs + vids + actions.getPdfCount()} files`);
+  const lensBadge = host.querySelector('[data-nxset-badge-lens]') as HTMLElement | null;
+  if (lensBadge) {
+    const lensOn = Boolean(actions.isScreenLensOn?.());
+    lensBadge.textContent = lensOn ? 'ON' : 'Hold';
+    lensBadge.classList.toggle('is-on', lensOn);
+  }
+  const hub = (window as any).__NEXUS_HUB__;
+  const eqBadge = host.querySelector('[data-nxset-badge-eq]') as HTMLElement | null;
+  if (eqBadge && hub?.getCyberEqLabel) {
+    const eqOn = Boolean(hub.isCyberEqEnabled?.());
+    eqBadge.textContent = hub.getCyberEqLabel();
+    eqBadge.classList.toggle('is-on', eqOn);
+  }
+  const srBadge = host.querySelector('[data-nxset-badge-slowed]') as HTMLElement | null;
+  if (srBadge && hub) {
+    const srState = hub.getSlowedReverbState?.();
+    const srOn = Boolean(hub.isSlowedReverbEnabled?.() ?? srState?.enabled);
+    const srTxt =
+      hub.getSlowedReverbLabel?.() ??
+      (srState?.enabled ? `ON · ${Number(srState.speed || 0.85).toFixed(2)}×` : 'OFF');
+    srBadge.textContent = srTxt;
+    srBadge.classList.toggle('is-on', srOn);
+  }
+  const abBadge = host.querySelector('[data-nxset-badge-ab]') as HTMLElement | null;
+  if (abBadge && hub?.getAbLoopBadgeText) {
+    const txt = hub.getAbLoopBadgeText();
+    const abOn = Boolean(hub.isAbLoopActive?.() ?? (txt && txt.toLowerCase() !== 'off'));
+    abBadge.textContent = txt;
+    abBadge.classList.toggle('is-on', abOn);
+  }
   syncHwToggleUI(host);
   syncOledToggleUI(host);
   updateStorageReadout(host);
@@ -699,6 +732,7 @@ function injectStyles(): void {
     .nxset-row-ic.emerald { color: #6ee7b7; background: #11241f; border-color: #1f4b3e; }
     .nxset-row-ic.violet { color: #c4b5fd; background: #1f1930; border-color: #3c2f5e; }
     .nxset-row-ic.pink { color: #f9a8d4; background: #291623; border-color: #542847; }
+    .nxset-row-ic.danger { color: #fca5a5; background: #2b1418; border-color: #5a232b; }
     .nxset-row-text { min-width: 0; flex: 1; }
     .nxset-row-name {
       display: block;
@@ -709,6 +743,7 @@ function injectStyles(): void {
       overflow: hidden;
       text-overflow: ellipsis;
     }
+    .nxset-row-name.danger { color: #fecaca; }
     .nxset-row-sub {
       display: block;
       font-size: 11px;
@@ -728,6 +763,16 @@ function injectStyles(): void {
       color: #cbd5e1;
       flex-shrink: 0;
       white-space: nowrap;
+    }
+    .nxset-badge.is-on {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #bae6fd;
+    }
+    .nxset-badge.danger {
+      color: #fca5a5;
+      border-color: rgba(248, 113, 113, 0.35);
+      background: rgba(127, 29, 29, 0.25);
     }
     .nxset-grid-2 {
       display: grid;
@@ -1100,7 +1145,7 @@ function injectStyles(): void {
       flex-direction: column;
       gap: 6px;
       margin-bottom: 4px;
-      order: 80;
+      order: 800;
     }
     .nxss-jumps-label {
       font-size: 10.5px;
@@ -1251,7 +1296,8 @@ function injectStyles(): void {
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      color: #9ca3af;
+      color: #cbd5e1;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
     }
     .nxsg-toolbar-btn {
       min-height: 28px;
@@ -1413,7 +1459,8 @@ function injectStyles(): void {
       transform: rotate(180deg);
       color: #ffffff;
     }
-    .nexus-ps-dialog.nxsg-ready [data-nxsg-collapsed="1"] {
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-collapsed="1"],
+    .nexus-ps-dialog.nxsg-ready [data-nxsg-empty-slot="1"] {
       display: none !important;
     }
     .nexus-ps-dialog.nxsg-ready [data-nxsg-item][data-nxsg-collapsed="0"] {
@@ -1813,6 +1860,23 @@ const ICONS = {
   viewTheater: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/></svg>`,
   clock: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>`,
   bell: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
+  eq: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="5" y1="20" x2="5" y2="10"/><line x1="10" y1="20" x2="10" y2="4"/><line x1="15" y1="20" x2="15" y2="13"/><line x1="20" y1="20" x2="20" y2="7"/></svg>`,
+  scissors: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>`,
+  loop: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
+  lyrics: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h12"/><path d="M4 18h8"/><circle cx="18" cy="17" r="2.5"/><path d="M20.5 17V10l-3 1"/></svg>`,
+  skip: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>`,
+  history: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/><polyline points="12 7 12 12 15 15"/></svg>`,
+  layers: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>`,
+  star: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+  tag: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
+  clean: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>`,
+  poster: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`,
+  book: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+  ocr: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="17" y2="13"/><line x1="7" y1="17" x2="13" y2="17"/></svg>`,
+  lens: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><circle cx="11" cy="11" r="2.5"/></svg>`,
+  flame: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`,
+  hourglass: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>`,
+  storage: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>`,
 };
 
 interface SettingAliasRule {
@@ -1871,6 +1935,16 @@ const SETTING_ALIAS_RULES: SettingAliasRule[] = [
   { match: ['auto-backup'], aliases: 'auto backup notify reminder days schedule automatic save notification alert' },
   { match: ['lock-screen'], aliases: 'lock screen wallpaper swipe controls above lockscreen notification' },
   { match: ['permissions', 'all files'], aliases: 'storage permission all files access allow gallery downloads music photos videos display over other apps' },
+  { match: ['magnifying lens', 'screen lens'], aliases: 'lens magnifier zoom amplify hold text pdf reader' },
+  { match: ['cyber equalizer', 'spectrum'], aliases: 'eq equalizer bars spectrum frequency bass preset synthwave club vocal' },
+  { match: ['slowed + reverb', 'slowed+reverb'], aliases: 'slowed reverb pitch tempo speed dreamy nightcore echo' },
+  { match: ['intro / outro', 'skip markers'], aliases: 'intro outro skip silence start end marker' },
+  { match: ['mood tags', 'star ratings'], aliases: 'mood rating stars favorite chill gym drive focus' },
+  { match: ['queue snapshots'], aliases: 'queue history snapshot save restore undo up next' },
+  { match: ['comic & manga', 'comic reader'], aliases: 'comic manga cbz cbr zip pdf webtoon rtl spread marvel' },
+  { match: ['image text reader', 'ocr'], aliases: 'ocr scan comic speech bubble photo text read aloud speech' },
+  { match: ['songs of the year'], aliases: 'wrapped yearly top songs year summary awards' },
+  { match: ['time capsule', 'forgotten favorites'], aliases: 'time capsule forgotten favorites throwback past rediscover' },
 ];
 
 function enhanceTextWithAliases(raw: string): string {
@@ -1943,9 +2017,8 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'A–B Loop & Timestamp Bookmarks',
       sub: 'Loop A→B sections & save jumpable timestamp notes on songs/videos',
       badge: 'A–B',
-      icon: 'clock',
+      icon: 'loop',
       keywords: 'ab loop repeat section bookmark timestamp mark jump chorus',
-      modalOnly: true,
       run: () => {
         const hub = openHub();
         if (hub?.openAbBookmarksModal) hub.openAbBookmarksModal();
@@ -1956,9 +2029,8 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Audio Trimmer & Alarm Cutter',
       sub: 'Cut ringtones & alarm clips from any song offline',
       badge: 'Cut',
-      icon: 'tools',
+      icon: 'scissors',
       keywords: 'audio trimmer cut ringtone alarm cutter slice mp3 wav clip',
-      modalOnly: true,
       run: () => {
         if (actions?.openAudioTrimmer) actions.openAudioTrimmer();
       },
@@ -1970,7 +2042,6 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       badge: 'Auto',
       icon: 'spark',
       keywords: 'smart playlists auto recently added never played quick picks favorites mix week',
-      modalOnly: true,
       run: () => {
         if (actions?.openSmartPlaylists) actions.openSmartPlaylists();
       },
@@ -1980,9 +2051,8 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Duplicate Track Finder & Cleaner',
       sub: 'Find and safely delete duplicate songs or videos',
       badge: 'Clean',
-      icon: 'reload',
+      icon: 'clean',
       keywords: 'duplicate track finder cleaner dedup extra copies remove storage reclaim',
-      modalOnly: true,
       run: () => {
         if (actions?.openDuplicateCleaner) actions.openDuplicateCleaner();
       },
@@ -1994,7 +2064,6 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       badge: 'Level',
       icon: 'music',
       keywords: 'volume leveling normalize loudness replaygain night mode compressor boost quiet',
-      modalOnly: true,
       run: () => {
         if (actions?.openVolumeLeveler) actions.openVolumeLeveler();
       },
@@ -2004,9 +2073,8 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Synced Lyrics Studio (.LRC)',
       sub: 'Karaoke player, tap-sync timestamps & .lrc file import/export',
       badge: 'LRC',
-      icon: 'music',
+      icon: 'lyrics',
       keywords: 'lrc karaoke synced lyrics tap sync timestamps import export text edit',
-      modalOnly: true,
       run: () => {
         if (actions?.openLyricsStudio) actions.openLyricsStudio();
       },
@@ -2016,9 +2084,8 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Storage & Heavy File Breakdown',
       sub: 'See space used per folder & quickly delete oversized files',
       badge: 'Size',
-      icon: 'folder',
+      icon: 'storage',
       keywords: 'storage breakdown folder space size heavy largest files delete cleanup',
-      modalOnly: true,
       run: () => {
         if (actions?.openStorageBreakdown) actions.openStorageBreakdown();
       },
@@ -2030,7 +2097,6 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       badge: 'Queue',
       icon: 'tools',
       keywords: 'smart queue rules short clip auto skip snapshot save load up next',
-      modalOnly: true,
       run: () => {
         if (actions?.openSmartQueue) actions.openSmartQueue();
       },
@@ -2042,7 +2108,6 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       badge: 'Stereo',
       icon: 'music',
       keywords: 'mono downmix earbud left right balance 8d orbit pan rain brown noise wind focus sleep',
-      modalOnly: true,
       run: () => {
         if (actions?.openSpatialBalance) actions.openSpatialBalance();
       },
@@ -2052,9 +2117,8 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Batch Tag & Filename Cleaner',
       sub: 'Strip [Official Video] junk, split Artist – Title & tag folders',
       badge: 'Tags',
-      icon: 'tools',
+      icon: 'tag',
       keywords: 'batch tag filename cleaner strip official video unknown artist album split metadata',
-      modalOnly: true,
       run: () => {
         if (actions?.openBatchTagCleaner) actions.openBatchTagCleaner();
       },
@@ -2064,9 +2128,8 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Playlist Poster & .M3U Import/Export',
       sub: 'Render high-res Gallery poster PNGs or move .m3u playlists',
       badge: 'M3U',
-      icon: 'spark',
+      icon: 'poster',
       keywords: 'playlist poster png card share m3u m3u8 import export mixtape artwork',
-      modalOnly: true,
       run: () => {
         if (actions?.openPlaylistShare) actions.openPlaylistShare();
       },
@@ -2076,9 +2139,8 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Listening Streaks & Milestones',
       sub: '28-day heatmap, daily listening goal & unlockable badges',
       badge: 'Streak',
-      icon: 'spark',
+      icon: 'flame',
       keywords: 'streaks heatmap daily goal listening badges achievements milestones',
-      modalOnly: true,
       run: () => {
         if (actions?.openStreaks) actions.openStreaks();
       },
@@ -2090,7 +2152,6 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       badge: 'Pod',
       icon: 'music',
       keywords: 'podcast audiobook long track auto resume rewind pause skip 15 30 speed voice',
-      modalOnly: true,
       run: () => {
         if (actions?.openPodcastMode) actions.openPodcastMode();
       },
@@ -2100,9 +2161,8 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Intro / Outro Skip Markers',
       sub: 'Skip long intros & silence automatically per song',
       badge: 'Skip',
-      icon: 'music',
+      icon: 'skip',
       keywords: 'intro outro skip silence start end marker trim per song',
-      modalOnly: true,
       run: () => {
         if (actions?.openIntroOutroSkip) actions.openIntroOutroSkip();
       },
@@ -2112,9 +2172,8 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Mood Tags & Star Ratings',
       sub: 'Rate songs 1–5★, add mood tags & launch instant mood mixes',
       badge: 'Mood',
-      icon: 'spark',
+      icon: 'star',
       keywords: 'mood tag star rating chill gym drive sad focus party sleep happy mix',
-      modalOnly: true,
       run: () => {
         if (actions?.openMoodRatings) actions.openMoodRatings();
       },
@@ -2124,9 +2183,8 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Queue Snapshots & History',
       sub: 'Save/restore Up Next queues, undo switches & replay history',
       badge: 'Queue',
-      icon: 'tools',
+      icon: 'history',
       keywords: 'queue snapshot save restore undo up next history recently played',
-      modalOnly: true,
       run: () => {
         if (actions?.openQueueSnapshots) actions.openQueueSnapshots();
       },
@@ -2136,11 +2194,22 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Forgotten Favorites & Time Capsule',
       sub: 'Rediscover songs you loved weeks ago & past highlights',
       badge: 'Past',
-      icon: 'spark',
+      icon: 'hourglass',
       keywords: 'forgotten favorites time capsule rediscover on this day throwback',
-      modalOnly: true,
       run: () => {
         if (actions?.openTimeCapsule) actions.openTimeCapsule();
+      },
+    },
+    {
+      id: 'songs-of-year',
+      title: 'Songs of the Year',
+      sub: 'Your yearly top played songs & listening highlights',
+      badge: 'Year',
+      icon: 'star',
+      keywords: 'songs of the year wrapped yearly top hits replay highlights',
+      run: () => {
+        if (actions?.openSongsOfYear) actions.openSongsOfYear();
+        else openHub()?.openSongsOfYearModal?.();
       },
     },
     {
@@ -2148,9 +2217,8 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Comic & Manga Reader (.CBZ / .PDF)',
       sub: 'Webtoon continuous scroll, RTL Manga & 2-page comic spreads',
       badge: 'Comic',
-      icon: 'tools',
+      icon: 'book',
       keywords: 'comic manga cbz zip cbr pdf webtoon scroll rtl spread reader marvel',
-      modalOnly: true,
       run: () => {
         if (actions?.openComicReader) actions.openComicReader();
       },
@@ -2160,21 +2228,19 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Image Text Reader (OCR)',
       sub: 'Scan text from comic speech bubbles, screenshots & photos to read aloud',
       badge: 'OCR',
-      icon: 'tools',
+      icon: 'ocr',
       keywords: 'image text reader ocr scan comic bubbles manga screenshot photo read aloud speech voice',
-      modalOnly: true,
       run: () => {
         if (actions?.openImageOcr) actions.openImageOcr();
       },
     },
     {
       id: 'screen-lens',
-      title: 'Magnifying Lens (All Screens)',
-      sub: 'Hold any spot on PDFs, lyrics, lists or images—or toggle drag mode',
+      title: 'Magnifying Lens (PDF Reader)',
+      sub: 'Press & hold any spot on a PDF page—or toggle drag mode',
       badge: 'Lens',
-      icon: 'tools',
-      keywords: 'lens magnifier zoom amplify hold text pdf comic lyrics reader',
-      modalOnly: true,
+      icon: 'lens',
+      keywords: 'lens magnifier zoom amplify hold text pdf reader',
       run: () => {
         actions?.toggleScreenLens?.();
       },
@@ -2184,12 +2250,11 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Cyber Equalizer & Spectrum',
       sub: 'Live frequency bars, presets & 5-band audio tuning',
       badge: 'EQ',
-      icon: 'music',
+      icon: 'eq',
       keywords: 'cyber equalizer eq spectrum visualizer bars wave mirror preset bass synthwave night city vocal club cinema 5 band frequency audio',
-      modalOnly: true,
       run: () => {
-        const hub = openHub();
-        if (hub?.openCyberEqModal) hub.openCyberEqModal({ onToast: actions?.showToast });
+        if (actions?.openCyberEq) actions.openCyberEq();
+        else openHub()?.openCyberEqModal?.({ onToast: actions?.showToast });
       },
     },
     {
@@ -2197,12 +2262,11 @@ function getDeepSettingsCatalog(): DeepSettingJump[] {
       title: 'Slowed + Reverb',
       sub: 'Speed, pitch, echo, bass & dreamy reverb controls',
       badge: 'Audio',
-      icon: 'music',
+      icon: 'moon',
       keywords: 'slowed reverb speed pitch echo bass dreamy tempo nightcore audio effect',
-      modalOnly: true,
       run: () => {
-        const hub = openHub();
-        if (hub?.openSlowedReverbModal) hub.openSlowedReverbModal({ onToast: actions?.showToast });
+        if (actions?.openSlowedReverb) actions.openSlowedReverb();
+        else openHub()?.openSlowedReverbModal?.({ onToast: actions?.showToast });
       },
     },
     {
@@ -2950,12 +3014,217 @@ export function mountSettingsTab(host: HTMLElement | null): void {
       </div>
 
       <div class="nxset-section">
-        <div class="nxset-sec-title"><span class="nxset-slash">// </span>Video Performance</div>
-        ${renderHwDecodeCardHtml()}
+        <div class="nxset-sec-title"><span class="nxset-slash">// </span>Artwork, Themes &amp; Visuals</div>
+        ${renderOledToggleCardHtml()}
+
+        <button type="button" class="nxset-row" data-act="themes">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic pink">${ICONS.palette}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">DIY Themes &amp; Accent Colors</span>
+              <span class="nxset-row-sub">OLED black, Parchment, Filigree or Cyber HUD</span>
+            </span>
+          </span>
+          <span class="nxset-badge" data-nxset-badge-theme>Default</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="lock-screen">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic">${ICONS.phoneLock}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Lock-Screen Player</span>
+              <span class="nxset-row-sub">Controls, wallpaper &amp; swipe gestures above lock screen</span>
+            </span>
+          </span>
+          <span class="nxset-badge" data-nxset-badge-lock>Off</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="screen-lens">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic pink">${ICONS.lens}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Magnifying Lens (PDF Reader)</span>
+              <span class="nxset-row-sub">Press &amp; hold any spot in PDFs to zoom—or toggle drag mode</span>
+            </span>
+          </span>
+          <span class="nxset-badge" data-nxset-badge-lens>Hold</span>
+        </button>
+
+        <div class="nxset-grid-2">
+          <button type="button" class="nxset-mini-btn" data-act="letter-color">Letter Color</button>
+          <button type="button" class="nxset-mini-btn" data-act="line-color">Line Color</button>
+        </div>
+
+        <div class="nxset-mount-stack">
+          <div data-nxset-mount="clock"></div>
+        </div>
       </div>
 
       <div class="nxset-section">
-        <div class="nxset-sec-title"><span class="nxset-slash">// </span>Tools &amp; Stats</div>
+        <div class="nxset-sec-title"><span class="nxset-slash">// </span>Playback &amp; Audio</div>
+        <button type="button" class="nxset-row" data-act="cyber-eq">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic">${ICONS.eq}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Cyber Equalizer &amp; Spectrum</span>
+              <span class="nxset-row-sub">5-band frequency bars, bass boost &amp; audio presets</span>
+            </span>
+          </span>
+          <span class="nxset-badge" data-nxset-badge-eq>Off</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="slowed-reverb">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic violet">${ICONS.moon}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Slowed + Reverb</span>
+              <span class="nxset-row-sub">Speed, pitch, echo, bass &amp; dreamy reverb controls</span>
+            </span>
+          </span>
+          <span class="nxset-badge" data-nxset-badge-slowed>OFF</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="ab-bookmarks">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic">${ICONS.loop}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">A–B Loop &amp; Timestamp Bookmarks</span>
+              <span class="nxset-row-sub">Repeat A→B sections &amp; jump to saved timestamps</span>
+            </span>
+          </span>
+          <span class="nxset-badge" data-nxset-badge-ab>Off</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="intro-outro">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic amber">${ICONS.skip}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Intro / Outro Skip Markers</span>
+              <span class="nxset-row-sub">Automatically skip long intros &amp; trailing silence</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Skip</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="lyrics-studio">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic">${ICONS.lyrics}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Synced Lyrics Studio (.LRC)</span>
+              <span class="nxset-row-sub">Karaoke viewer, tap-sync timestamps &amp; .lrc files</span>
+            </span>
+          </span>
+          <span class="nxset-badge">LRC</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="audio-trimmer">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic amber">${ICONS.scissors}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Audio Trimmer / Cut for Alarm</span>
+              <span class="nxset-row-sub">Cut ringtones &amp; wake-up clips from any song offline</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Cut</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="queue-snapshots">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic violet">${ICONS.history}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Queue Snapshots &amp; History</span>
+              <span class="nxset-row-sub">Save or restore Up Next queues &amp; undo switches</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Queue</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="player-wheel">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic amber">${ICONS.sliders}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Full Player Settings (Wheel)</span>
+              <span class="nxset-row-sub">Sleep timer, ambience, song art &amp; tags, sort, layout</span>
+            </span>
+          </span>
+          <span class="nxset-badge">More</span>
+        </button>
+
+        <div class="nxset-mount-stack">
+          <div data-nxset-mount="resume"></div>
+          <div data-nxset-mount="crossfade"></div>
+          <div data-nxset-mount="leveler"></div>
+          <div data-nxset-mount="smartqueue"></div>
+          <div data-nxset-mount="spatialbal"></div>
+          <div data-nxset-mount="podcastmode"></div>
+          <div data-nxset-mount="bg"></div>
+          <div data-nxset-mount="bluetooth"></div>
+          <div data-nxset-mount="alarms"></div>
+        </div>
+      </div>
+
+      <div class="nxset-section">
+        <div class="nxset-sec-title"><span class="nxset-slash">// </span>Library, Scan &amp; Layout</div>
+        <button type="button" class="nxset-row" data-act="smart-playlists">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic emerald">${ICONS.layers}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Smart Playlists</span>
+              <span class="nxset-row-sub">Recently Added, Most Replayed, Never Played &amp; Quick Picks</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Auto</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="mood-ratings">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic amber">${ICONS.star}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Mood Tags &amp; Star Ratings</span>
+              <span class="nxset-row-sub">Rate songs 1–5★, add mood tags &amp; launch instant mixes</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Mood</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="tag-cleaner">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic emerald">${ICONS.tag}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Batch Tag &amp; Filename Cleaner</span>
+              <span class="nxset-row-sub">Strip [Official Video] junk &amp; split Artist – Title</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Tags</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="dup-cleaner">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic emerald">${ICONS.clean}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Duplicate Track Cleaner</span>
+              <span class="nxset-row-sub">Find and safely remove duplicate songs or videos</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Clean</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="playlist-share">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic emerald">${ICONS.poster}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Playlist Poster &amp; .M3U</span>
+              <span class="nxset-row-sub">Render high-res Gallery posters or import/export .m3u</span>
+            </span>
+          </span>
+          <span class="nxset-badge">M3U</span>
+        </button>
+      </div>
+
+      <div class="nxset-section">
+        <div class="nxset-sec-title"><span class="nxset-slash">// </span>Video &amp; Media Tools</div>
+        ${renderHwDecodeCardHtml()}
+
         <button type="button" class="nxset-row" data-act="batch-video">
           <span class="nxset-row-left">
             <span class="nxset-row-ic">${ICONS.upload}</span>
@@ -2976,39 +3245,6 @@ export function mountSettingsTab(host: HTMLElement | null): void {
             </span>
           </span>
           <span class="nxset-badge">Folders</span>
-        </button>
-
-        <button type="button" class="nxset-row" data-act="remove-all-videos">
-          <span class="nxset-row-left">
-            <span class="nxset-row-ic" style="background:rgba(239,68,68,.16);color:#fca5a5;border-color:rgba(248,113,113,.3)">${ICONS.reload}</span>
-            <span class="nxset-row-text">
-              <span class="nxset-row-name" style="color:#fecaca">Remove All Uploaded Videos (App Only)</span>
-              <span class="nxset-row-sub">Clears videos from NEXUS #1 only — never deletes Windows files</span>
-            </span>
-          </span>
-          <span class="nxset-badge" style="color:#fca5a5;border-color:rgba(248,113,113,.32)">Clear</span>
-        </button>
-
-        <button type="button" class="nxset-row" data-act="stats">
-          <span class="nxset-row-left">
-            <span class="nxset-row-ic emerald">${ICONS.stats}</span>
-            <span class="nxset-row-text">
-              <span class="nxset-row-name">Library Stats (Songs &amp; Videos)</span>
-              <span class="nxset-row-sub" data-nxset-sub-stats>Formats, sizes, timeline &amp; top folders</span>
-            </span>
-          </span>
-          <span class="nxset-badge">Open</span>
-        </button>
-
-        <button type="button" class="nxset-row" data-act="recap">
-          <span class="nxset-row-left">
-            <span class="nxset-row-ic amber">${ICONS.cal}</span>
-            <span class="nxset-row-text">
-              <span class="nxset-row-name">Monthly Listening Recap</span>
-              <span class="nxset-row-sub">Total hours, top folder &amp; added songs reminder</span>
-            </span>
-          </span>
-          <span class="nxset-badge">View</span>
         </button>
 
         <button type="button" class="nxset-row" data-act="mp3">
@@ -3043,59 +3279,6 @@ export function mountSettingsTab(host: HTMLElement | null): void {
           </span>
           <span class="nxset-badge">4K</span>
         </button>
-      </div>
-
-      <div class="nxset-section">
-        <div class="nxset-sec-title"><span class="nxset-slash">// </span>Player &amp; Appearance</div>
-        ${renderOledToggleCardHtml()}
-        <button type="button" class="nxset-row" data-act="player-wheel">
-          <span class="nxset-row-left">
-            <span class="nxset-row-ic amber">${ICONS.sliders}</span>
-            <span class="nxset-row-text">
-              <span class="nxset-row-name">Full Player Settings (Wheel)</span>
-              <span class="nxset-row-sub">Sleep timer, ambience, song art &amp; tags, sort, layout</span>
-            </span>
-          </span>
-          <span class="nxset-badge">More</span>
-        </button>
-
-        <button type="button" class="nxset-row" data-act="themes">
-          <span class="nxset-row-left">
-            <span class="nxset-row-ic pink">${ICONS.palette}</span>
-            <span class="nxset-row-text">
-              <span class="nxset-row-name">DIY Themes &amp; Accent Colors</span>
-              <span class="nxset-row-sub">OLED black, Parchment, Filigree or Cyber HUD</span>
-            </span>
-          </span>
-          <span class="nxset-badge" data-nxset-badge-theme>Default</span>
-        </button>
-
-        <button type="button" class="nxset-row" data-act="lock-screen">
-          <span class="nxset-row-left">
-            <span class="nxset-row-ic">${ICONS.phoneLock}</span>
-            <span class="nxset-row-text">
-              <span class="nxset-row-name">Lock-Screen Player</span>
-              <span class="nxset-row-sub">Controls, wallpaper &amp; swipe gestures above lock screen</span>
-            </span>
-          </span>
-          <span class="nxset-badge" data-nxset-badge-lock>Off</span>
-        </button>
-
-        <div class="nxset-grid-2">
-          <button type="button" class="nxset-mini-btn" data-act="letter-color">Letter Color</button>
-          <button type="button" class="nxset-mini-btn" data-act="line-color">Line Color</button>
-        </div>
-
-        <button type="button" class="nxset-row" data-act="data-saver">
-          <span class="nxset-row-left">
-            <span class="nxset-row-ic emerald">${ICONS.kb}</span>
-            <span class="nxset-row-text">
-              <span class="nxset-row-name">Flexible Data Saver</span>
-              <span class="nxset-row-sub">Lower bandwidth and memory overhead</span>
-            </span>
-          </span>
-          <span class="nxset-badge">Open</span>
-        </button>
 
         <button type="button" class="nxset-row" data-act="pc-workflow">
           <span class="nxset-row-left">
@@ -3106,6 +3289,97 @@ export function mountSettingsTab(host: HTMLElement | null): void {
             </span>
           </span>
           <span class="nxset-badge">Keys</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="comic-reader">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic violet">${ICONS.book}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Comic &amp; Manga Reader (.CBZ / .PDF)</span>
+              <span class="nxset-row-sub">Webtoon scroll, RTL Manga &amp; 2-page comic spreads</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Comic</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="image-ocr">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic violet">${ICONS.ocr}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Image Text Reader (OCR)</span>
+              <span class="nxset-row-sub">Read speech bubbles, screenshots &amp; photo text aloud</span>
+            </span>
+          </span>
+          <span class="nxset-badge">OCR</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="remove-all-videos">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic danger">${ICONS.clean}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name danger">Remove All Uploaded Videos (App Only)</span>
+              <span class="nxset-row-sub">Clears videos from NEXUS #1 only — never deletes Windows files</span>
+            </span>
+          </span>
+          <span class="nxset-badge danger">Clear</span>
+        </button>
+      </div>
+
+      <div class="nxset-section">
+        <div class="nxset-sec-title"><span class="nxset-slash">// </span>Stats &amp; Recaps</div>
+        <button type="button" class="nxset-row" data-act="stats">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic emerald">${ICONS.stats}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Library Stats (Songs &amp; Videos)</span>
+              <span class="nxset-row-sub" data-nxset-sub-stats>Formats, sizes, timeline &amp; top folders</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Open</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="recap">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic amber">${ICONS.cal}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Monthly Listening Recap</span>
+              <span class="nxset-row-sub">Total hours, top folder &amp; added songs reminder</span>
+            </span>
+          </span>
+          <span class="nxset-badge">View</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="soty">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic amber">${ICONS.star}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Songs of the Year</span>
+              <span class="nxset-row-sub">Your yearly top played songs &amp; replay awards</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Year</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="streaks">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic amber">${ICONS.flame}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Listening Streaks &amp; Milestones</span>
+              <span class="nxset-row-sub">28-day heatmap, daily listening goal &amp; badges</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Streak</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="time-capsule">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic amber">${ICONS.hourglass}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Forgotten Favorites &amp; Time Capsule</span>
+              <span class="nxset-row-sub">Rediscover songs you loved weeks ago</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Past</span>
         </button>
       </div>
 
@@ -3133,6 +3407,28 @@ export function mountSettingsTab(host: HTMLElement | null): void {
           <span class="nxset-badge" data-nxset-badge-vault>Off</span>
         </button>
 
+        <button type="button" class="nxset-row" data-act="data-saver">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic emerald">${ICONS.kb}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Flexible Data Saver</span>
+              <span class="nxset-row-sub">Lower bandwidth and memory overhead</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Open</span>
+        </button>
+
+        <button type="button" class="nxset-row" data-act="storage-breakdown">
+          <span class="nxset-row-left">
+            <span class="nxset-row-ic emerald">${ICONS.storage}</span>
+            <span class="nxset-row-text">
+              <span class="nxset-row-name">Storage Breakdown</span>
+              <span class="nxset-row-sub">Inspect space used per folder &amp; heavy files</span>
+            </span>
+          </span>
+          <span class="nxset-badge">Size</span>
+        </button>
+
         <div class="nxset-grid-2">
           <button type="button" class="nxset-mini-btn emerald" data-act="export-backup">${ICONS.download}<span>Export Backup</span></button>
           <button type="button" class="nxset-mini-btn amber" data-act="restore-backup">${ICONS.upload}<span>Restore Backup</span></button>
@@ -3149,21 +3445,8 @@ export function mountSettingsTab(host: HTMLElement | null): void {
           </span>
           <span class="nxset-badge">Save</span>
         </button>
-      </div>
 
-      <div class="nxset-section">
-        <div class="nxset-sec-title"><span class="nxset-slash">// </span>Clock &amp; Separate Controls</div>
         <div class="nxset-mount-stack">
-          <div data-nxset-mount="clock"></div>
-          <div data-nxset-mount="alarms"></div>
-          <div data-nxset-mount="crossfade"></div>
-          <div data-nxset-mount="leveler"></div>
-          <div data-nxset-mount="smartqueue"></div>
-          <div data-nxset-mount="spatialbal"></div>
-          <div data-nxset-mount="podcastmode"></div>
-          <div data-nxset-mount="bg"></div>
-          <div data-nxset-mount="bluetooth"></div>
-          <div data-nxset-mount="resume"></div>
           <div data-nxset-mount="backup"></div>
         </div>
       </div>
@@ -3193,23 +3476,45 @@ export function mountSettingsTab(host: HTMLElement | null): void {
   bind('[data-act="toggle-oled"]', () => {
     setOledModeEnabled(!isOledModeEnabled());
   });
+  bind('[data-act="themes"]', () => actions?.openDiyThemes());
+  bind('[data-act="lock-screen"]', () => actions?.openLockScreenSettings());
+  bind('[data-act="screen-lens"]', () => {
+    actions?.toggleScreenLens?.();
+    updateDynamicValues(host);
+  });
+  bind('[data-act="letter-color"]', () => actions?.openLetterColor());
+  bind('[data-act="line-color"]', () => actions?.openLineColor());
+  bind('[data-act="cyber-eq"]', () => actions?.openCyberEq?.());
+  bind('[data-act="slowed-reverb"]', () => actions?.openSlowedReverb?.());
+  bind('[data-act="ab-bookmarks"]', () => actions?.openAbBookmarks?.());
+  bind('[data-act="intro-outro"]', () => actions?.openIntroOutroSkip?.());
+  bind('[data-act="lyrics-studio"]', () => actions?.openLyricsStudio?.());
+  bind('[data-act="audio-trimmer"]', () => actions?.openAudioTrimmer?.());
+  bind('[data-act="queue-snapshots"]', () => actions?.openQueueSnapshots?.());
+  bind('[data-act="player-wheel"]', () => actions?.openPlayerSettingsWheel());
+  bind('[data-act="smart-playlists"]', () => actions?.openSmartPlaylists?.());
+  bind('[data-act="mood-ratings"]', () => actions?.openMoodRatings?.());
+  bind('[data-act="tag-cleaner"]', () => actions?.openBatchTagCleaner?.());
+  bind('[data-act="dup-cleaner"]', () => actions?.openDuplicateCleaner?.());
+  bind('[data-act="playlist-share"]', () => actions?.openPlaylistShare?.());
   bind('[data-act="batch-video"]', () => actions?.openVideoBatch());
   bind('[data-act="upload-to-folder"]', () => actions?.openUploadToFolder?.());
-  bind('[data-act="remove-all-videos"]', () => actions?.openRemoveAllVideos?.());
-  bind('[data-act="stats"]', () => actions?.openLibraryStats());
-  bind('[data-act="recap"]', () => actions?.openMonthlyRecap());
   bind('[data-act="mp3"]', () => actions?.openVideoToMp3());
   bind('[data-act="gif"]', () => actions?.openVideoToGif());
   bind('[data-act="capture4k"]', () => actions?.open4kCapture());
-  bind('[data-act="player-wheel"]', () => actions?.openPlayerSettingsWheel());
-  bind('[data-act="themes"]', () => actions?.openDiyThemes());
-  bind('[data-act="lock-screen"]', () => actions?.openLockScreenSettings());
-  bind('[data-act="letter-color"]', () => actions?.openLetterColor());
-  bind('[data-act="line-color"]', () => actions?.openLineColor());
-  bind('[data-act="data-saver"]', () => actions?.openDataSaver());
   bind('[data-act="pc-workflow"]', () => actions?.openPcWorkflow());
+  bind('[data-act="comic-reader"]', () => actions?.openComicReader?.());
+  bind('[data-act="image-ocr"]', () => actions?.openImageOcr?.());
+  bind('[data-act="remove-all-videos"]', () => actions?.openRemoveAllVideos?.());
+  bind('[data-act="stats"]', () => actions?.openLibraryStats());
+  bind('[data-act="recap"]', () => actions?.openMonthlyRecap());
+  bind('[data-act="soty"]', () => actions?.openSongsOfYear?.());
+  bind('[data-act="streaks"]', () => actions?.openStreaks?.());
+  bind('[data-act="time-capsule"]', () => actions?.openTimeCapsule?.());
   bind('[data-act="permissions"]', () => actions?.openPermissions());
   bind('[data-act="vault"]', () => actions?.openGestureSecurity());
+  bind('[data-act="data-saver"]', () => actions?.openDataSaver());
+  bind('[data-act="storage-breakdown"]', () => actions?.openStorageBreakdown?.());
   bind('[data-act="export-backup"]', () => actions?.exportBackup());
   bind('[data-act="restore-backup"]', () => {
     const inp = document.createElement('input');
@@ -3290,50 +3595,50 @@ const SETTINGS_FOLDER_DEFS: SettingsFolderDef[] = [
   {
     id: 'artwork',
     title: 'Artwork, Themes & Visuals',
-    sub: 'DIY themes, OLED, song art, wallpapers, tags & colors',
-    keywords: 'artwork themes visuals diy studio oled black amoled song art album cover wallpaper background dimming blur tags id3 metadata 4k gif letter text font line border color lock screen clock time desk 12h 24h seconds',
+    sub: 'DIY themes, OLED, song art, wallpapers, tags & clock',
+    keywords: 'artwork themes visuals diy studio oled black amoled song art album cover wallpaper background dimming blur tags id3 metadata 4k gif letter text font line border color lock screen clock time desk 12h 24h seconds magnifying lens zoom amplify',
     icon: 'palette',
-    headerOrder: 10,
+    headerOrder: 100,
   },
   {
     id: 'playback',
     title: 'Playback & Audio',
-    sub: 'Equalizer, slowed+reverb, alarms, sleep timer & resume',
-    keywords: 'playback audio equalizer eq spectrum cyber bass synthwave slowed reverb speed shuffle repeat remember song position resume sleep timer alarm alarms wake snooze ambience ambient rain loop background clear all keep playing bluetooth bt connect disconnect headphones earbuds speaker',
+    sub: 'Equalizer, slowed+reverb, alarms, sleep timer & loop',
+    keywords: 'playback audio equalizer eq spectrum cyber bass synthwave slowed reverb speed shuffle repeat remember song position resume sleep timer alarm alarms wake snooze ambience ambient rain loop background clear all keep playing bluetooth bt headphones earbuds speaker crossfade gapless leveling night mode mono spatial podcast audiobook ab loop bookmarks intro outro skip lyrics lrc trimmer queue snapshots',
     icon: 'music',
-    headerOrder: 20,
+    headerOrder: 200,
   },
   {
     id: 'library',
     title: 'Library, Scan & Layout',
     sub: 'Scan folders, rescan tags, sort, smart pick & layout',
-    keywords: 'library scan phone songs rescan reconing tags folders names upload music sort order alphabetical smart pick select device dimension tablet pc screen layout mode main file opener',
+    keywords: 'library scan phone songs rescan tags folders names upload music sort order alphabetical smart pick select device dimension tablet pc screen layout mode main file opener smart playlists mood ratings stars batch tag filename cleaner duplicate dedup playlist poster m3u',
     icon: 'folder',
-    headerOrder: 30,
+    headerOrder: 300,
   },
   {
     id: 'tools',
     title: 'Video & Media Tools',
     sub: 'HW decoder, batch import, MP3, GIF, 4K photo & keys',
-    keywords: 'video media tools hw sw hardware decoding hevc mkv h265 batch import 1gb mp3 extract gif animate 4k photo capture collage pc shortcuts keyboard hotkeys',
+    keywords: 'video media tools hw sw hardware decoding hevc mkv h265 batch import 1gb upload folder remove clear mp3 extract gif animate 4k photo capture collage pc shortcuts keyboard hotkeys comic manga cbz pdf webtoon image text reader ocr speech',
     icon: 'tools',
-    headerOrder: 40,
+    headerOrder: 400,
   },
   {
     id: 'stats',
     title: 'Stats & Recaps',
     sub: 'Library breakdown & monthly listening recap',
-    keywords: 'stats analytics library recap monthly wrapped hours summary added songs formats size timeline',
+    keywords: 'stats analytics library recap monthly wrapped hours summary added songs formats size timeline songs of the year streaks milestones heatmap forgotten favorites time capsule',
     icon: 'stats',
-    headerOrder: 50,
+    headerOrder: 500,
   },
   {
     id: 'storage',
     title: 'Storage, Security & Backup',
-    sub: 'Permissions, folder vault, data saver, notes & backups',
-    keywords: 'storage permissions all files security gesture lock pin vault folder flexible data saver auto backup notify export restore json notes todo notepad offline html install',
+    sub: 'Permissions, folder vault, data saver, notes & backup',
+    keywords: 'storage permissions all files security gesture lock pin vault folder flexible data saver storage breakdown heavy files auto backup notify export restore json offline html install app',
     icon: 'shield',
-    headerOrder: 60,
+    headerOrder: 600,
   },
 ];
 
@@ -3364,70 +3669,103 @@ function saveOpenFolders(openSet: Set<SettingsFolderId>): void {
 
 function classifySettingElement(el: HTMLElement): { folder: SettingsFolderId; order: number } | null {
   const qTag = el.getAttribute('data-nxsg-quick');
-  if (qTag === 'oled') return { folder: 'artwork', order: 12 };
-  if (qTag === 'hw') return { folder: 'tools', order: 41 };
-  if (qTag === 'batch') return { folder: 'tools', order: 42 };
-  if (qTag === 'grid-mp3-gif') return { folder: 'tools', order: 43 };
-  if (qTag === 'grid-4k-pc') return { folder: 'tools', order: 44 };
+  if (qTag === 'oled') return { folder: 'artwork', order: 102 };
+  if (qTag === 'screen-lens') return { folder: 'artwork', order: 111 };
+
+  if (qTag === 'cyber-eq') return { folder: 'playback', order: 201 };
+  if (qTag === 'slowed-reverb') return { folder: 'playback', order: 202 };
+  if (qTag === 'ab-bookmarks') return { folder: 'playback', order: 213 };
+  if (qTag === 'intro-outro') return { folder: 'playback', order: 214 };
+  if (qTag === 'lyrics-studio') return { folder: 'playback', order: 215 };
+  if (qTag === 'audio-trimmer') return { folder: 'playback', order: 216 };
+  if (qTag === 'queue-snapshots') return { folder: 'playback', order: 217 };
+
+  if (qTag === 'smart-playlists') return { folder: 'library', order: 309 };
+  if (qTag === 'mood-ratings') return { folder: 'library', order: 310 };
+  if (qTag === 'tag-cleaner') return { folder: 'library', order: 311 };
+  if (qTag === 'dup-cleaner') return { folder: 'library', order: 312 };
+  if (qTag === 'playlist-share') return { folder: 'library', order: 313 };
+
+  if (qTag === 'hw') return { folder: 'tools', order: 401 };
+  if (qTag === 'batch') return { folder: 'tools', order: 402 };
+  if (qTag === 'upload-to-folder') return { folder: 'tools', order: 403 };
+  if (qTag === 'grid-mp3-gif') return { folder: 'tools', order: 404 };
+  if (qTag === 'grid-4k-pc') return { folder: 'tools', order: 405 };
+  if (qTag === 'comic-reader') return { folder: 'tools', order: 406 };
+  if (qTag === 'image-ocr') return { folder: 'tools', order: 407 };
+  if (qTag === 'remove-all-videos') return { folder: 'tools', order: 408 };
+
+  if (qTag === 'soty') return { folder: 'stats', order: 503 };
+  if (qTag === 'streaks') return { folder: 'stats', order: 504 };
+  if (qTag === 'time-capsule') return { folder: 'stats', order: 505 };
+
+  if (qTag === 'storage-breakdown') return { folder: 'storage', order: 604 };
 
   const txt = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
   if (!txt) return null;
 
-  // Artwork, Themes & Visuals
-  if (txt.includes('themes & accent') || txt.includes('diy theme')) return { folder: 'artwork', order: 11 };
-  if (txt.includes('ignore song art')) return { folder: 'artwork', order: 13 };
-  if (txt.includes('background wallpaper')) return { folder: 'artwork', order: 14 };
-  if (txt.includes('modify audio artwork')) return { folder: 'artwork', order: 15 };
-  if (txt.includes('4k / gif wallpapers')) return { folder: 'artwork', order: 16 };
-  if (txt.includes('letter color')) return { folder: 'artwork', order: 17 };
-  if (txt.includes('line color')) return { folder: 'artwork', order: 18 };
-  if (txt.includes('lock-screen') || txt.includes('lock screen')) return { folder: 'artwork', order: 19 };
-  if (el.getAttribute('data-nxclk-settings-card') === '1' || el.querySelector('[data-nxclk-settings-card]')) return { folder: 'artwork', order: 20 };
+  // Artwork, Themes & Visuals (101–199)
+  if (txt.includes('themes & accent') || txt.includes('diy theme')) return { folder: 'artwork', order: 101 };
+  if (txt.includes('ignore song art')) return { folder: 'artwork', order: 103 };
+  if (txt.includes('background wallpaper')) return { folder: 'artwork', order: 104 };
+  if (txt.includes('modify audio artwork')) return { folder: 'artwork', order: 105 };
+  if (txt.includes('4k / gif wallpapers')) return { folder: 'artwork', order: 106 };
+  if (txt.includes('letter color')) return { folder: 'artwork', order: 107 };
+  if (txt.includes('line color')) return { folder: 'artwork', order: 108 };
+  if (txt.includes('lock-screen') || txt.includes('lock screen')) return { folder: 'artwork', order: 109 };
+  if (el.getAttribute('data-nxclk-settings-card') === '1' || el.querySelector('[data-nxclk-settings-card]')) return { folder: 'artwork', order: 110 };
 
-  // Playback & Audio
-  if (txt.includes('playback speed') || (txt.includes('shuffle') && txt.includes('repeat'))) return { folder: 'playback', order: 21 };
-  if (txt.includes('remember song position')) return { folder: 'playback', order: 22 };
-  if (txt.includes('sleep timer')) return { folder: 'playback', order: 23 };
-  if (txt.includes('background ambience')) return { folder: 'playback', order: 24 };
-  if (el.getAttribute('data-nxcf-settings-card') === '1' || el.querySelector('[data-nxcf-settings-card]') || txt.includes('crossfade')) return { folder: 'playback', order: 25 };
-  if (el.getAttribute('data-nxvl-settings-card') === '1' || el.querySelector('[data-nxvl-settings-card]') || txt.includes('auto volume leveling')) return { folder: 'playback', order: 25.3 };
-  if (el.getAttribute('data-nxsq-settings-card') === '1' || el.querySelector('[data-nxsq-settings-card]') || txt.includes('short-clip auto-skip')) return { folder: 'playback', order: 25.6 };
-  if (el.getAttribute('data-nxsb-settings-card') === '1' || el.querySelector('[data-nxsb-settings-card]') || txt.includes('mono downmix')) return { folder: 'playback', order: 25.8 };
-  if (el.getAttribute('data-nxpod-settings-card') === '1' || el.querySelector('[data-nxpod-settings-card]') || txt.includes('podcast & audiobook')) return { folder: 'playback', order: 25.9 };
-  if (txt.includes('keep playing') || txt.includes('clear all')) return { folder: 'playback', order: 26 };
-  if (txt.includes('bluetooth playback') || txt.includes('bluetooth connects')) return { folder: 'playback', order: 27 };
-  if (el.getAttribute('data-nxalm-settings-card') === '1' || el.querySelector('[data-nxalm-settings-card]') || txt.includes('music alarms')) return { folder: 'playback', order: 28 };
+  // Playback & Audio (201–299)
+  if (el.getAttribute('data-nxalm-settings-card') === '1' || el.querySelector('[data-nxalm-settings-card]') || txt.includes('music alarms')) return { folder: 'playback', order: 203 };
+  if (txt.includes('sleep timer')) return { folder: 'playback', order: 204 };
+  if (txt.includes('playback speed') || (txt.includes('shuffle') && txt.includes('repeat'))) return { folder: 'playback', order: 205 };
+  if (txt.includes('remember song position')) return { folder: 'playback', order: 206 };
+  if (txt.includes('background ambience')) return { folder: 'playback', order: 207 };
+  if (el.getAttribute('data-nxcf-settings-card') === '1' || el.querySelector('[data-nxcf-settings-card]') || txt.includes('crossfade')) return { folder: 'playback', order: 208 };
+  if (el.getAttribute('data-nxvl-settings-card') === '1' || el.querySelector('[data-nxvl-settings-card]') || txt.includes('auto volume leveling')) return { folder: 'playback', order: 209 };
+  if (el.getAttribute('data-nxsq-settings-card') === '1' || el.querySelector('[data-nxsq-settings-card]') || txt.includes('short-clip auto-skip')) return { folder: 'playback', order: 210 };
+  if (el.getAttribute('data-nxsb-settings-card') === '1' || el.querySelector('[data-nxsb-settings-card]') || txt.includes('mono downmix')) return { folder: 'playback', order: 211 };
+  if (el.getAttribute('data-nxpod-settings-card') === '1' || el.querySelector('[data-nxpod-settings-card]') || txt.includes('podcast & audiobook')) return { folder: 'playback', order: 212 };
+  if (txt.includes('keep playing') || txt.includes('clear all')) return { folder: 'playback', order: 218 };
+  if (txt.includes('bluetooth playback') || txt.includes('bluetooth connects')) return { folder: 'playback', order: 219 };
 
-  // Library, Scan & Layout
-  if (txt.includes('scan phone songs')) return { folder: 'library', order: 31 };
-  if (txt.includes('rescan songs') || txt.includes('reconing')) return { folder: 'library', order: 32 };
-  if (txt.includes('upload music folder')) return { folder: 'library', order: 33 };
-  if (txt.includes('sort library')) return { folder: 'library', order: 34 };
-  if (txt.includes('smart pick')) return { folder: 'library', order: 35 };
-  if (txt.includes('device dimension')) return { folder: 'library', order: 36 };
-  if (txt.includes('screen layout mode')) return { folder: 'library', order: 37 };
-  if (txt.includes('main file opener')) return { folder: 'library', order: 38 };
+  // Storage, Security & Backup (check before Library 'reconing' trap)
+  if (txt.includes('storage & permissions')) return { folder: 'storage', order: 601 };
 
-  // Video & Media Tools
-  if (txt.includes('hardware video decoding')) return { folder: 'tools', order: 41 };
-  if (txt.includes('batch video import')) return { folder: 'tools', order: 42 };
-  if (txt.includes('video to mp3')) return { folder: 'tools', order: 43 };
-  if (txt.includes('video to gif')) return { folder: 'tools', order: 44 };
-  if (txt.includes('4k photo')) return { folder: 'tools', order: 45 };
-  if (txt.includes('pc shortcuts')) return { folder: 'tools', order: 46 };
+  // Library, Scan & Layout (301–399)
+  if (txt.includes('scan phone songs')) return { folder: 'library', order: 301 };
+  if (txt.includes('rescan songs')) return { folder: 'library', order: 302 };
+  if (txt.includes('upload music folder')) return { folder: 'library', order: 303 };
+  if (txt.includes('sort library')) return { folder: 'library', order: 304 };
+  if (txt.includes('smart pick')) return { folder: 'library', order: 305 };
+  if (txt.includes('device dimension')) return { folder: 'library', order: 306 };
+  if (txt.includes('screen layout mode')) return { folder: 'library', order: 307 };
+  if (txt.includes('main file opener')) return { folder: 'library', order: 308 };
 
-  // Stats & Recaps
-  if (txt.includes('library stats')) return { folder: 'stats', order: 51 };
-  if (txt.includes('monthly') && txt.includes('recap')) return { folder: 'stats', order: 52 };
+  // Video & Media Tools (401–499)
+  if (txt.includes('hardware video decoding')) return { folder: 'tools', order: 401 };
+  if (txt.includes('batch video import')) return { folder: 'tools', order: 402 };
+  if (txt.includes('upload videos to folder')) return { folder: 'tools', order: 403 };
+  if (txt.includes('video to mp3')) return { folder: 'tools', order: 404 };
+  if (txt.includes('video to gif')) return { folder: 'tools', order: 404 };
+  if (txt.includes('4k photo')) return { folder: 'tools', order: 405 };
+  if (txt.includes('pc shortcuts')) return { folder: 'tools', order: 405 };
 
-  // Storage, Security & Backup
-  if (txt.includes('storage & permissions')) return { folder: 'storage', order: 61 };
-  if (txt.includes('gesture lock') || txt.includes('folder vault')) return { folder: 'storage', order: 62 };
-  if (txt.includes('flexible data saver') || txt.includes('data saver')) return { folder: 'storage', order: 63 };
-  if (txt.includes('auto-backup')) return { folder: 'storage', order: 64 };
-  if (txt.includes('export backup') || txt.includes('restore backup')) return { folder: 'storage', order: 65 };
-  if (txt.includes('download offline html')) return { folder: 'storage', order: 66 };
-  if (txt.includes('install nexus')) return { folder: 'storage', order: 67 };
+  // Stats & Recaps (501–599)
+  if (el.querySelector('.nxst-card') || txt === 'stats' || txt.startsWith('stats ') || txt.includes('library stats') || txt.includes('format charts')) {
+    return { folder: 'stats', order: 501 };
+  }
+  if (txt.includes('monthly') && txt.includes('recap')) return { folder: 'stats', order: 502 };
+
+  // Remaining Storage, Security & Backup (602–699)
+  if (txt.includes('gesture lock') || txt.includes('folder vault')) return { folder: 'storage', order: 602 };
+  if (txt.includes('flexible data saver') || txt.includes('data saver')) return { folder: 'storage', order: 603 };
+  if (txt.includes('auto-backup')) return { folder: 'storage', order: 605 };
+  if (txt.includes('export backup') || txt.includes('restore backup')) return { folder: 'storage', order: 606 };
+  if (txt.includes('download offline html')) return { folder: 'storage', order: 607 };
+  if (txt.includes('install nexus') || txt.includes('install app on device') || txt.includes('install on iphone')) {
+    return { folder: 'storage', order: 608 };
+  }
 
   return null;
 }
@@ -3439,7 +3777,7 @@ function countSettingItems(el: HTMLElement): number {
 }
 
 type SettingsViewMode = 'list' | 'compact' | 'grid' | 'theater';
-const SETTINGS_VIEW_KEY = 'nexus_settings_view_mode_v1';
+const SETTINGS_VIEW_KEY = 'nexus_settings_view_mode_v2';
 
 const SETTINGS_VIEW_OPTIONS: Array<{ id: SettingsViewMode; label: string; icon: keyof typeof ICONS }> = [
   { id: 'list', label: 'List', icon: 'viewList' },
@@ -3455,7 +3793,7 @@ function loadSettingsViewMode(): SettingsViewMode {
   } catch {
     // ignore storage errors
   }
-  return 'list';
+  return 'grid';
 }
 
 function saveSettingsViewMode(mode: SettingsViewMode): void {
@@ -3583,6 +3921,9 @@ function syncDialogFolders(dialog: HTMLElement, quickHost: HTMLElement, opts?: {
       });
       dialog.appendChild(hdr);
     }
+    if (hdr.style.order !== String(def.headerOrder)) {
+      hdr.style.order = String(def.headerOrder);
+    }
     headerEls.set(def.id, hdr);
   }
 
@@ -3596,10 +3937,19 @@ function syncDialogFolders(dialog: HTMLElement, quickHost: HTMLElement, opts?: {
   for (const def of SETTINGS_FOLDER_DEFS) counts.set(def.id, 0);
 
   const applyItem = (el: HTMLElement) => {
+    const isEmptyPlaceholder = el.tagName === 'DIV' && el.children.length === 0 && !(el.textContent || '').trim();
+    if (isEmptyPlaceholder) {
+      el.setAttribute('data-nxsg-empty-slot', '1');
+      el.removeAttribute('data-nxsg-item');
+      el.removeAttribute('data-nxsg-collapsed');
+      return;
+    }
+    el.removeAttribute('data-nxsg-empty-slot');
     const info = classifySettingElement(el);
     if (!info) {
       el.removeAttribute('data-nxsg-item');
       el.removeAttribute('data-nxsg-collapsed');
+      el.style.order = '700';
       return;
     }
     el.setAttribute('data-nxsg-item', info.folder);
@@ -3636,7 +3986,7 @@ function syncDialogFolders(dialog: HTMLElement, quickHost: HTMLElement, opts?: {
       child.style.order = '1';
       continue;
     }
-    // React's space-y-1.5 container holding the ~24 settings rows
+    // React's space-y-1.5 container holding settings rows & mount wrappers
     const txtLower = (child.textContent || '').toLowerCase();
     if (
       child.hasAttribute('data-nxsg-wrap') ||
@@ -3649,18 +3999,8 @@ function syncDialogFolders(dialog: HTMLElement, quickHost: HTMLElement, opts?: {
       continue;
     }
 
-    // Direct card sibling (LibraryStats, Themes, Ignore Song Art, SongResume, Device Dimension, Playback Speed/Shuffle/Repeat)
-    const info = classifySettingElement(child);
-    if (info) {
-      applyItem(child);
-    } else if (!(child.textContent || '').trim()) {
-      // Unmounted empty placeholder (keeps order neat until mounted)
-      child.style.order = '90';
-    } else {
-      child.style.order = '90';
-      child.removeAttribute('data-nxsg-item');
-      child.removeAttribute('data-nxsg-collapsed');
-    }
+    // Direct card sibling (LibraryStats, Themes, Ignore Song Art, SongResume, Device Dimension, Volume/Shuffle/Repeat)
+    applyItem(child);
   }
 
   if (isSearching && !opts?.skipSearchReapply) {
@@ -3757,7 +4097,6 @@ export function mountSettingsQuickCard(host: HTMLElement | null): void {
   }
   injectStyles();
   activeHost = host;
-  host.dataset.nxsqReady = '1';
   host.classList.add('nxsg-contents');
 
   host.innerHTML = `
@@ -3791,11 +4130,159 @@ export function mountSettingsQuickCard(host: HTMLElement | null): void {
         </div>
       </div>
 
-      <div data-nxsg-quick="hw" data-nxss-item="1" data-nxss-keys="hardware video decoding hw sw gpu hevc mkv h265 4k codec green glitch decoder">
-        ${renderHwDecodeCardHtml()}
-      </div>
+      <!-- Folder 1: Artwork, Themes & Visuals extras -->
       <div data-nxsg-quick="oled" data-nxss-item="1" data-nxss-keys="true-black oled mode #000000 black dark amoled battery power saver night screen">
         ${renderOledToggleCardHtml()}
+      </div>
+
+      <button type="button" class="nxset-row" data-act="screen-lens" data-nxsg-quick="screen-lens" data-nxss-item="1" data-nxss-keys="magnifying lens zoom amplify hold text pdf reader">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic pink">${ICONS.lens}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Magnifying Lens (PDF Reader)</span>
+            <span class="nxset-row-sub">Press &amp; hold any spot in PDFs to zoom—or toggle drag mode</span>
+          </span>
+        </span>
+        <span class="nxset-badge" data-nxset-badge-lens>Hold</span>
+      </button>
+
+      <!-- Folder 2: Playback & Audio extras -->
+      <button type="button" class="nxset-row" data-act="cyber-eq" data-nxsg-quick="cyber-eq" data-nxss-item="1" data-nxss-keys="cyber equalizer eq spectrum visualizer bars preset bass synthwave club vocal audio">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic">${ICONS.eq}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Cyber Equalizer &amp; Spectrum</span>
+            <span class="nxset-row-sub">5-band frequency bars, bass boost &amp; audio presets</span>
+          </span>
+        </span>
+        <span class="nxset-badge" data-nxset-badge-eq>Off</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="slowed-reverb" data-nxsg-quick="slowed-reverb" data-nxss-item="1" data-nxss-keys="slowed reverb speed pitch echo bass dreamy tempo nightcore audio">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic violet">${ICONS.moon}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Slowed + Reverb</span>
+            <span class="nxset-row-sub">Speed, pitch, echo, bass &amp; dreamy reverb controls</span>
+          </span>
+        </span>
+        <span class="nxset-badge" data-nxset-badge-slowed>OFF</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="ab-bookmarks" data-nxsg-quick="ab-bookmarks" data-nxss-item="1" data-nxss-keys="ab loop repeat section bookmark timestamp mark jump chorus">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic">${ICONS.loop}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">A–B Loop &amp; Timestamp Bookmarks</span>
+            <span class="nxset-row-sub">Repeat A→B sections &amp; jump to saved timestamps</span>
+          </span>
+        </span>
+        <span class="nxset-badge" data-nxset-badge-ab>Off</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="intro-outro" data-nxsg-quick="intro-outro" data-nxss-item="1" data-nxss-keys="intro outro skip silence start end marker per song">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic amber">${ICONS.skip}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Intro / Outro Skip Markers</span>
+            <span class="nxset-row-sub">Automatically skip long intros &amp; trailing silence</span>
+          </span>
+        </span>
+        <span class="nxset-badge">Skip</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="lyrics-studio" data-nxsg-quick="lyrics-studio" data-nxss-item="1" data-nxss-keys="synced lyrics studio lrc karaoke tap sync timestamps import export">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic">${ICONS.lyrics}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Synced Lyrics Studio (.LRC)</span>
+            <span class="nxset-row-sub">Karaoke viewer, tap-sync timestamps &amp; .lrc files</span>
+          </span>
+        </span>
+        <span class="nxset-badge">LRC</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="audio-trimmer" data-nxsg-quick="audio-trimmer" data-nxss-item="1" data-nxss-keys="audio trimmer cut ringtone alarm cutter slice mp3 wav clip">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic amber">${ICONS.scissors}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Audio Trimmer / Cut for Alarm</span>
+            <span class="nxset-row-sub">Cut ringtones &amp; wake-up clips from any song offline</span>
+          </span>
+        </span>
+        <span class="nxset-badge">Cut</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="queue-snapshots" data-nxsg-quick="queue-snapshots" data-nxss-item="1" data-nxss-keys="queue snapshots save restore undo up next history recently played">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic violet">${ICONS.history}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Queue Snapshots &amp; History</span>
+            <span class="nxset-row-sub">Save or restore Up Next queues &amp; undo switches</span>
+          </span>
+        </span>
+        <span class="nxset-badge">Queue</span>
+      </button>
+
+      <!-- Folder 3: Library, Scan & Layout extras -->
+      <button type="button" class="nxset-row" data-act="smart-playlists" data-nxsg-quick="smart-playlists" data-nxss-item="1" data-nxss-keys="smart playlists auto recently added never played quick picks favorites mix">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic emerald">${ICONS.layers}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Smart Playlists</span>
+            <span class="nxset-row-sub">Recently Added, Most Replayed, Never Played &amp; Quick Picks</span>
+          </span>
+        </span>
+        <span class="nxset-badge">Auto</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="mood-ratings" data-nxsg-quick="mood-ratings" data-nxss-item="1" data-nxss-keys="mood tags star rating chill gym drive focus party sleep mix">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic amber">${ICONS.star}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Mood Tags &amp; Star Ratings</span>
+            <span class="nxset-row-sub">Rate songs 1–5★, add mood tags &amp; launch instant mixes</span>
+          </span>
+        </span>
+        <span class="nxset-badge">Mood</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="tag-cleaner" data-nxsg-quick="tag-cleaner" data-nxss-item="1" data-nxss-keys="batch tag filename cleaner strip official video unknown artist split">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic emerald">${ICONS.tag}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Batch Tag &amp; Filename Cleaner</span>
+            <span class="nxset-row-sub">Strip [Official Video] junk &amp; split Artist – Title</span>
+          </span>
+        </span>
+        <span class="nxset-badge">Tags</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="dup-cleaner" data-nxsg-quick="dup-cleaner" data-nxss-item="1" data-nxss-keys="duplicate track finder cleaner dedup extra copies remove storage">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic emerald">${ICONS.clean}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Duplicate Track Cleaner</span>
+            <span class="nxset-row-sub">Find and safely remove duplicate songs or videos</span>
+          </span>
+        </span>
+        <span class="nxset-badge">Clean</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="playlist-share" data-nxsg-quick="playlist-share" data-nxss-item="1" data-nxss-keys="playlist poster png card share m3u m3u8 import export mixtape">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic emerald">${ICONS.poster}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Playlist Poster &amp; .M3U</span>
+            <span class="nxset-row-sub">Render high-res Gallery posters or import/export .m3u</span>
+          </span>
+        </span>
+        <span class="nxset-badge">M3U</span>
+      </button>
+
+      <!-- Folder 4: Video & Media Tools -->
+      <div data-nxsg-quick="hw" data-nxss-item="1" data-nxss-keys="hardware video decoding hw sw gpu hevc mkv h265 4k codec green glitch decoder">
+        ${renderHwDecodeCardHtml()}
       </div>
 
       <button type="button" class="nxset-row" data-act="batch-video" data-nxsg-quick="batch" data-nxss-item="1" data-nxss-keys="batch video import 1gb bulk upload 100 videos">
@@ -3809,14 +4296,105 @@ export function mountSettingsQuickCard(host: HTMLElement | null): void {
         <span class="nxset-badge" data-nxset-badge-batch>1 GB</span>
       </button>
 
+      <button type="button" class="nxset-row" data-act="upload-to-folder" data-nxsg-quick="upload-to-folder" data-nxss-item="1" data-nxss-keys="upload videos folder add directory create video folder">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic">${ICONS.folder}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Upload Videos to Folder</span>
+            <span class="nxset-row-sub">Pick any folder (or create one) and upload videos straight into it</span>
+          </span>
+        </span>
+        <span class="nxset-badge">Folders</span>
+      </button>
+
       <div class="nxset-grid-2" data-nxsg-quick="grid-mp3-gif">
         <button type="button" class="nxset-mini-btn" data-act="mp3" data-nxss-item="1" data-nxss-keys="video to mp3 extract audio convert music">${ICONS.music}<span>Video to MP3</span></button>
         <button type="button" class="nxset-mini-btn" data-act="gif" data-nxss-item="1" data-nxss-keys="video to gif animate clip loop meme convert">${ICONS.chip}<span>Video to GIF</span></button>
       </div>
+
       <div class="nxset-grid-2" data-nxsg-quick="grid-4k-pc">
         <button type="button" class="nxset-mini-btn" data-act="capture4k" data-nxss-item="1" data-nxss-keys="4k photo capture frame screenshot picture image collage 2x2 grid">${ICONS.camera}<span>4K Photo (4×)</span></button>
         <button type="button" class="nxset-mini-btn" data-act="pc-workflow" data-nxss-item="1" data-nxss-keys="pc shortcuts keyboard keys desktop hotkeys workflow">${ICONS.desktop}<span>PC Shortcuts</span></button>
       </div>
+
+      <button type="button" class="nxset-row" data-act="comic-reader" data-nxsg-quick="comic-reader" data-nxss-item="1" data-nxss-keys="comic manga cbz cbr zip pdf webtoon scroll rtl spread reader marvel">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic violet">${ICONS.book}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Comic &amp; Manga Reader (.CBZ / .PDF)</span>
+            <span class="nxset-row-sub">Webtoon scroll, RTL Manga &amp; 2-page comic spreads</span>
+          </span>
+        </span>
+        <span class="nxset-badge">Comic</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="image-ocr" data-nxsg-quick="image-ocr" data-nxss-item="1" data-nxss-keys="image text reader ocr scan comic bubbles manga screenshot photo read aloud">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic violet">${ICONS.ocr}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Image Text Reader (OCR)</span>
+            <span class="nxset-row-sub">Read speech bubbles, screenshots &amp; photo text aloud</span>
+          </span>
+        </span>
+        <span class="nxset-badge">OCR</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="remove-all-videos" data-nxsg-quick="remove-all-videos" data-nxss-item="1" data-nxss-keys="remove all uploaded videos clear delete app only">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic danger">${ICONS.clean}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name danger">Remove All Uploaded Videos (App Only)</span>
+            <span class="nxset-row-sub">Clears videos from NEXUS #1 only — never deletes device files</span>
+          </span>
+        </span>
+        <span class="nxset-badge danger">Clear</span>
+      </button>
+
+      <!-- Folder 5: Stats & Recaps extras -->
+      <button type="button" class="nxset-row" data-act="soty" data-nxsg-quick="soty" data-nxss-item="1" data-nxss-keys="songs of the year wrapped top hits yearly replay awards">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic amber">${ICONS.star}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Songs of the Year</span>
+            <span class="nxset-row-sub">Your yearly top played songs &amp; replay awards</span>
+          </span>
+        </span>
+        <span class="nxset-badge">Year</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="streaks" data-nxsg-quick="streaks" data-nxss-item="1" data-nxss-keys="listening streaks milestones heatmap daily goal badges achievements">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic amber">${ICONS.flame}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Listening Streaks &amp; Milestones</span>
+            <span class="nxset-row-sub">28-day heatmap, daily listening goal &amp; badges</span>
+          </span>
+        </span>
+        <span class="nxset-badge">Streak</span>
+      </button>
+
+      <button type="button" class="nxset-row" data-act="time-capsule" data-nxsg-quick="time-capsule" data-nxss-item="1" data-nxss-keys="forgotten favorites time capsule rediscover on this day throwback past">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic amber">${ICONS.hourglass}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Forgotten Favorites &amp; Time Capsule</span>
+            <span class="nxset-row-sub">Rediscover songs you loved weeks ago</span>
+          </span>
+        </span>
+        <span class="nxset-badge">Past</span>
+      </button>
+
+      <!-- Folder 6: Storage, Security & Backup extras -->
+      <button type="button" class="nxset-row" data-act="storage-breakdown" data-nxsg-quick="storage-breakdown" data-nxss-item="1" data-nxss-keys="storage breakdown folder space size heavy largest files cleanup">
+        <span class="nxset-row-left">
+          <span class="nxset-row-ic emerald">${ICONS.storage}</span>
+          <span class="nxset-row-text">
+            <span class="nxset-row-name">Storage Breakdown</span>
+            <span class="nxset-row-sub">Inspect space used per folder &amp; heavy files</span>
+          </span>
+        </span>
+        <span class="nxset-badge">Size</span>
+      </button>
     </div>
   `;
 
@@ -3843,11 +4421,35 @@ export function mountSettingsQuickCard(host: HTMLElement | null): void {
   bind('[data-act="toggle-oled"]', () => {
     setOledModeEnabled(!isOledModeEnabled());
   });
+  bind('[data-act="screen-lens"]', () => {
+    actions?.toggleScreenLens?.();
+    updateDynamicValues(host);
+  });
+  bind('[data-act="cyber-eq"]', () => actions?.openCyberEq?.());
+  bind('[data-act="slowed-reverb"]', () => actions?.openSlowedReverb?.());
+  bind('[data-act="ab-bookmarks"]', () => actions?.openAbBookmarks?.());
+  bind('[data-act="intro-outro"]', () => actions?.openIntroOutroSkip?.());
+  bind('[data-act="lyrics-studio"]', () => actions?.openLyricsStudio?.());
+  bind('[data-act="audio-trimmer"]', () => actions?.openAudioTrimmer?.());
+  bind('[data-act="queue-snapshots"]', () => actions?.openQueueSnapshots?.());
+  bind('[data-act="smart-playlists"]', () => actions?.openSmartPlaylists?.());
+  bind('[data-act="mood-ratings"]', () => actions?.openMoodRatings?.());
+  bind('[data-act="tag-cleaner"]', () => actions?.openBatchTagCleaner?.());
+  bind('[data-act="dup-cleaner"]', () => actions?.openDuplicateCleaner?.());
+  bind('[data-act="playlist-share"]', () => actions?.openPlaylistShare?.());
   bind('[data-act="batch-video"]', () => actions?.openVideoBatch());
+  bind('[data-act="upload-to-folder"]', () => actions?.openUploadToFolder?.());
   bind('[data-act="mp3"]', () => actions?.openVideoToMp3());
   bind('[data-act="gif"]', () => actions?.openVideoToGif());
   bind('[data-act="capture4k"]', () => actions?.open4kCapture());
   bind('[data-act="pc-workflow"]', () => actions?.openPcWorkflow());
+  bind('[data-act="comic-reader"]', () => actions?.openComicReader?.());
+  bind('[data-act="image-ocr"]', () => actions?.openImageOcr?.());
+  bind('[data-act="remove-all-videos"]', () => actions?.openRemoveAllVideos?.());
+  bind('[data-act="soty"]', () => actions?.openSongsOfYear?.());
+  bind('[data-act="streaks"]', () => actions?.openStreaks?.());
+  bind('[data-act="time-capsule"]', () => actions?.openTimeCapsule?.());
+  bind('[data-act="storage-breakdown"]', () => actions?.openStorageBreakdown?.());
 
   if (!themeObserver && typeof MutationObserver !== 'undefined') {
     themeObserver = new MutationObserver(() => {
@@ -3866,6 +4468,7 @@ export function mountSettingsQuickCard(host: HTMLElement | null): void {
   wireSettingsSearch(host, 'quick-card');
   wireDialogFolders(host);
   updateDynamicValues(host);
+  host.dataset.nxsqReady = '1';
   void fetchStorageQuota(host);
   void probeHwCodecInfoOnce();
 }

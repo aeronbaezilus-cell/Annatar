@@ -3331,7 +3331,7 @@ async function main() {
   if (!html.includes(psFirstCardMountOrig)) throw new Error('Missing Step 61 Library Stats mount anchor');
   html = html.replace(
     psFirstCardMountOrig,
-    '(0,$.jsx)(`div`,{ref:e=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.mountSettingsQuickCard&&window.__NEXUS_HUB__.mountSettingsQuickCard(e)}catch{}}}),' +
+    '(0,$.jsx)(`div`,{"data-nxsg-host":`1`,ref:e=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.mountSettingsQuickCard&&window.__NEXUS_HUB__.mountSettingsQuickCard(e)}catch{}}}),' +
       psFirstCardMountOrig
   );
 
