@@ -6893,6 +6893,369 @@ ${nxCp('.nx-np-pchk[data-added="true"]', 'background:var(--cp-y);border-color:va
   if (!html.includes(__nxNativeTtsOrig)) throw new Error('Missing Step 104 native TTS anchor');
   html = html.replace(__nxNativeTtsOrig, __nxNativeTtsPatch);
 
+  // Step 105: Notes in Display Scope, individual & shared Notes wallpapers, and Complete Backup & Restore
+  // 105a. Notes CSS overrides for translucent player wallpaper, custom wallpaper layer & wallpaper control panel (zero backdrop-filter)
+  const __nxNotesWpCss = `<style id="nexus-notes-wp-css">
+.nx-np-root[data-nx-notes-bg="player"],.nx-np-editor[data-nx-notes-bg="player"]{background:transparent !important;}
+.nx-np-root[data-nx-notes-bg="player"]::before,.nx-np-editor[data-nx-notes-bg="player"]::before{opacity:0.18 !important;}
+.nx-np-root[data-nx-notes-bg="custom"],.nx-np-editor[data-nx-notes-bg="custom"]{background-color:#050a14 !important;background-image:none !important;}
+.nx-np-root[data-nx-notes-bg="custom"]::before,.nx-np-editor[data-nx-notes-bg="custom"]::before{opacity:0.14 !important;}
+.nx-np-wp-layer{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
+.nx-np-wp-img{width:100%;height:100%;display:block;object-position:center;}
+.nx-np-wp-scrim{position:absolute;inset:0;background:#050a14;pointer-events:none;}
+.nx-np-editor[data-nx-notes-bg="player"] .nx-np-ed-top,.nx-np-editor[data-nx-notes-bg="custom"] .nx-np-ed-top{background:rgba(6,13,25,0.78) !important;}
+.nx-np-editor[data-nx-notes-bg="player"] .nx-np-toolbar,.nx-np-editor[data-nx-notes-bg="custom"] .nx-np-toolbar{background:rgba(6,13,25,0.82) !important;}
+.nx-np-root[data-nx-notes-bg="player"] .nx-np-botbar,.nx-np-root[data-nx-notes-bg="custom"] .nx-np-botbar{background:rgba(6,13,25,0.82) !important;}
+.nx-np-editor[data-nx-notes-bg="player"] .nx-np-body,.nx-np-editor[data-nx-notes-bg="custom"] .nx-np-body{text-shadow:0 1px 4px rgba(0,0,0,0.88);}
+.nx-np-editor[data-nx-notes-bg="player"] .nx-np-title,.nx-np-editor[data-nx-notes-bg="custom"] .nx-np-title{text-shadow:0 2px 10px rgba(0,0,0,0.92),2px 2px 0 rgba(255,46,147,0.45);}
+.nx-np-wp-panel{position:relative;z-index:6;display:flex;flex-direction:column;gap:8px;padding:10px 14px;background:rgba(9,20,36,0.95);border-top:1px solid rgba(34,243,255,0.35);}
+.nx-np-wp-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;}
+.nx-np-wp-lbl{font-family:"JetBrains Mono",monospace;font-size:10.5px;font-weight:700;letter-spacing:0.06em;color:#aef7ff;text-transform:uppercase;}
+.nx-np-wp-range{flex:1;min-width:110px;accent-color:#22f3ff;height:20px;}
+.nx-np-wp-modal-bg{position:fixed;inset:0;z-index:96;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,14,0.8);}
+.nx-np-wp-modal{width:100%;max-width:380px;background:#07101d;border:1.5px solid rgba(34,243,255,0.62);clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);padding:16px;color:#e6fbff;box-shadow:0 18px 48px rgba(0,0,0,0.85);}
+.nx-np-wp-prev{width:100%;height:112px;object-fit:cover;border:1px solid rgba(34,243,255,0.38);background:#040810;display:block;margin-bottom:10px;}
+.nx-np-hdr-wp-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;padding:0 11px;border:1px solid rgba(34,243,255,0.42);background:rgba(7,17,30,0.86);color:#aef7ff;font-family:"JetBrains Mono",monospace;font-size:10.5px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);cursor:pointer;}
+.nx-np-hdr-wp-btn[data-active="true"]{border-color:#ffe600;color:#ffe600;background:rgba(255,230,0,0.12);}
+</style>`;
+  const __nxHeadEndWp = html.indexOf('</head>');
+  if (__nxHeadEndWp === -1) throw new Error('Missing </head> for Step 105 Notes Wallpaper CSS');
+  html = html.slice(0, __nxHeadEndWp) + __nxNotesWpCss + html.slice(__nxHeadEndWp);
+
+  // 105b. Extend window.__NX_NOTES__ with WALL_KEY, normNote wallpaper fields, loadWallpaper, saveWallpaper & compressWallpaper
+  const __nxNormEndOrig =
+    '      fontFamily: n.fontFamily === \'serif\' || n.fontFamily === \'mono\' ? n.fontFamily : \'sans\',';
+  const __nxNormEndPatch =
+    __nxNormEndOrig +
+    '\n      wallpaper: typeof n.wallpaper === \'string\' && n.wallpaper.startsWith(\'data:image/\') ? n.wallpaper : \'\',' +
+    '\n      wallpaperDim: typeof n.wallpaperDim === \'number\' && isFinite(n.wallpaperDim) ? Math.min(85, Math.max(0, Math.round(n.wallpaperDim))) : 45,' +
+    '\n      wallpaperFit: n.wallpaperFit === \'contain\' ? \'contain\' : \'cover\',';
+  if (!html.includes(__nxNormEndOrig)) throw new Error('Missing Step 105 normNote anchor');
+  html = html.replace(__nxNormEndOrig, __nxNormEndPatch);
+
+  const __nxNotesApiEndOrig = '  window.__NX_NOTES__ = {';
+  const __nxNotesApiEndPatch = `  var WALL_KEY = 'nexus_notes_wallpaper_v1';
+  var _wallCache = null;
+  function normWpCfg(c){
+    var obj = c && typeof c === 'object' ? c : {};
+    return {
+      dataUrl: typeof obj.dataUrl === 'string' && obj.dataUrl.startsWith('data:image/') ? obj.dataUrl : '',
+      dimOpacity: typeof obj.dimOpacity === 'number' && isFinite(obj.dimOpacity) ? Math.min(85, Math.max(0, Math.round(obj.dimOpacity))) : 45,
+      fit: obj.fit === 'contain' ? 'contain' : 'cover'
+    };
+  }
+  function loadWallpaper(){
+    if (_wallCache) return _wallCache;
+    try {
+      var raw = localStorage.getItem(WALL_KEY);
+      _wallCache = normWpCfg(raw ? JSON.parse(raw) : null);
+    } catch (e) { _wallCache = normWpCfg(null); }
+    return _wallCache;
+  }
+  function reloadWallpaper(){
+    _wallCache = null;
+    return loadWallpaper();
+  }
+  function saveWallpaper(cfg){
+    _wallCache = normWpCfg(cfg);
+    try {
+      if (_wallCache.dataUrl) localStorage.setItem(WALL_KEY, JSON.stringify(_wallCache));
+      else localStorage.removeItem(WALL_KEY);
+    } catch (e) {}
+    return _wallCache;
+  }
+  function compressWallpaper(file, cb){
+    try {
+      var rd = new FileReader();
+      rd.onload = function(){
+        var img = new Image();
+        img.onload = function(){
+          function enc(maxDim, q){
+            var w = img.naturalWidth || img.width || 1, h = img.naturalHeight || img.height || 1;
+            var sc = Math.min(1, maxDim / Math.max(w, h));
+            var cw = Math.max(1, Math.round(w * sc)), ch = Math.max(1, Math.round(h * sc));
+            var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+            var ctx = cv.getContext('2d');
+            if (!ctx) return '';
+            ctx.drawImage(img, 0, 0, cw, ch);
+            try { return cv.toDataURL('image/jpeg', q); } catch (e) { return ''; }
+          }
+          var out = enc(1280, 0.78);
+          if (out && out.length > 480000) out = enc(960, 0.65);
+          if (out && out.length > 480000) out = enc(720, 0.58);
+          cb(out || '');
+        };
+        img.onerror = function(){ cb(''); };
+        img.src = String(rd.result || '');
+      };
+      rd.onerror = function(){ cb(''); };
+      rd.readAsDataURL(file);
+    } catch (e) { cb(''); }
+  }
+  function isPlayerWpInNotes(cfg){
+    if (!cfg || cfg.scope === 'off') return false;
+    if (cfg.scope === 'notes') return true;
+    if (cfg.showInNotes === true) return true;
+    if (cfg.showInNotes === false) return false;
+    return cfg.scope === 'global';
+  }
+  window.__NX_WP_IN_NOTES__ = isPlayerWpInNotes;
+  window.__NX_NOTES__ = {
+    WALL_KEY: WALL_KEY, loadWallpaper: loadWallpaper, reloadWallpaper: reloadWallpaper, saveWallpaper: saveWallpaper, compressWallpaper: compressWallpaper, isPlayerWpInNotes: isPlayerWpInNotes,`;
+  if (!html.includes(__nxNotesApiEndOrig)) throw new Error('Missing Step 105 __NX_NOTES__ anchor');
+  html = html.replace(__nxNotesApiEndOrig, __nxNotesApiEndPatch);
+
+  // 105c. Update Gw (global wallpaper background layer) and App `si` to support 'notes' scope & independent showInNotes toggle
+  const __nxGwOrig =
+    'Gw=({wallpaper:e,config:t,activeWorkspace:n})=>{let[r,i]=(0,L.useState)(null);if((0,L.useEffect)(()=>{if(!(e!=null&&e.blob)){i(null);return}let t=URL.createObjectURL(e.blob);return i(t),()=>URL.revokeObjectURL(t)},[e]),!(r&&t.scope!==`off`&&(t.scope===`global`||t.scope===`audio`&&n===`audio`||t.scope===`pdf`&&n===`pdf`))||!r||!e)return null;';
+  const __nxGwPatch =
+    'Gw=({wallpaper:e,config:t,activeWorkspace:n})=>{let[r,i]=(0,L.useState)(null),[nxInN,nxSetInN]=(0,L.useState)(()=>typeof window<`u`&&window.__NEXUS_ACTIVE_AUDIO_TAB__===`notes`);if((0,L.useEffect)(()=>{let h=()=>nxSetInN(window.__NEXUS_ACTIVE_AUDIO_TAB__===`notes`);window.addEventListener(`nexus:audio-tab-changed`,h);return()=>window.removeEventListener(`nexus:audio-tab-changed`,h)},[]),(0,L.useEffect)(()=>{if(!(e!=null&&e.blob)){i(null);return}let t=URL.createObjectURL(e.blob);return i(t),()=>URL.revokeObjectURL(t)},[e]),!(r&&t.scope!==`off`&&(n===`audio`&&nxInN?(t.scope===`notes`||t.showInNotes===!0||(t.scope===`global`&&t.showInNotes!==!1)):(t.scope===`global`||t.scope===`audio`&&n===`audio`||t.scope===`pdf`&&n===`pdf`)))||!r||!e)return null;';
+  if (!html.includes(__nxGwOrig)) throw new Error('Missing Step 105 Gw wallpaper layer anchor');
+  html = html.replace(__nxGwOrig, __nxGwPatch);
+
+  const __nxSiOrig =
+    'si=!!J&&lt.scope!==`off`&&(lt.scope===`global`||lt.scope===`audio`&&f===`audio`||lt.scope===`pdf`&&f===`pdf`),ci=si?pt:null;';
+  const __nxSiPatch =
+    '__nxInNotesTab=typeof window<`u`&&window.__NEXUS_ACTIVE_AUDIO_TAB__===`notes`,si=!!J&&lt.scope!==`off`&&(f===`audio`&&__nxInNotesTab?(lt.scope===`notes`||lt.showInNotes===!0||(lt.scope===`global`&&lt.showInNotes!==!1)):(lt.scope===`global`||lt.scope===`audio`&&f===`audio`||lt.scope===`pdf`&&f===`pdf`)),ci=si?pt:null;';
+  if (!html.includes(__nxSiOrig)) throw new Error('Missing Step 105 si anchor');
+  html = html.replace(__nxSiOrig, __nxSiPatch);
+
+  // Also add small state listener inside App so `si` re-evaluates immediately when user switches into/out of Notes tab
+  const __nxAppTabSyncOrig =
+    'window.__NEXUS_AUDIO_PLAYER_CONTROLS__={togglePlayPause:Pr,';
+  const __nxAppTabSyncPatch =
+    'window.__NEXUS_HAS_WALLPAPER__=!!J,window.__NEXUS_AUDIO_PLAYER_CONTROLS__={togglePlayPause:Pr,';
+  if (!html.includes(__nxAppTabSyncOrig)) throw new Error('Missing Step 105 App player controls anchor');
+  html = html.replace(__nxAppTabSyncOrig, __nxAppTabSyncPatch);
+
+  const __nxAppStateHookOrig = 'let[st,ct]=(0,L.useState)([]),[lt,ut]=(0,L.useState)(R5),';
+  const __nxAppStateHookPatch =
+    '[nxTabTick,nxSetTabTick]=(0,L.useState)(0);(0,L.useEffect)(()=>{let h=()=>nxSetTabTick(v=>v+1);window.addEventListener(`nexus:audio-tab-changed`,h);return()=>window.removeEventListener(`nexus:audio-tab-changed`,h)},[]);let[st,ct]=(0,L.useState)([]),[lt,ut]=(0,L.useState)(R5),';
+  if (html.includes(__nxAppStateHookOrig)) {
+    html = html.replace(__nxAppStateHookOrig, __nxAppStateHookPatch);
+  } else {
+    const __nxLtUtOrig = '[st,ct]=(0,L.useState)([]),[lt,ut]=(0,L.useState)(R5),';
+    if (!html.includes(__nxLtUtOrig)) throw new Error('Missing Step 105 App st/lt state anchor');
+    html = html.replace(
+      __nxLtUtOrig,
+      '[nxTabTick,nxSetTabTick]=(0,L.useState)(0),[st,ct]=(0,L.useState)([]),[lt,ut]=(0,L.useState)(R5),',
+    );
+    const __nxAppTabEvtAnchor = 'window.__NEXUS_AUDIO_PLAYER_CONTROLS__=';
+    html = html.replace(
+      __nxAppTabEvtAnchor,
+      '(window.__NX_TAB_TICK_SETTER__=nxSetTabTick),window.__NEXUS_AUDIO_PLAYER_CONTROLS__=',
+    );
+  }
+
+  // 105d. Add "Notes" button & independent "Show Player Wallpaper in Notes" toggle to Display Scope UI in Wallpapers tab
+  const __nxScopeUiOrig =
+    'className:`grid grid-cols-2 gap-2 sm:grid-cols-4`,children:[{id:`global`,label:`Everywhere`},{id:`audio`,label:`NEXUS #1`},{id:`pdf`,label:`PDF Hub`},{id:`off`,label:`Off`}].map(e=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>s({...t,scope:e.id}),className:`min-h-[44px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap ${t.scope===e.id?`bg-violet-600 text-white`:`border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-100`}`,children:e.label},e.id))}),';
+  const __nxScopeUiPatch =
+    'className:`grid grid-cols-2 gap-2 sm:grid-cols-5`,children:[{id:`global`,label:`Everywhere`},{id:`audio`,label:`NEXUS #1`},{id:`pdf`,label:`PDF Hub`},{id:`notes`,label:`Notes`},{id:`off`,label:`Off`}].map(e=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>s({...t,scope:e.id,showInNotes:e.id===`notes`?!0:e.id===`off`?!1:e.id===`global`?!0:t.showInNotes}),className:`min-h-[44px] rounded-xl px-3 text-xs font-medium transition-colors whitespace-nowrap ${t.scope===e.id?`bg-violet-600 text-white`:`border border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-100`}`,children:e.label},e.id))}),(()=>{let __nOn=t.scope!==`off`&&(t.scope===`notes`||t.showInNotes===!0||(t.scope===`global`&&t.showInNotes!==!1));return(0,$.jsxs)(`button`,{type:`button`,disabled:t.scope===`off`,onClick:()=>s({...t,showInNotes:!__nOn,scope:t.scope===`notes`&&__nOn?`audio`:t.scope}),className:`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border px-3.5 text-xs font-medium transition-colors ${t.scope===`off`?`cursor-not-allowed border-zinc-800/60 bg-zinc-950/50 text-zinc-600`:__nOn?`border-cyan-400/50 bg-cyan-500/12 text-cyan-100`:`border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700`}`,children:[(0,$.jsxs)(`span`,{className:`text-left`,children:[(0,$.jsx)(`span`,{className:`block font-semibold`,children:`Show player wallpaper in Notes`}),(0,$.jsx)(`span`,{className:`block text-[10px] opacity-75`,children:t.scope===`off`?`Turn Display Scope on first`:__nOn?`Player wallpaper shows inside Notes`:`Notes uses dark theme or its own wallpaper`})]}),(0,$.jsx)(`span`,{className:`shrink-0 rounded-md px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${__nOn?`bg-cyan-400 text-slate-950`:`bg-zinc-800 text-zinc-400`}`,children:__nOn?`ON`:`OFF`})]})})(),';
+  if (!html.includes(__nxScopeUiOrig)) throw new Error('Missing Step 105 Display Scope UI anchor');
+  html = html.replace(__nxScopeUiOrig, __nxScopeUiPatch);
+
+  // 105e. Add Notes Wallpaper state, tab sync event, shared Notes wallpaper modal & individual Note wallpaper editor controls inside DE
+  const __nxDeStateOrig = 'nxNoteImgRef=(0,L.useRef)(null),';
+  const __nxDeStatePatch =
+    __nxDeStateOrig +
+    '[nxNotesWp,nxSetNotesWp]=(0,L.useState)(()=>window.__NX_NOTES__&&window.__NX_NOTES__.loadWallpaper?window.__NX_NOTES__.loadWallpaper():{dataUrl:``,dimOpacity:45,fit:`cover`}),' +
+    '[nxNotesWpModal,nxSetNotesWpModal]=(0,L.useState)(!1),' +
+    'nxNoteWpRef=(0,L.useRef)(null),' +
+    'nxNotesGlobalWpRef=(0,L.useRef)(null),';
+  if (!html.includes(__nxDeStateOrig)) throw new Error('Missing Step 105 DE notes state anchor');
+  html = html.replace(__nxDeStateOrig, __nxDeStatePatch);
+
+  // Sync active audio tab (`an`) to window + fire nexus:audio-tab-changed so Gw & App `si` stay exact
+  const __nxAnEffectAnchor = 'nxNpApi=window.__NX_NOTES__,';
+  const __nxAnEffectPatch =
+    'nxSetNotesWpState=cfg=>{let saved=window.__NX_NOTES__&&window.__NX_NOTES__.saveWallpaper?window.__NX_NOTES__.saveWallpaper(cfg):cfg;nxSetNotesWp(saved)},' +
+    'nxPickNotesGlobalWp=files=>{let f0=files&&files[0];if(!f0||!window.__NX_NOTES__||!window.__NX_NOTES__.compressWallpaper)return;window.__NX_NOTES__.compressWallpaper(f0,du=>{if(!du)return;nxSetNotesWpState({...nxNotesWp,dataUrl:du})})},' +
+    'nxPickSingleNoteWp=files=>{let f0=files&&files[0];if(!f0||!window.__NX_NOTES__||!window.__NX_NOTES__.compressWallpaper||!nxNoteEdit)return;window.__NX_NOTES__.compressWallpaper(f0,du=>{if(!du)return;nxPatchNoteDraft({wallpaper:du,wallpaperDim:typeof nxNoteEdit.wallpaperDim==`number`?nxNoteEdit.wallpaperDim:45,wallpaperFit:nxNoteEdit.wallpaperFit||`cover`},!0,!1)})},' +
+    __nxAnEffectAnchor;
+  if (!html.includes(__nxAnEffectAnchor)) throw new Error('Missing Step 105 DE notes wp helper anchor');
+  html = html.replace(__nxAnEffectAnchor, __nxAnEffectPatch);
+
+  // Broadcast active audio tab `an` + expose setter for backup restore
+  const __nxNotesRestoredListenerOrig =
+    'window.addEventListener(`nexus:notes-restored`,__onNr);return()=>window.removeEventListener(`nexus:notes-restored`,__onNr)},[]);';
+  const __nxNotesRestoredListenerPatch =
+    'try{api.reloadWallpaper&&nxSetNotesWp(api.reloadWallpaper())}catch{}window.addEventListener(`nexus:notes-restored`,__onNr);return()=>window.removeEventListener(`nexus:notes-restored`,__onNr)},[]);';
+  if (!html.includes('nxSetNoteFolders(api.loadFolders())}catch{};')) {
+    const __nxOnNrOrig = 'nxSetNotes(api.sortNotes(api.load())),nxSetTodos(api.loadTodos()),nxSetNoteFolders(api.loadFolders())';
+    if (!html.includes(__nxOnNrOrig)) throw new Error('Missing Step 105 __onNr anchor');
+    html = html.replace(
+      __nxOnNrOrig,
+      __nxOnNrOrig + ',api.reloadWallpaper&&nxSetNotesWp(api.reloadWallpaper())',
+    );
+  }
+  const __nxTabBroadcastAnchor = 'nxSetNoteFolders(api.loadFolders()),api.reloadWallpaper&&nxSetNotesWp(api.reloadWallpaper())';
+  if (!html.includes(__nxTabBroadcastAnchor)) throw new Error('Missing Step 105 tab broadcast anchor');
+  const __nxTabBroadcastEnd = 'window.removeEventListener(`nexus:notes-restored`,__onNr)},[]);';
+  if (!html.includes(__nxTabBroadcastEnd)) throw new Error('Missing Step 105 listener end anchor');
+  html = html.replace(
+    __nxTabBroadcastEnd,
+    __nxTabBroadcastEnd +
+      '(0,L.useEffect)(()=>{window.__NEXUS_ACTIVE_AUDIO_TAB__=an;window.__NEXUS_SET_AUDIO_TAB__=tb=>{CE.includes(tb)&&on(tb)};try{window.__NX_TAB_TICK_SETTER__&&window.__NX_TAB_TICK_SETTER__(v=>v+1)}catch{}try{window.dispatchEvent(new CustomEvent(`nexus:audio-tab-changed`,{detail:{tab:an}}))}catch{}},[an]);',
+  );
+
+  // Preserve wallpaper fields in nxOpenNewNote & nxCommitNoteDraft
+  const __nxNewNoteWpOrig = 'trackId:``,trackTitle:``,trackArtist:``,createdAt:now,updatedAt:now,__isNew:!0}';
+  const __nxNewNoteWpPatch = 'wallpaper:``,wallpaperDim:45,wallpaperFit:`cover`,trackId:``,trackTitle:``,trackArtist:``,createdAt:now,updatedAt:now,__isNew:!0}';
+  if (!html.includes(__nxNewNoteWpOrig)) throw new Error('Missing Step 105 nxOpenNewNote anchor');
+  html = html.replace(__nxNewNoteWpOrig, __nxNewNoteWpPatch);
+
+  const __nxCommitWpOrig = 'fontFamily:draft.fontFamily||`sans`,trackId:firstS?firstS.id:``,';
+  const __nxCommitWpPatch =
+    'fontFamily:draft.fontFamily||`sans`,wallpaper:typeof draft.wallpaper==`string`?draft.wallpaper:``,wallpaperDim:typeof draft.wallpaperDim==`number`?Math.min(85,Math.max(0,Math.round(draft.wallpaperDim))):45,wallpaperFit:draft.wallpaperFit===`contain`?`contain`:`cover`,trackId:firstS?firstS.id:``,';
+  if (!html.includes(__nxCommitWpOrig)) throw new Error('Missing Step 105 nxCommitNoteDraft anchor');
+  html = html.replace(__nxCommitWpOrig, __nxCommitWpPatch);
+
+  const __nxHasContentOrig = 'nxNoteHasContent=d=>!!((d.title&&d.title.trim())||(d.body&&d.body.trim())||(d.images&&d.images.length)||(d.checklist&&d.checklist.length)||(d.songs&&d.songs.length)||(d.videos&&d.videos.length)),';
+  const __nxHasContentPatch = 'nxNoteHasContent=d=>!!((d.title&&d.title.trim())||(d.body&&d.body.trim())||(d.images&&d.images.length)||(d.checklist&&d.checklist.length)||(d.songs&&d.songs.length)||(d.videos&&d.videos.length)||d.wallpaper),';
+  if (!html.includes(__nxHasContentOrig)) throw new Error('Missing Step 105 nxNoteHasContent anchor');
+  html = html.replace(__nxHasContentOrig, __nxHasContentPatch);
+
+  // Render Notes Tab with custom Notes wallpaper / player wallpaper / dark theme + header Wallpaper button + modal
+  const __nxNotesRootOrig =
+    'return(0,$.jsxs)(`div`,{className:`nx-np-root`,children:[(0,$.jsx)(`div`,{className:`nx-np-scroll steady-scroll`,children:';
+  const __nxNotesRootPatch =
+    'let __nWpOn=!!(nxNotesWp&&nxNotesWp.dataUrl),__pWpOn=!!(window.__NEXUS_HAS_WALLPAPER__&&window.__NX_NOTES__&&window.__NX_NOTES__.isPlayerWpInNotes&&window.__NX_NOTES__.isPlayerWpInNotes(F)),__nBgMode=__nWpOn?`custom`:__pWpOn?`player`:`dark`;' +
+    'return(0,$.jsxs)(`div`,{className:`nx-np-root`,"data-nx-notes-bg":__nBgMode,children:[' +
+    '__nWpOn&&(0,$.jsxs)(`div`,{className:`nx-np-wp-layer`,"aria-hidden":`true`,children:[(0,$.jsx)(`img`,{src:nxNotesWp.dataUrl,alt:``,className:`nx-np-wp-img`,style:{objectFit:nxNotesWp.fit===`contain`?`contain`:`cover`}}),(0,$.jsx)(`div`,{className:`nx-np-wp-scrim`,style:{opacity:Math.min(.85,Math.max(0,(nxNotesWp.dimOpacity??45)/100))}})]}),' +
+    '(0,$.jsx)(`input`,{ref:nxNotesGlobalWpRef,type:`file`,accept:`image/*`,className:`hidden`,onChange:ev=>{nxPickNotesGlobalWp(ev.target.files),ev.target.value=``}}),' +
+    'nxNotesWpModal&&(0,$.jsx)(`div`,{className:`nx-np-wp-modal-bg`,onClick:()=>nxSetNotesWpModal(!1),children:(0,$.jsxs)(`div`,{className:`nx-np-wp-modal`,onClick:ev=>ev.stopPropagation(),children:[' +
+    '(0,$.jsxs)(`div`,{className:`flex items-center justify-between mb-3`,children:[(0,$.jsx)(`span`,{className:`nx-np-wp-lbl`,children:`Notes Wallpaper`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetNotesWpModal(!1),className:`nx-np-seg`,children:`Done`})]}),' +
+    '__nWpOn&&(0,$.jsx)(`img`,{src:nxNotesWp.dataUrl,alt:``,className:`nx-np-wp-prev`,style:{objectFit:nxNotesWp.fit===`contain`?`contain`:`cover`}}),' +
+    '(0,$.jsxs)(`div`,{className:`flex flex-wrap gap-2 mb-3`,children:[' +
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>{nxNotesGlobalWpRef.current&&nxNotesGlobalWpRef.current.click()},className:`nx-np-btn-pri`,children:__nWpOn?`Change image`:`Choose image`}),' +
+    '__nWpOn&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetNotesWpState({dataUrl:``,dimOpacity:45,fit:`cover`}),className:`nx-np-seg nx-np-menu-danger`,children:`Remove`})]}),' +
+    '__nWpOn&&(0,$.jsxs)(`div`,{className:`space-y-2.5 mb-3`,children:[' +
+    '(0,$.jsxs)(`div`,{className:`nx-np-wp-row`,children:[(0,$.jsxs)(`span`,{className:`nx-np-wp-lbl`,children:[`Dim `,nxNotesWp.dimOpacity,`%`]}),(0,$.jsx)(`input`,{type:`range`,min:0,max:85,value:nxNotesWp.dimOpacity,onChange:ev=>nxSetNotesWpState({...nxNotesWp,dimOpacity:Number(ev.target.value)}),className:`nx-np-wp-range`})]}),' +
+    '(0,$.jsxs)(`div`,{className:`nx-np-wp-row`,children:[(0,$.jsx)(`span`,{className:`nx-np-wp-lbl`,children:`Fit`}),(0,$.jsxs)(`div`,{className:`flex gap-1.5`,children:[`cover`,`contain`].map(ft=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetNotesWpState({...nxNotesWp,fit:ft}),"data-active":nxNotesWp.fit===ft?`true`:`false`,className:`nx-np-seg`,children:ft===`cover`?`Fill`:`Fit`},ft))})]})]}),' +
+    '(0,$.jsxs)(`div`,{className:`border-t border-cyan-500/20 pt-2.5 flex items-center justify-between gap-2`,children:[' +
+    '(0,$.jsx)(`span`,{className:`text-[11px] text-zinc-300`,children:`Player wallpaper in Notes`}),' +
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>{let cur=!!(F&&window.__NX_NOTES__&&window.__NX_NOTES__.isPlayerWpInNotes&&window.__NX_NOTES__.isPlayerWpInNotes(F));I({...F,showInNotes:!cur,scope:F.scope===`off`&&!cur?`notes`:F.scope===`notes`&&cur?`audio`:F.scope})},"data-active":(F&&window.__NX_NOTES__&&window.__NX_NOTES__.isPlayerWpInNotes&&window.__NX_NOTES__.isPlayerWpInNotes(F))?`true`:`false`,className:`nx-np-seg`,children:(F&&window.__NX_NOTES__&&window.__NX_NOTES__.isPlayerWpInNotes&&window.__NX_NOTES__.isPlayerWpInNotes(F))?`Shown`:`Hidden`})]})]})}),' +
+    '(0,$.jsx)(`div`,{className:`nx-np-scroll steady-scroll`,children:';
+  if (!html.includes(__nxNotesRootOrig)) throw new Error('Missing Step 105 nx-np-root anchor');
+  html = html.replace(__nxNotesRootOrig, __nxNotesRootPatch);
+
+  // Add compact Wallpaper button right inside Notes tab header row
+  const __nxNotesHdrRowOrig =
+    'className:`nx-np-hdr-slash`,"aria-hidden":`true`,children:[(0,$.jsx)(`i`,{}),(0,$.jsx)(`i`,{}),(0,$.jsx)(`i`,{})]})]}),nxNoteFoldMenu&&';
+  const __nxNotesHdrRowPatch =
+    'className:`nx-np-hdr-slash`,"aria-hidden":`true`,children:[(0,$.jsx)(`i`,{}),(0,$.jsx)(`i`,{}),(0,$.jsx)(`i`,{})]})]}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetNotesWpModal(!0),"data-active":__nWpOn?`true`:`false`,className:`nx-np-hdr-wp-btn`,"aria-label":`Notes wallpaper settings`,children:__nWpOn?`🖼 Wallpaper`:`+ Wallpaper`}),nxNoteFoldMenu&&';
+  if (!html.includes(__nxNotesHdrRowOrig)) throw new Error('Missing Step 105 Notes header row anchor');
+  html = html.replace(__nxNotesHdrRowOrig, __nxNotesHdrRowPatch);
+
+  // Render individual Note Wallpaper inside Note Editor (`nxRenderNoteEditor`) + toolbar button + `wp` subbar + `⋯` menu option
+  const __nxEdRootOrig =
+    'return(0,$.jsxs)(`div`,{className:`nx-np-editor`,role:`dialog`,"aria-modal":`true`,"aria-label":`Notepad`,children:[';
+  const __nxEdRootPatch =
+    'let __noteWpUrl=(typeof dr.wallpaper==`string`&&dr.wallpaper)||``,__sharedWpUrl=(nxNotesWp&&nxNotesWp.dataUrl)||``,__effWpUrl=__noteWpUrl||__sharedWpUrl,__effWpDim=__noteWpUrl?(typeof dr.wallpaperDim==`number`?dr.wallpaperDim:45):(nxNotesWp&&typeof nxNotesWp.dimOpacity==`number`?nxNotesWp.dimOpacity:45),__effWpFit=__noteWpUrl?(dr.wallpaperFit===`contain`?`contain`:`cover`):(nxNotesWp&&nxNotesWp.fit===`contain`?`contain`:`cover`),__edPWp=!!(window.__NEXUS_HAS_WALLPAPER__&&window.__NX_NOTES__&&window.__NX_NOTES__.isPlayerWpInNotes&&window.__NX_NOTES__.isPlayerWpInNotes(F)),__edBgMode=__effWpUrl?`custom`:__edPWp?`player`:`dark`;' +
+    'return(0,$.jsxs)(`div`,{className:`nx-np-editor`,"data-nx-notes-bg":__edBgMode,role:`dialog`,"aria-modal":`true`,"aria-label":`Notepad`,children:[' +
+    '__effWpUrl&&(0,$.jsxs)(`div`,{className:`nx-np-wp-layer`,"aria-hidden":`true`,children:[(0,$.jsx)(`img`,{src:__effWpUrl,alt:``,className:`nx-np-wp-img`,style:{objectFit:__effWpFit}}),(0,$.jsx)(`div`,{className:`nx-np-wp-scrim`,style:{opacity:Math.min(.85,Math.max(0,__effWpDim/100))}})]}),';
+  if (!html.includes(__nxEdRootOrig)) throw new Error('Missing Step 105 nx-np-editor root anchor');
+  html = html.replace(__nxEdRootOrig, __nxEdRootPatch);
+
+  const __nxEdMenuOrig =
+    'className:`nx-np-ed-menu`,children:[(0,$.jsx)(`button`,{type:`button`,onClick:()=>{nxPatchNoteDraft({pinned:!dr.pinned},!0,!1),nxSetNoteEdMenu(!1)},className:`nx-np-menu-item`,children:(0,$.jsx)(`span`,{children:dr.pinned?`★ Unpin note`:`☆ Pin note`})}),';
+  const __nxEdMenuPatch =
+    __nxEdMenuOrig +
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>{nxSetNoteEdTool(`wp`),nxSetNoteEdMenu(!1)},className:`nx-np-menu-item nx-np-menu-accent`,children:(0,$.jsx)(`span`,{children:__noteWpUrl?`🖼 Edit note wallpaper`:`🖼 Set note wallpaper`})}),';
+  if (!html.includes(__nxEdMenuOrig)) throw new Error('Missing Step 105 nx-np-ed-menu anchor');
+  html = html.replace(__nxEdMenuOrig, __nxEdMenuPatch);
+
+  const __nxEdSubbarOrig =
+    '(0,$.jsx)(`input`,{ref:nxNoteImgRef,type:`file`,accept:`image/*`,multiple:!0,className:`hidden`,onChange:ev=>{nxPickNoteImages(ev.target.files),ev.target.value=``}}),';
+  const __nxEdSubbarPatch =
+    'nxNoteEdTool===`wp`&&(0,$.jsxs)(`div`,{className:`nx-np-wp-panel`,children:[' +
+    '(0,$.jsxs)(`div`,{className:`nx-np-wp-row`,children:[(0,$.jsx)(`span`,{className:`nx-np-wp-lbl`,children:__noteWpUrl?`Note wallpaper`:__sharedWpUrl?`Using Notes wallpaper`:__edPWp?`Using player wallpaper`:`No wallpaper`}),(0,$.jsxs)(`div`,{className:`flex flex-wrap gap-1.5`,children:[' +
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>{nxNoteWpRef.current&&nxNoteWpRef.current.click()},className:`nx-np-btn-pri`,children:__noteWpUrl?`Change`:`Pick image`}),' +
+    '__noteWpUrl&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetNotesWpState({dataUrl:__noteWpUrl,dimOpacity:__effWpDim,fit:__effWpFit}),className:`nx-np-seg`,children:`Use for all Notes`}),' +
+    '__noteWpUrl&&(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxPatchNoteDraft({wallpaper:``},!0,!1),className:`nx-np-seg nx-np-menu-danger`,children:`Remove`}),' +
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxSetNoteEdTool(``),className:`nx-np-seg`,children:`Done`})]})]}),' +
+    '__noteWpUrl&&(0,$.jsxs)(`div`,{className:`nx-np-wp-row`,children:[(0,$.jsxs)(`span`,{className:`nx-np-wp-lbl`,children:[`Dim `,__effWpDim,`%`]}),(0,$.jsx)(`input`,{type:`range`,min:0,max:85,value:__effWpDim,onChange:ev=>nxPatchNoteDraft({wallpaperDim:Number(ev.target.value)},!0,!1),className:`nx-np-wp-range`}),(0,$.jsx)(`div`,{className:`flex gap-1`,children:[`cover`,`contain`].map(ft=>(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxPatchNoteDraft({wallpaperFit:ft},!0,!1),"data-active":__effWpFit===ft?`true`:`false`,className:`nx-np-seg`,children:ft===`cover`?`Fill`:`Fit`},ft))})]}),' +
+    '(0,$.jsxs)(`div`,{className:`nx-np-wp-row`,children:[(0,$.jsx)(`span`,{className:`text-[11px] text-zinc-300`,children:`Show player wallpaper in Notes`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{let cur=!!(F&&window.__NX_NOTES__&&window.__NX_NOTES__.isPlayerWpInNotes&&window.__NX_NOTES__.isPlayerWpInNotes(F));I({...F,showInNotes:!cur,scope:F.scope===`off`&&!cur?`notes`:F.scope===`notes`&&cur?`audio`:F.scope})},"data-active":(F&&window.__NX_NOTES__&&window.__NX_NOTES__.isPlayerWpInNotes&&window.__NX_NOTES__.isPlayerWpInNotes(F))?`true`:`false`,className:`nx-np-seg`,children:(F&&window.__NX_NOTES__&&window.__NX_NOTES__.isPlayerWpInNotes&&window.__NX_NOTES__.isPlayerWpInNotes(F))?`ON`:`OFF`})]})]}),' +
+    '(0,$.jsx)(`input`,{ref:nxNoteWpRef,type:`file`,accept:`image/*`,className:`hidden`,onChange:ev=>{nxPickSingleNoteWp(ev.target.files),ev.target.value=``}}),' +
+    __nxEdSubbarOrig;
+  if (!html.includes(__nxEdSubbarOrig)) throw new Error('Missing Step 105 nxNoteImgRef anchor');
+  html = html.replace(__nxEdSubbarOrig, __nxEdSubbarPatch);
+
+  // Add Wallpaper icon button right inside the Note Editor bottom toolbar
+  const __nxEdToolOrig =
+    'className:`nx-np-tool`,children:(0,$.jsxs)(`svg`,{width:22,height:22,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:1.9,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`circle`,{cx:12,cy:13,r:8}),(0,$.jsx)(`path`,{d:`M12 9v4l2.5 1.5`}),(0,$.jsx)(`path`,{d:`M5 3L2 6M22 6l-3-3`})]})})]}),';
+  const __nxEdToolPatch =
+    'className:`nx-np-tool`,children:(0,$.jsxs)(`svg`,{width:22,height:22,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:1.9,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`circle`,{cx:12,cy:13,r:8}),(0,$.jsx)(`path`,{d:`M12 9v4l2.5 1.5`}),(0,$.jsx)(`path`,{d:`M5 3L2 6M22 6l-3-3`})]})}),' +
+    '(0,$.jsx)(`button`,{type:`button`,title:`Note wallpaper`,"aria-label":`Note wallpaper`,"data-active":nxNoteEdTool===`wp`||!!__noteWpUrl?`true`:`false`,onClick:()=>nxSetNoteEdTool(tp=>tp===`wp`?``:`wp`),className:`nx-np-tool`,children:(0,$.jsxs)(`svg`,{width:21,height:21,viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:1.9,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`rect`,{x:3,y:4,width:18,height:16,rx:2}),(0,$.jsx)(`path`,{d:`M3 16l5-5 4 4 3-3 6 6`}),(0,$.jsx)(`circle`,{cx:9,cy:9,r:1.5})]})})]}),';
+  if (!html.includes(__nxEdToolOrig)) throw new Error('Missing Step 105 nx-np-toolbar anchor');
+  html = html.replace(__nxEdToolOrig, __nxEdToolPatch);
+
+  // 105f. Expand Backup x7 list with EVERY app key + expose live player state capture & restore hooks
+  const __nx105X7Orig = '`nexus_comic_progress_v1`]';
+  const __nx105X7Patch =
+    '`nexus_comic_progress_v1`,`nexus_auto_backup_v1`,`nexus_bluetooth_playback_v1`,`nexus_hw_video_decode_v1`,`nexus_live_captions_v1`,`nexus_lyric_offsets_v1`,`nexus_lyrics_studio_size_v1`,`nexus_lyric_style_v1`,`nexus_ocr_autonext_v1`,`nexus_prev_backdrop_v1`,`nexus_settings_folders_open_v1`,`nexus_settings_view_mode_v2`,`nexus_slowed_reverb_v1`,`nexus_song_resume_pref_v1`,`nexus_songs_of_year_v1`,`nexus_uploaded_videos_manifest_v1`,`nexus_video_audio_lang_v1`,`nexus_video_audio_pref_v1`,`nexus_video_batch_prefs_v1`,`nexus_video_decoder_mode_v1`,`nexus_video_folders_v1`,`nexus_notes_wallpaper_v1`,`nexus_player_state_v1`,`symphony_audio_sort_v2`,`symphony_pdf_voice_id_v1`,`symphony_pdf_voices_v1`,`symphony_ambient_audio_v1`]';
+  if (!html.includes(__nx105X7Orig)) throw new Error('Missing Step 105 x7 anchor');
+  html = html.replace(__nx105X7Orig, __nx105X7Patch);
+
+  // Wire window.__NEXUS_GET_PLAYER_STATE__ & window.__NEXUS_APPLY_PLAYER_STATE__ inside App
+  const __nxPlayerStateHookAnchor = 'window.__NEXUS_AUDIO_PLAYER_CONTROLS__={togglePlayPause:Pr,';
+  const __nxPlayerStateHookPatch =
+    'window.__NEXUS_RELOAD_WALLPAPERS__=async()=>{try{let wl=await z5();ct(wl)}catch{}},' +
+    'window.__NEXUS_GET_PLAYER_STATE__=()=>({currentTrackId:z||null,currentTime:window.__NX_NATIVE_AUDIO_ACTIVE__?(window.__NX_NATIVE_POS_SEC__||0):(P.current&&Number.isFinite(P.current.currentTime)?P.current.currentTime:le||0),duration:ue||Nr||(P.current&&Number.isFinite(P.current.duration)?P.current.duration:0)||0,volume:typeof ve.current==`number`?ve.current:.95,playbackRate:typeof xe.current==`number`?xe.current:1,shuffle:!!fe,repeatMode:me||`all`,activeWorkspace:f||`audio`,activeAudioTab:window.__NEXUS_ACTIVE_AUDIO_TAB__||`songs`,queueIds:Array.isArray(ie)?ie.slice(0,500):[],ambientAudioConfig:Ve.current||null,savedAt:Date.now()}),' +
+    'window.__NEXUS_APPLY_PLAYER_STATE__=ps=>{if(!ps||typeof ps!=`object`)return;try{if(ps.activeWorkspace===`audio`||ps.activeWorkspace===`pdf`||ps.activeWorkspace===`files`||ps.activeWorkspace===`wallpapers`){p(ps.activeWorkspace);localStorage.setItem(`symphony_active_workspace_v1`,ps.activeWorkspace)}if(typeof ps.activeAudioTab==`string`&&window.__NEXUS_SET_AUDIO_TAB__)window.__NEXUS_SET_AUDIO_TAB__(ps.activeAudioTab);if(typeof ps.shuffle==`boolean`)pe(ps.shuffle);if(ps.repeatMode===`off`||ps.repeatMode===`all`||ps.repeatMode===`one`)he(ps.repeatMode);if(typeof ps.volume==`number`&&Number.isFinite(ps.volume))Ir(ps.volume);if(typeof ps.playbackRate==`number`&&Number.isFinite(ps.playbackRate)&&ps.playbackRate>=.5&&ps.playbackRate<=3){be(ps.playbackRate);localStorage.setItem(`symphony_audiobook_speed_v1`,String(ps.playbackRate))}if(Array.isArray(ps.queueIds)){let q=Array.from(new Set(ps.queueIds.filter(x=>typeof x==`string`))).slice(0,500);ae(q);localStorage.setItem(`symphony_queue_ids_v1`,JSON.stringify(q))}if(ps.ambientAudioConfig&&typeof ps.ambientAudioConfig==`object`){Re({...G5,...ps.ambientAudioConfig});q5({...G5,...ps.ambientAudioConfig})}if(typeof ps.currentTrackId==`string`&&ps.currentTrackId){localStorage.setItem(`symphony_last_track_id_v1`,ps.currentTrackId);localStorage.setItem(`nexus_player_state_v1`,JSON.stringify(ps));let ctSec=typeof ps.currentTime==`number`&&Number.isFinite(ps.currentTime)&&ps.currentTime>0?ps.currentTime:0;if(z===ps.currentTrackId&&ctSec>0){if(P.current&&Number.isFinite(P.current.duration)&&P.current.duration>0){try{P.current.currentTime=Math.min(ctSec,Math.max(0,P.current.duration-.5));V(P.current.currentTime)}catch{}}else{qe.current=ctSec;V(ctSec)}}else{se.current=ps.currentTrackId;qe.current=ctSec>0?ctSec:null}}}catch{}},' +
+    __nxPlayerStateHookAnchor;
+  if (!html.includes(__nxPlayerStateHookAnchor)) throw new Error('Missing Step 105 player state hook anchor');
+  html = html.replace(__nxPlayerStateHookAnchor, __nxPlayerStateHookPatch);
+
+  // Also honor exact backed-up playback position in last_track_id resume effect
+  const __nxResumePosOrig =
+    '__sv=__ok?Math.max(!(r!=null&&r.completed)?((r==null?void 0:r.resumePositionSec)||0):0,(__nh&&__nh.getSavedResumeSec&&__nh.getSavedResumeSec(t.id,i,`audio:`+t.name+`:`+t.size,a))||0):0,o=__sv>=2&&(i<=0||__sv<i-2.5)?__sv:0;';
+  const __nxResumePosPatch =
+    '__psRes=(()=>{try{let p=JSON.parse(localStorage.getItem(`nexus_player_state_v1`)||`null`);return p&&p.currentTrackId===t.id&&typeof p.currentTime==`number`&&p.currentTime>0?p.currentTime:0}catch{return 0}})(),__sv=Math.max(__psRes,__ok?Math.max(!(r!=null&&r.completed)?((r==null?void 0:r.resumePositionSec)||0):0,(__nh&&__nh.getSavedResumeSec&&__nh.getSavedResumeSec(t.id,i,`audio:`+t.name+`:`+t.size,a))||0):0),o=__sv>=1&&(i<=0||__sv<i-2)?__sv:0;';
+  if (!html.includes(__nxResumePosOrig)) throw new Error('Missing Step 105 resume position anchor');
+  html = html.replace(__nxResumePosOrig, __nxResumePosPatch);
+
+  // 105g. Upgrade T7() (export) to back up ABSOLUTE EVERYTHING
+  const __nxT7Start = html.indexOf('async function T7(){');
+  const __nxT7End = html.indexOf('function __nxOpenBackupExportModal');
+  if (__nxT7Start === -1 || __nxT7End === -1 || __nxT7End <= __nxT7Start) {
+    throw new Error('Missing Step 105 T7 boundaries');
+  }
+  const __nxNewT7 = `async function T7(){try{typeof window<\`u\`&&window.__NX_NOTES__&&window.__NX_NOTES__.flush&&window.__NX_NOTES__.flush()}catch{}let[e,t,n,fb,wps,kvRows]=await Promise.all([y5(m5.PLAYLISTS).catch(()=>[]),y5(m5.PDF_STATES).catch(()=>[]),y5(m5.TRACK_META).catch(()=>[]),y5(m5.FALLBACK_FILES).catch(()=>[]),y5(m5.WALLPAPERS).catch(()=>[]),y5(m5.KV).catch(()=>[])]),r={};for(let k of S7)try{let v=await _5(k);v!==void 0&&(r[k]=v)}catch{}let extraKv={};if(Array.isArray(kvRows))try{let db=await g5(),tx=db.transaction(m5.KV,\`readonly\`),os=tx.objectStore(m5.KV);await new Promise(res=>{let req=os.openCursor();req.onsuccess=()=>{let cur=req.result;if(!cur){res();return}let kk=String(cur.key||\`\`);if(kk&&!S7.includes(kk)){try{let sz=JSON.stringify(cur.value).length;if(sz<=262144)extraKv[kk]=cur.value}catch{}}cur.continue()};req.onerror=()=>res()})}catch{}let i=[],coverBytes=0;for(let row of n){if(!row||typeof row.id!=\`string\`)continue;let{coverBlob:cb,...rest}=row,out={...rest};if(cb&&typeof cb.size==\`number\`&&cb.size>0&&cb.size<=524288&&coverBytes<8388608&&typeof Blob<\`u\`&&cb instanceof Blob){try{let du=await C7(cb);if(du){out.coverDataUrl=du;coverBytes+=du.length}}catch{}}i.push(out)}let wpBackup=[],wpBytes=0;for(let w of wps){if(!w||typeof w.id!=\`string\`)continue;let{blob:wb,...wrest}=w,wout={...wrest};if(wb&&typeof wb.size==\`number\`&&wb.size>0&&wb.size<=4194304&&wpBytes<8388608&&typeof Blob<\`u\`&&wb instanceof Blob){try{let wdu=await C7(wb);if(wdu){wout.dataUrl=wdu;wpBytes+=wdu.length}}catch{}}wpBackup.push(wout)}let a={};if(typeof localStorage<\`u\`){let keys=new Set(x7);try{for(let idx=0;idx<localStorage.length;idx++){let k=localStorage.key(idx);if(k&&(k.startsWith(\`nexus_\`)||k.startsWith(\`symphony_\`)||k.startsWith(\`kurodeck_\`)||k.startsWith(\`nx_\`)||k.startsWith(\`nxlens\`)))keys.add(k)}}catch{}for(let k of keys)try{let v=localStorage.getItem(k);v!==null&&(a[k]=v)}catch{}}let mf=Array.isArray(fb)?fb.slice(0,10000).map(x=>({id:x.id,name:x.name,relativePath:x.relativePath||x.name,folderPath:x.folderPath||\`\`,category:x.category,extension:x.extension,mimeType:x.mimeType,size:x.size,lastModified:x.lastModified})):[];let __nxParseArr=raw=>{try{let p=JSON.parse(raw||\`[]\`);return Array.isArray(p)?p:[]}catch{return[]}},__nxParseObj=raw=>{try{let p=JSON.parse(raw||\`null\`);return p&&typeof p==\`object\`?p:null}catch{return null}},__nxNotesArr=__nxParseArr(a.nexus_player_notes_v1),__nxTodosArr=__nxParseArr(a.nexus_player_todos_v1),__nxNoteFoldersArr=__nxParseArr(a.nexus_player_note_folders_v1),__nxNotesWp=__nxParseObj(a.nexus_notes_wallpaper_v1),__nxVidFavs=__nxParseArr(a.nexus_video_favorites_v1),__nxVidFolders=__nxParseArr(a.nexus_video_folders_v1),__nxAudioFavIds=i.filter(x=>x.isFavorite).map(x=>x.id),__nxMostPlayed=i.filter(x=>(x.playCount||0)>0).sort((x,y)=>(y.playCount||0)-(x.playCount||0)).slice(0,300).map(x=>({id:x.id,title:x.title||\`\`,artist:x.artist||\`\`,playCount:x.playCount||0,lastPlayedAt:x.lastPlayedAt||0})),__nxPlayerState=null;try{if(typeof window<\`u\`&&window.__NEXUS_GET_PLAYER_STATE__){__nxPlayerState=window.__NEXUS_GET_PLAYER_STATE__();a.nexus_player_state_v1=JSON.stringify(__nxPlayerState)}}catch{}if(!__nxPlayerState)__nxPlayerState=__nxParseObj(a.nexus_player_state_v1);let payload={version:2,app:\`NEXUS #1\`,exportedAt:Date.now(),kv:r,extraKv,localStorage:a,playlists:e,pdfStates:t,trackMeta:i,wallpapers:wpBackup,libraryManifest:mf,notes:__nxNotesArr,todos:__nxTodosArr,noteFolders:__nxNoteFoldersArr,notesWallpaper:__nxNotesWp,favorites:{audioIds:__nxAudioFavIds,videoIds:__nxVidFavs},customVideoFolders:__nxVidFolders,mostPlayed:__nxMostPlayed,playerState:__nxPlayerState};try{return JSON.stringify(payload)}catch{for(let w of wpBackup)delete w.dataUrl;try{return JSON.stringify(payload)}catch{for(let item of i)delete item.coverDataUrl;return JSON.stringify(payload)}}}`;
+  html = html.slice(0, __nxT7Start) + __nxNewT7 + html.slice(__nxT7End);
+
+  // 105h. Upgrade E7() (restore) to restore ABSOLUTE EVERYTHING including wallpapers, extraKv, notesWallpaper, favorites, folders, mostPlayed, and playerState
+  const __nxE7Start = html.indexOf('async function E7(e){');
+  const __nxE7End = html.indexOf('var D7=[{id:`Orus`');
+  if (__nxE7Start === -1 || __nxE7End === -1 || __nxE7End <= __nxE7Start) {
+    throw new Error('Missing Step 105 E7 boundaries');
+  }
+  const __nxNewE7 = `async function E7(e){let t;try{t=JSON.parse(e)}catch{throw Error(\`Invalid backup file — expected JSON\`)}if(!t||typeof t!=\`object\`)throw Error(\`Invalid backup format\`);let n=t;if(n.version!==1&&n.version!==2)throw Error(\`Unsupported backup version\`);let __toBlob=du=>{if(typeof du!=\`string\`||!du.startsWith(\`data:\`))return;let ci=du.indexOf(\`,\`);if(ci<=5)return;let hd=du.slice(5,ci),bd=du.slice(ci+1);if(!hd.includes(\`;base64\`))return;let mt=hd.split(\`;\`)[0]||\`application/octet-stream\`;try{let bs=atob(bd),arr=new Uint8Array(bs.length);for(let k=0;k<bs.length;k++)arr[k]=bs.charCodeAt(k);return new Blob([arr],{type:mt})}catch{return}};if(n.kv&&typeof n.kv==\`object\`)for(let k of S7)if(k in n.kv&&n.kv[k]!==void 0)try{await v5(k,k===\`activePdfTheme\`&&typeof n.kv[k]==\`string\`?c5(n.kv[k]):n.kv[k])}catch{}if(n.extraKv&&typeof n.extraKv==\`object\`)for(let[k,v]of Object.entries(n.extraKv))if(k&&v!==void 0)try{await v5(k,v)}catch{}let r=0;if(Array.isArray(n.playlists))for(let pl of n.playlists)if(pl&&typeof pl.id==\`string\`&&typeof pl.name==\`string\`&&Array.isArray(pl.trackIds))try{await b5(m5.PLAYLISTS,{...pl,trackIds:pl.trackIds.filter(id=>typeof id==\`string\`)}),r++}catch{}let i=0;if(Array.isArray(n.pdfStates))for(let ps of n.pdfStates)if(ps&&typeof ps.id==\`string\`)try{await b5(m5.PDF_STATES,ps),i++}catch{}let a=0,__favSet=new Set(n.favorites&&Array.isArray(n.favorites.audioIds)?n.favorites.audioIds:[]);if(Array.isArray(n.trackMeta))for(let tm of n.trackMeta){if(!tm||typeof tm.id!=\`string\`)continue;try{let{coverDataUrl:cd,...rest}=tm,cb=cd?w7(cd):void 0,it={...rest,id:tm.id,playCount:typeof tm.playCount==\`number\`?tm.playCount:0,lastPlayedAt:typeof tm.lastPlayedAt==\`number\`?tm.lastPlayedAt:0,addedAt:typeof tm.addedAt==\`number\`?tm.addedAt:Date.now(),isFavorite:!!(tm.isFavorite||__favSet.has(tm.id)),...cb?{coverBlob:cb}:{}};await b5(m5.TRACK_META,it),a++}catch{}}let __wpr=0;if(Array.isArray(n.wallpapers))for(let wp of n.wallpapers){if(!wp||typeof wp.id!=\`string\`)continue;try{let{dataUrl:wd,...wrest}=wp,wb=wd?__toBlob(wd):void 0;if(wb){await b5(m5.WALLPAPERS,{...wrest,blob:wb});__wpr++}}catch{}}if(typeof localStorage<\`u\`&&n.localStorage&&typeof n.localStorage==\`object\`)for(let[k,v]of Object.entries(n.localStorage))if(typeof v==\`string\`&&(x7.includes(k)||k.startsWith(\`nexus_\`)||k.startsWith(\`symphony_\`)||k.startsWith(\`kurodeck_\`)||k.startsWith(\`nx_\`)||k.startsWith(\`nxlens\`)))try{localStorage.setItem(k,v)}catch{}let __nr=0,__tr=0,__favsCount=__favSet.size;if(typeof localStorage<\`u\`){if(Array.isArray(n.notes)){try{if(n.notes.length>0||!localStorage.getItem(\`nexus_player_notes_v1\`))localStorage.setItem(\`nexus_player_notes_v1\`,JSON.stringify(n.notes))}catch{}}if(Array.isArray(n.todos)){try{if(n.todos.length>0||!localStorage.getItem(\`nexus_player_todos_v1\`))localStorage.setItem(\`nexus_player_todos_v1\`,JSON.stringify(n.todos))}catch{}}if(Array.isArray(n.noteFolders)){try{if(n.noteFolders.length>0||!localStorage.getItem(\`nexus_player_note_folders_v1\`))localStorage.setItem(\`nexus_player_note_folders_v1\`,JSON.stringify(n.noteFolders))}catch{}}if(n.notesWallpaper&&typeof n.notesWallpaper==\`object\`&&typeof n.notesWallpaper.dataUrl==\`string\`&&n.notesWallpaper.dataUrl){try{localStorage.setItem(\`nexus_notes_wallpaper_v1\`,JSON.stringify(n.notesWallpaper))}catch{}}if(Array.isArray(n.customVideoFolders)&&n.customVideoFolders.length>0){try{localStorage.setItem(\`nexus_video_folders_v1\`,JSON.stringify(n.customVideoFolders))}catch{}}if(n.favorites&&Array.isArray(n.favorites.videoIds)&&n.favorites.videoIds.length>0){try{let prevV=[];try{prevV=JSON.parse(localStorage.getItem(\`nexus_video_favorites_v1\`)||\`[]\`);if(!Array.isArray(prevV))prevV=[]}catch{}let mergedV=Array.from(new Set([...prevV,...n.favorites.videoIds.filter(x=>typeof x==\`string\`)]));localStorage.setItem(\`nexus_video_favorites_v1\`,JSON.stringify(mergedV));__favsCount+=n.favorites.videoIds.length}catch{}}if(n.playerState&&typeof n.playerState==\`object\`){try{localStorage.setItem(\`nexus_player_state_v1\`,JSON.stringify(n.playerState))}catch{}}try{let __pN=JSON.parse(localStorage.getItem(\`nexus_player_notes_v1\`)||\`[]\`);__nr=Array.isArray(__pN)?__pN.length:0}catch{}try{let __pT=JSON.parse(localStorage.getItem(\`nexus_player_todos_v1\`)||\`[]\`);__tr=Array.isArray(__pT)?__pT.length:0}catch{}}if(Array.isArray(n.libraryManifest)&&typeof window<\`u\`&&window.__NEXUS_HUB__&&window.__NEXUS_HUB__.hydrateVideoFavoritesFromManifest)try{window.__NEXUS_HUB__.hydrateVideoFavoritesFromManifest(n.libraryManifest)}catch{}if(typeof window<\`u\`)try{window.dispatchEvent(new CustomEvent(\`nexus:notes-restored\`))}catch{}return{playlistsRestored:r,tracksRestored:a,pdfsRestored:i,notesRestored:__nr,todosRestored:__tr,wallpapersRestored:__wpr,favoritesRestored:__favsCount,playerState:n.playerState||null}}`;
+  html = html.slice(0, __nxE7Start) + __nxNewE7 + html.slice(__nxE7End);
+
+  // 105i. Update ur stats, export modal line, and dr live restore (reload wallpapers + apply exact player state)
+  const __nxUrStatsOrig =
+    'stats=parsed?{playlists:Array.isArray(parsed.playlists)?parsed.playlists.length:0,tracks:Array.isArray(parsed.trackMeta)?parsed.trackMeta.length:0,pdfs:Array.isArray(parsed.pdfStates)?parsed.pdfStates.length:0,notes:Array.isArray(parsed.notes)?parsed.notes.length:0,todos:Array.isArray(parsed.todos)?parsed.todos.length:0}:null;';
+  const __nxUrStatsPatch =
+    'stats=parsed?{playlists:Array.isArray(parsed.playlists)?parsed.playlists.length:0,tracks:Array.isArray(parsed.trackMeta)?parsed.trackMeta.length:0,pdfs:Array.isArray(parsed.pdfStates)?parsed.pdfStates.length:0,notes:Array.isArray(parsed.notes)?parsed.notes.length:0,todos:Array.isArray(parsed.todos)?parsed.todos.length:0,wallpapers:Array.isArray(parsed.wallpapers)?parsed.wallpapers.length:0,favorites:(parsed.favorites&&((Array.isArray(parsed.favorites.audioIds)?parsed.favorites.audioIds.length:0)+(Array.isArray(parsed.favorites.videoIds)?parsed.favorites.videoIds.length:0)))||0}:null;';
+  if (!html.includes(__nxUrStatsOrig)) throw new Error('Missing Step 105 ur stats anchor');
+  html = html.replace(__nxUrStatsOrig, __nxUrStatsPatch);
+
+  const __nxExpModalOrig =
+    '${stats.notes||0} note(s), ${stats.todos||0} to-do(s), & all themes/settings';
+  const __nxExpModalPatch =
+    '${stats.notes||0} note(s), ${stats.todos||0} to-do(s), ${stats.favorites||0} favorite(s), ${stats.wallpapers||0} wallpaper(s), player state & all settings';
+  if (!html.includes(__nxExpModalOrig)) throw new Error('Missing Step 105 export modal stats anchor');
+  html = html.replace(__nxExpModalOrig, __nxExpModalPatch);
+
+  const __nxDrPatchOrig =
+    'window.__NEXUS_HUB__&&window.__NEXUS_HUB__.refreshAfterBackupRestore&&window.__NEXUS_HUB__.refreshAfterBackupRestore(),U(`Restored ${t.playlistsRestored} playlist(s), ${t.tracksRestored} track(s), ${t.pdfsRestored} PDF(s), ${t.notesRestored||0} note(s), and ${t.todosRestored||0} to-do(s)`)';
+  const __nxDrPatchNew =
+    'window.__NEXUS_RELOAD_WALLPAPERS__&&await window.__NEXUS_RELOAD_WALLPAPERS__(),window.__NEXUS_HUB__&&window.__NEXUS_HUB__.refreshAfterBackupRestore&&window.__NEXUS_HUB__.refreshAfterBackupRestore(),t.playerState&&window.__NEXUS_APPLY_PLAYER_STATE__&&window.__NEXUS_APPLY_PLAYER_STATE__(t.playerState),U(`Restored ${t.playlistsRestored} folder(s)/playlist(s), ${t.tracksRestored} track(s), ${t.pdfsRestored} PDF(s), ${t.notesRestored||0} note(s), ${t.todosRestored||0} to-do(s), ${t.wallpapersRestored||0} wallpaper(s) & player state`)';
+  if (!html.includes(__nxDrPatchOrig)) throw new Error('Missing Step 105 dr restore anchor');
+  html = html.replace(__nxDrPatchOrig, __nxDrPatchNew);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
