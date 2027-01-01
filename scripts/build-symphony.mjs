@@ -7669,6 +7669,391 @@ html[data-nx-logo="cyber"] .nexus-hud-logo-svg-desk,
   if (!html.includes(__nxVidThumbOrig)) throw new Error('Missing Step 106 video thumb anchor');
   html = html.replace(__nxVidThumbOrig, __nxVidThumbPatch);
 
+  // Step 107: Original-quality phone artwork rescan (direct Range-aware embedded tag extraction + best-resolution selection + dedicated Settings button + one-time auto upgrade v4 -> v5)
+  // 107a. Inject smart original-quality artwork helper
+  const __nxArtRescanJs = `<script id="nexus-art-rescan-js">
+(function(){
+  var dimCache = new WeakMap();
+  var MAX_HEADER_PROBE = 1048576; // 1 MB fast initial probe
+  var MAX_TAG_BYTES = 33554432;   // 32 MB max embedded tag/cover header
+  var MAX_FULL_FALLBACK = 83886080; // 80 MB max fallback full fetch
+
+  function safeUrl(u){
+    if (!u || /^blob:|^data:/i.test(u)) return u;
+    return u.replace(/%(?![0-9a-fA-F]{2})/g, '%25').replace(/#/g, '%23').replace(/\\?/g, '%3F');
+  }
+
+  function parseTotal(contentRange){
+    if (!contentRange) return 0;
+    var m = /\\/(\\d+)\\s*$/.exec(String(contentRange));
+    return m ? (parseInt(m[1], 10) || 0) : 0;
+  }
+
+  function syncSafe32(b0, b1, b2, b3){
+    return ((b0 & 127) << 21) | ((b1 & 127) << 14) | ((b2 & 127) << 7) | (b3 & 127);
+  }
+
+  function u32be(u, o){
+    return ((u[o] << 24) >>> 0) + (u[o + 1] << 16) + (u[o + 2] << 8) + u[o + 3];
+  }
+
+  async function fetchRangeBlob(url, start, end){
+    var res = await fetch(url, { headers: { Range: 'bytes=' + start + '-' + end } });
+    if (res.status === 206) {
+      var total = parseTotal(res.headers && res.headers.get ? res.headers.get('content-range') : '');
+      var blob = await res.blob();
+      return { status: 206, total: total, blob: blob };
+    }
+    if (res.status === 200) {
+      var cl = parseInt((res.headers && res.headers.get ? res.headers.get('content-length') : '') || '0', 10) || 0;
+      if (cl > MAX_FULL_FALLBACK) {
+        try { res.body && res.body.cancel && res.body.cancel(); } catch (e) {}
+        return { status: 200, total: cl, blob: null, tooLarge: true };
+      }
+      var full = await res.blob();
+      return { status: 200, total: full.size || cl, blob: full };
+    }
+    return { status: res.status, total: 0, blob: null };
+  }
+
+  async function readOriginalTags(entry, existingFile, pwFn, m9Fn){
+    if (typeof pwFn !== 'function') return {};
+    try {
+      if (existingFile) {
+        return (await pwFn(existingFile)) || {};
+      }
+      if (!entry) return {};
+      if (!entry.nativeUrl) {
+        var lf = typeof m9Fn === 'function' ? await m9Fn(entry) : null;
+        if (!lf) return {};
+        return (await pwFn(lf)) || {};
+      }
+      var url = safeUrl(entry.nativeUrl);
+      var entrySize = (entry && typeof entry.size === 'number' && entry.size > 0) ? entry.size : 0;
+      // Fast 1MB Range probe avoids loading huge lossless songs into phone RAM
+      var probe = null;
+      try {
+        probe = await fetchRangeBlob(url, 0, MAX_HEADER_PROBE - 1);
+      } catch (e) {
+        probe = null;
+      }
+      if (probe && probe.blob) {
+        if (probe.status === 200) {
+          return (await pwFn(probe.blob)) || {};
+        }
+        var total = probe.total || entrySize || probe.blob.size;
+        var parsed = (await pwFn(probe.blob)) || {};
+        if (parsed.coverBlob && parsed.coverBlob.size > 0) {
+          return parsed;
+        }
+        // Check if header declares a tag larger than 1MB (e.g. hi-res lossless PNG cover!)
+        try {
+          var headBuf = new Uint8Array(await probe.blob.slice(0, Math.min(probe.blob.size, 4096)).arrayBuffer());
+          var id3Off = -1;
+          if (headBuf.length >= 10) {
+            if (headBuf[0] === 73 && headBuf[1] === 68 && headBuf[2] === 51) id3Off = 0;
+            else {
+              var lim = Math.min(headBuf.length - 10, 4096);
+              for (var i = 1; i < lim; i++) {
+                if (headBuf[i] === 73 && headBuf[i + 1] === 68 && headBuf[i + 2] === 51) { id3Off = i; break; }
+              }
+            }
+          }
+          if (id3Off >= 0) {
+            var id3End = id3Off + 10 + syncSafe32(headBuf[id3Off + 6], headBuf[id3Off + 7], headBuf[id3Off + 8], headBuf[id3Off + 9]);
+            if (id3End > probe.blob.size && id3End <= MAX_TAG_BYTES) {
+              var moreId3 = await fetchRangeBlob(url, 0, Math.min(total > 0 ? total - 1 : id3End, id3End + 256));
+              if (moreId3 && moreId3.blob) {
+                var p2 = (await pwFn(moreId3.blob)) || {};
+                if (p2.coverBlob || p2.title || p2.lyrics) return p2;
+              }
+            }
+            return parsed;
+          }
+          var isFlac = headBuf.length >= 4 && headBuf[0] === 102 && headBuf[1] === 76 && headBuf[2] === 97 && headBuf[3] === 67;
+          if (isFlac && total > probe.blob.size) {
+            var flacEnd = Math.min(total - 1, MAX_TAG_BYTES);
+            var moreFlac = await fetchRangeBlob(url, 0, flacEnd);
+            if (moreFlac && moreFlac.blob) {
+              var pf = (await pwFn(moreFlac.blob)) || {};
+              if (pf.coverBlob || pf.title || pf.lyrics) return pf;
+            }
+            return parsed;
+          }
+          var isMp4 = headBuf.length >= 12 && headBuf[4] === 102 && headBuf[5] === 116 && headBuf[6] === 121 && headBuf[7] === 112;
+          if (isMp4 && total > probe.blob.size && total <= MAX_FULL_FALLBACK) {
+            // MP4/M4A moov atom may live past 1MB (or at the very end of the file)
+            var fullMp4 = typeof m9Fn === 'function' ? await m9Fn(entry) : null;
+            if (fullMp4) {
+              var pm = (await pwFn(fullMp4)) || {};
+              if (pm.coverBlob || pm.title || pm.lyrics) return pm;
+            }
+          }
+          var isOgg = headBuf.length >= 4 && headBuf[0] === 79 && headBuf[1] === 103 && headBuf[2] === 103 && headBuf[3] === 83;
+          if (isOgg && total > probe.blob.size && total <= MAX_FULL_FALLBACK) {
+            var oggEnd = Math.min(total - 1, 6291456);
+            if (oggEnd > probe.blob.size) {
+              var moreOgg = await fetchRangeBlob(url, 0, oggEnd);
+              if (moreOgg && moreOgg.blob) {
+                var po = (await pwFn(moreOgg.blob)) || {};
+                if (po.coverBlob || po.title || po.lyrics) return po;
+              }
+            }
+          }
+        } catch (e2) {}
+        return parsed;
+      }
+      if (probe && probe.tooLarge) return {};
+      // Fallback to standard m9 reader when Range fetch isn't supported or errored
+      if (entrySize <= MAX_FULL_FALLBACK && typeof m9Fn === 'function') {
+        var f = await m9Fn(entry);
+        if (f) return (await pwFn(f)) || {};
+      }
+      return {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function measureBlob(blob){
+    if (!blob || !(blob instanceof Blob) || blob.size <= 0) return Promise.resolve(null);
+    var cached = dimCache.get(blob);
+    if (cached) return Promise.resolve(cached);
+    if (typeof createImageBitmap === 'function') {
+      return createImageBitmap(blob).then(function(bmp){
+        var info = { width: bmp.width || 0, height: bmp.height || 0, area: (bmp.width || 0) * (bmp.height || 0), bytes: blob.size || 0 };
+        try { bmp.close(); } catch (e) {}
+        if (info.width > 0 && info.height > 0) {
+          dimCache.set(blob, info);
+          return info;
+        }
+        return measureViaImg(blob);
+      }).catch(function(){
+        return measureViaImg(blob);
+      });
+    }
+    return measureViaImg(blob);
+  }
+
+  function measureViaImg(blob){
+    return new Promise(function(resolve){
+      var u = '';
+      try {
+        u = URL.createObjectURL(blob);
+        var im = new Image();
+        im.onload = function(){
+          try { URL.revokeObjectURL(u); } catch (e) {}
+          var w = im.naturalWidth || im.width || 0;
+          var h = im.naturalHeight || im.height || 0;
+          var info = w > 0 && h > 0 ? { width: w, height: h, area: w * h, bytes: blob.size || 0 } : null;
+          if (info) dimCache.set(blob, info);
+          resolve(info);
+        };
+        im.onerror = function(){
+          try { URL.revokeObjectURL(u); } catch (e) {}
+          resolve(null);
+        };
+        im.src = u;
+      } catch (e) {
+        if (u) { try { URL.revokeObjectURL(u); } catch (e2) {} }
+        resolve(null);
+      }
+    });
+  }
+
+  async function pickBestCover(candidates){
+    // candidates: [{ blob, source, priority }] — higher priority wins ties at equal pixel area
+    var seen = new Set();
+    var valid = [];
+    for (var i = 0; i < (candidates || []).length; i++) {
+      var c = candidates[i];
+      if (!c || !c.blob || !(c.blob instanceof Blob) || c.blob.size <= 0) continue;
+      if (seen.has(c.blob)) continue;
+      seen.add(c.blob);
+      valid.push(c);
+    }
+    if (valid.length === 0) return null;
+    if (valid.length === 1) {
+      var m0 = await measureBlob(valid[0].blob);
+      return m0 ? { blob: valid[0].blob, source: valid[0].source, priority: valid[0].priority || 0, width: m0.width, height: m0.height, area: m0.area, bytes: m0.bytes } : null;
+    }
+    var measured = await Promise.all(valid.map(async function(c){
+      var m = await measureBlob(c.blob);
+      return m ? { blob: c.blob, source: c.source, priority: c.priority || 0, width: m.width, height: m.height, area: m.area, bytes: m.bytes } : null;
+    }));
+    var list = measured.filter(Boolean);
+    if (list.length === 0) return null;
+    list.sort(function(a, b){
+      var maxA = Math.max(a.area, b.area);
+      var diff = Math.abs(a.area - b.area);
+      // Distinct resolution winner (more than 1% pixel area difference)
+      if (maxA > 0 && diff / maxA > 0.01) return b.area - a.area;
+      // Tie in resolution: prefer original embedded > folder cover > existing > native thumbnail
+      if (a.priority !== b.priority) return b.priority - a.priority;
+      // Same source & resolution: prefer higher byte size (lossless / less compressed)
+      return b.bytes - a.bytes;
+    });
+    return list[0];
+  }
+
+  function isBetterThanExisting(best, existingBlob, existingInfo){
+    if (!best || !best.blob) return false;
+    if (!existingBlob) return true;
+    if (best.blob === existingBlob) return false;
+    if (!existingInfo) return true;
+    if (best.area > existingInfo.area * 1.01) return true;
+    if (Math.abs(best.area - existingInfo.area) / Math.max(best.area, existingInfo.area, 1) <= 0.01) {
+      if (best.source === 'embedded' && best.bytes > existingInfo.bytes * 0.92) return true;
+      if (best.bytes > existingInfo.bytes * 1.15) return true;
+    }
+    return false;
+  }
+
+  window.__NX_ART_RESCAN__ = {
+    readOriginalTags: readOriginalTags,
+    measureBlob: measureBlob,
+    pickBestCover: pickBestCover,
+    isBetterThanExisting: isBetterThanExisting
+  };
+})();
+</script>`;
+  const __nxHeadEndArt107 = html.indexOf('</head>');
+  if (__nxHeadEndArt107 === -1) throw new Error('Missing </head> for Step 107 artwork rescan JS');
+  html = html.slice(0, __nxHeadEndArt107) + __nxArtRescanJs + html.slice(__nxHeadEndArt107);
+
+  // 107b. Raise embedded cover/tag byte caps from 16–20 MB to 32 MB so lossless high-res embedded art is never skipped
+  const __nxPwCap1 = 'if(a===`moov`&&o<=20971520){';
+  if (!html.includes(__nxPwCap1)) throw new Error('Missing Step 107 MP4 moov cap');
+  html = html.replace(__nxPwCap1, 'if(a===`moov`&&o<=33554432){');
+  const __nxPwCap2 = 'if(i<=20971520){let t=ew(new Uint8Array(await e.slice(r,r+i).arrayBuffer()));';
+  if (!html.includes(__nxPwCap2)) throw new Error('Missing Step 107 ID3v2 cap');
+  html = html.replace(__nxPwCap2, 'if(i<=33554432){let t=ew(new Uint8Array(await e.slice(r,r+i).arrayBuffer()));');
+  const __nxAwCap = 'if((s===4||s===6)&&c<=16777216){';
+  if (!html.includes(__nxAwCap)) throw new Error('Missing Step 107 FLAC picture cap');
+  html = html.replace(__nxAwCap, 'if((s===4||s===6)&&c<=33554432){');
+  const __nxFwCap = 'if((i===`id3 `||i===`ID3 `)&&a<=16777216){';
+  if (!html.includes(__nxFwCap)) throw new Error('Missing Step 107 WAV ID3 cap');
+  html = html.replace(__nxFwCap, 'if((i===`id3 `||i===`ID3 `)&&a<=33554432){');
+  const __nxId3TailCap = 'if(o>=0&&i<=16777216){let t=new Uint8Array(await e.slice(o,a).arrayBuffer());';
+  if (!html.includes(__nxId3TailCap)) throw new Error('Missing Step 107 ID3v2 footer cap');
+  html = html.replace(__nxId3TailCap, 'if(o>=0&&i<=33554432){let t=new Uint8Array(await e.slice(o,a).arrayBuffer());');
+
+  // 107c. Fix PT mediaSession inner byte cap (125e3 -> 220e3) and sharpen ES video thumbnail capture (1080/.9 -> 1280/.94)
+  const __nxPtInnerOrig = 'for(let e of t){let t=n.toDataURL(`image/jpeg`,e);if(f=t,t&&t.length<=125e3)return t}';
+  if (!html.includes(__nxPtInnerOrig)) throw new Error('Missing Step 107 PT inner loop');
+  html = html.replace(__nxPtInnerOrig, 'for(let e of t){let t=n.toDataURL(`image/jpeg`,e);if(f=t,t&&t.length<=220e3)return t}');
+
+  const __nxEsThumbOrig = 'let n=Math.min(1,1080/Math.max(e,t)),i=Math.max(2,Math.round(e*n)),c=Math.max(2,Math.round(t*n)),l=document.createElement(`canvas`);l.width=i,l.height=c;let u=l.getContext(`2d`);if(!u){d({duration:a,videoWidth:o,videoHeight:s});return}u.imageSmoothingEnabled=!0,u.imageSmoothingQuality=`high`,u.drawImage(r,0,0,i,c),l.toBlob(e=>{d({duration:a,videoWidth:o,videoHeight:s,coverBlob:e&&e.size>0?e:void 0})},`image/jpeg`,.9)';
+  if (!html.includes(__nxEsThumbOrig)) throw new Error('Missing Step 107 ES thumb anchor');
+  html = html.replace(
+    __nxEsThumbOrig,
+    'let n=Math.min(1,1280/Math.max(e,t)),i=Math.max(2,Math.round(e*n)),c=Math.max(2,Math.round(t*n)),l=document.createElement(`canvas`);l.width=i,l.height=c;let u=l.getContext(`2d`);if(!u){d({duration:a,videoWidth:o,videoHeight:s});return}u.imageSmoothingEnabled=!0,u.imageSmoothingQuality=`high`,u.drawImage(r,0,0,i,c),l.toBlob(e=>{d({duration:a,videoWidth:o,videoHeight:s,coverBlob:e&&e.size>0?e:void 0})},`image/jpeg`,.94)',
+  );
+
+  // 107d. Upgrade background scanner: metaParserVersion 4 -> 5, extract direct raw embedded art on Android, pick highest resolution cover, refresh videos on force rescan, show progress & summary toast
+  const __nxScanFilterOrig =
+    'let e=!1,t=Vn.filter(e=>{if(Zn.current.has(e.id))return!1;let t=We.current[e.id];return!!window.__NEXUS_FORCE_TAG_RESCAN__||!t||(t.metaParserVersion??0)<4||tt>0&&(!t.duration||t.duration<=0||!t.hasCustomCover&&!t.coverBlob)}),n=Wn.filter(e=>{if(Zn.current.has(e.id))return!1;let t=We.current[e.id];return!t||!t.coverBlob&&!t.hasCustomCover||!t.duration||t.duration<=0||!t.videoWidth||!t.videoHeight}),r=Hn.filter(e=>{var t;return!Zn.current.has(e.id)&&!((t=yt.current[e.id])!=null&&t.thumbnailUrl)});if(t.length===0&&n.length===0&&r.length===0){if(window.__NEXUS_FORCE_TAG_RESCAN__){window.__NEXUS_FORCE_TAG_RESCAN__=!1;U(`Rescan complete — 0 audio files found in storage`)}return}';
+  const __nxScanFilterPatch =
+    'let e=!1,__nxArtOnly=!!window.__NEXUS_FORCE_ART_RESCAN__,__nxForceAny=!!window.__NEXUS_FORCE_TAG_RESCAN__||__nxArtOnly,t=Vn.filter(e=>{if(Zn.current.has(e.id))return!1;let t=We.current[e.id];return __nxForceAny||!t||(t.metaParserVersion??0)<5||tt>0&&(!t.duration||t.duration<=0||!t.hasCustomCover&&!t.coverBlob)}),n=Wn.filter(e=>{if(Zn.current.has(e.id))return!1;let t=We.current[e.id];return __nxForceAny&&!(t!=null&&t.hasCustomCover)||!t||!t.coverBlob&&!t.hasCustomCover||!t.duration||t.duration<=0||!t.videoWidth||!t.videoHeight}),r=Hn.filter(e=>{var t;return!Zn.current.has(e.id)&&!((t=yt.current[e.id])!=null&&t.thumbnailUrl)});if(t.length===0&&n.length===0&&r.length===0){if(__nxForceAny){window.__NEXUS_FORCE_TAG_RESCAN__=!1;window.__NEXUS_FORCE_ART_RESCAN__=!1;U(`Rescan complete — 0 audio files found in storage`)}return}';
+  if (!html.includes(__nxScanFilterOrig)) throw new Error('Missing Step 107 scan filter anchor');
+  html = html.replace(__nxScanFilterOrig, __nxScanFilterPatch);
+
+  // Also allow video loop to fetch fresh higher-quality cover when force-rescanning non-custom videos
+  const __nxVidForceOrig =
+    'if(!c||r<=0||o<=0||s<=0){let i=await ES(t);if(e)return;i&&(i.duration>0&&(r=i.duration),i.videoWidth>0&&(o=i.videoWidth),i.videoHeight>0&&(s=i.videoHeight),!c&&!(n!=null&&n.hasCustomCover)&&i.coverBlob&&(c=i.coverBlob))}';
+  const __nxVidForcePatch =
+    'if(__nxForceAny&&!(n!=null&&n.hasCustomCover)||!c||r<=0||o<=0||s<=0){let i=await ES(t);if(e)return;if(i){i.duration>0&&(r=i.duration),i.videoWidth>0&&(o=i.videoWidth),i.videoHeight>0&&(s=i.videoHeight);if(!(n!=null&&n.hasCustomCover)&&i.coverBlob){if(window.__NX_ART_RESCAN__&&c){let __vb=await window.__NX_ART_RESCAN__.pickBestCover([{blob:i.coverBlob,source:`embedded`,priority:4},{blob:c,source:`existing`,priority:2}]);__vb&&__vb.blob&&(c=__vb.blob)}else if(!c){c=i.coverBlob}}}}';
+  if (!html.includes(__nxVidForceOrig)) throw new Error('Missing Step 107 video force cover anchor');
+  html = html.replace(__nxVidForceOrig, __nxVidForcePatch);
+
+  // Replace the audio loop with original-quality Range-aware embedded artwork extraction + best-resolution selection
+  const __nxAudLoopStart = html.indexOf('for(let n=0;n<t.length;n+=3){if(e)return;let r=t.slice(n,n+3),o={};');
+  const __nxAudLoopEndMarker = 'if(!e&&window.__NEXUS_FORCE_TAG_RESCAN__){window.__NEXUS_FORCE_TAG_RESCAN__=!1;U(`Rescanned ${t.length} song${t.length===1?``:`s`} — tags, folders & names updated`)}';
+  const __nxAudLoopEnd = html.indexOf(__nxAudLoopEndMarker, __nxAudLoopStart);
+  if (__nxAudLoopStart === -1 || __nxAudLoopEnd === -1) throw new Error('Missing Step 107 audio loop boundaries');
+
+  const __nxAudLoopNew =
+    'let __nxUpgraded=0,__nxKeptCustom=0,__nxDone=0,__nxStep=2;' +
+    'for(let n=0;n<t.length;n+=__nxStep){if(e)return;let r=t.slice(n,n+__nxStep),o={};' +
+    'await Promise.all(r.map(async t=>{if(e)return;let n=We.current[t.id],r,s,c,l,u,d,f,__natBlob,__embBlob,__fldBlob,p=(n==null?void 0:n.duration)||0;' +
+    'if(t.nativePath&&a){let __metaP=D9(t.nativePath),__origP=(!(n!=null&&n.hasCustomCover)&&window.__NX_ART_RESCAN__)?window.__NX_ART_RESCAN__.readOriginalTags(t,null,pw,m9):Promise.resolve({});let[i,__orig]=await Promise.all([__metaP,__origP]);if(e)return;' +
+    'if(i&&(r=i.title,s=i.artist,c=i.album,l=i.genre,u=i.year,i.durationSec&&i.durationSec>0&&(p=i.durationSec),!(n!=null&&n.hasCustomCover)&&i.artworkDataUrl&&(__natBlob=await k9(i.artworkDataUrl))),' +
+    '__orig&&(!r&&__orig.title&&(r=__orig.title),!s&&__orig.artist&&(s=__orig.artist),!c&&__orig.album&&(c=__orig.album),!l&&__orig.genre&&(l=__orig.genre),u===void 0&&__orig.year!==void 0&&(u=__orig.year),!d&&__orig.lyrics&&(d=__orig.lyrics),__orig.coverBlob&&(__embBlob=__orig.coverBlob)),' +
+    'uC(t)&&(p<=0||!r)){let n=await TC(t);if(e)return;n&&(n.duration>0&&p<=0&&(p=n.duration),!r&&n.title&&(r=n.title),!s&&n.artist&&(s=n.artist),!c&&n.album&&(c=n.album),!l&&n.genre&&(l=n.genre),u===void 0&&n.year!==void 0&&(u=n.year))}}' +
+    'else{let i=await m9(t);if(!i||e)return;let __ft=!!window.__NEXUS_FORCE_TAG_RESCAN__||!!window.__NEXUS_FORCE_ART_RESCAN__,a=__ft||!(n!=null&&n.duration)||n.duration<=0,[o,m]=await Promise.all([pw(i),a?Q7(i):Promise.resolve(n.duration||0)]);if(e)return;' +
+    'if(r=o.title,s=o.artist,c=o.album,l=o.genre,u=o.year,d=o.lyrics,__embBlob=o.coverBlob,m>0&&(p=m),uC(t)&&(p<=0||!r)){let n=await TC(t,i);if(e)return;n&&(n.duration>0&&p<=0&&(p=n.duration),!r&&n.title&&(r=n.title),!s&&n.artist&&(s=n.artist),!c&&n.album&&(c=n.album),!l&&n.genre&&(l=n.genre),u===void 0&&n.year!==void 0&&(u=n.year))}}' +
+    'if(e)return;let __ft=!!window.__NEXUS_FORCE_TAG_RESCAN__,__artF=!!window.__NEXUS_FORCE_ART_RESCAN__,m=p>0?p:(n==null?void 0:n.duration)||0,h;' +
+    'if(n!=null&&n.hasCustomCover){h=n.coverBlob;__nxKeptCustom++}' +
+    'else{if(!__embBlob||__artF||__ft){let __fe=p9(i.get(t.folderPath)||[]);if(__fe){try{let __ftb=await m9(__fe);__ftb&&(__fldBlob=__ftb)}catch{}}}' +
+    'let __exist=n==null?void 0:n.coverBlob;' +
+    'if(window.__NX_ART_RESCAN__){let __cands=[];__embBlob&&__cands.push({blob:__embBlob,source:`embedded`,priority:4});__fldBlob&&__cands.push({blob:__fldBlob,source:`folder`,priority:3});__exist&&!(__ft&&!__artF&&__cands.length>0)&&__cands.push({blob:__exist,source:`existing`,priority:2});__natBlob&&__cands.push({blob:__natBlob,source:`native`,priority:1});' +
+    'let __best=await window.__NX_ART_RESCAN__.pickBestCover(__cands);if(__best&&__best.blob){h=__best.blob;let __exInfo=__exist?await window.__NX_ART_RESCAN__.measureBlob(__exist):null;if(!__exist||window.__NX_ART_RESCAN__.isBetterThanExisting(__best,__exist,__exInfo)){__nxUpgraded++}}else{h=__embBlob||__fldBlob||__natBlob||__exist}}' +
+    'else{f=__embBlob||__natBlob;h=f||__fldBlob||(__ft?void 0:__exist);h&&h!==__exist&&__nxUpgraded++}}' +
+    'if(e)return;let g=Ye.current[t.name],_=g&&g>0?g:(!__ft&&n!=null&&n.originalFileDate&&n.originalFileDate>0)?n.originalFileDate:t.lastModified>0?t.lastModified:(n==null?void 0:n.addedAt)||Date.now(),v=g&&g>0?g:(!__ft&&n!=null&&n.originalFileDate&&n.originalFileDate>0)?n.originalFileDate:t.lastModified>0&&(__ft||!(n!=null&&n.addedAt)||n.addedAt>t.lastModified+5e3)?t.lastModified:(n==null?void 0:n.addedAt)||_,' +
+    'y={...n,id:t.id,title:__ft?(r||t.name.replace(/\\.[^.]+$/,``)):((n==null?void 0:n.title)||r||t.name.replace(/\\.[^.]+$/,``)),artist:__ft?(s||`<unknown>`):(n!=null&&n.artist&&n.artist!==`<unknown>`?n.artist:s||`<unknown>`),album:__ft?(c||t.folderPath.split(`/`).pop()||``):((n==null?void 0:n.album)||c||t.folderPath.split(`/`).pop()||``),genre:__ft?(l||``):(n!=null&&n.genre?n.genre:l||``),year:__ft?(u??(n==null?void 0:n.year)):((n==null?void 0:n.year)??u),lyrics:__ft?(d||(n==null?void 0:n.lyrics)):((n==null?void 0:n.lyrics)||d),duration:m,coverBlob:h,hasCustomCover:(n==null?void 0:n.hasCustomCover)||!1,playCount:(n==null?void 0:n.playCount)||0,lastPlayedAt:(n==null?void 0:n.lastPlayedAt)||0,addedAt:v,originalFileDate:_,importedAt:(n==null?void 0:n.importedAt)??(n&&(n.addedAt||t.lastModified)||Date.now()),metaParserVersion:5,isFavorite:(n==null?void 0:n.isFavorite)||!1,resumePositionSec:(n==null?void 0:n.resumePositionSec)||0,completed:(n==null?void 0:n.completed)||!1,bookmarks:n==null?void 0:n.bookmarks};' +
+    'await N5(y),e||(Zn.current.add(t.id),o[t.id]=y)}));' +
+    '!e&&Object.keys(o).length>0&&(We.current={...We.current,...o},j(e=>({...e,...o})));' +
+    '__nxDone=Math.min(t.length,n+__nxStep);' +
+    'if(!e&&__nxForceAny&&t.length>=6&&(__nxDone%16===0||__nxDone===t.length)&&__nxDone<t.length){U(`Rescanning original artwork ${__nxDone}/${t.length}...`)}' +
+    'await new Promise(e=>setTimeout(e,20))}' +
+    'if(!e&&__nxForceAny){let __wasArt=__nxArtOnly;window.__NEXUS_FORCE_TAG_RESCAN__=!1;window.__NEXUS_FORCE_ART_RESCAN__=!1;let __kc=__nxKeptCustom>0?` (${__nxKeptCustom} custom kept)`:``;U(__wasArt?`Original artwork scan done — upgraded ${__nxUpgraded} of ${t.length} cover${t.length===1?``:`s`}${__kc}`:`Rescanned ${t.length} song${t.length===1?``:`s`} — upgraded ${__nxUpgraded} cover${__nxUpgraded===1?``:`s`} to original quality${__kc}`)}';
+
+  html = html.slice(0, __nxAudLoopStart) + __nxAudLoopNew + html.slice(__nxAudLoopEnd + __nxAudLoopEndMarker.length);
+
+  // 107e. Bump remaining metaParserVersion occurrences from 4 -> 5 & upgrade play-time Android artwork loader to read original embedded bytes
+  const __nxPlayMetaOrig =
+    'N=((g==null?void 0:g.metaParserVersion)??0)<4;if(!E||!te||te<=0||N||!M){if(a.nativePath&&x9()){let e=await D9(a.nativePath);if(e&&(!D&&e.title&&(D=e.title),(!O||O===`<unknown>`)&&e.artist&&(O=e.artist),!k&&e.album&&(k=e.album),!A&&e.genre&&(A=e.genre),ee===void 0&&e.year!==void 0&&(ee=e.year),e.durationSec&&e.durationSec>0&&(te=e.durationSec),(!E||N)&&!(g!=null&&g.hasCustomCover)&&e.artworkDataUrl&&(E=await k9(e.artworkDataUrl))),!M&&N){let e=f||await m9(a);if(e){let t=await pw(e).catch(()=>null);t!=null&&t.lyrics&&(M=t.lyrics)}}}';
+  const __nxPlayMetaPatch =
+    'N=((g==null?void 0:g.metaParserVersion)??0)<5;if(!E||!te||te<=0||N||!M){if(a.nativePath&&x9()){let __natP=D9(a.nativePath),__origP=((!E||N)&&!(g!=null&&g.hasCustomCover)&&window.__NX_ART_RESCAN__)?window.__NX_ART_RESCAN__.readOriginalTags(a,f,pw,m9):Promise.resolve({});let[e,__orig]=await Promise.all([__natP,__origP]);let __nb;if(e&&(!D&&e.title&&(D=e.title),(!O||O===`<unknown>`)&&e.artist&&(O=e.artist),!k&&e.album&&(k=e.album),!A&&e.genre&&(A=e.genre),ee===void 0&&e.year!==void 0&&(ee=e.year),e.durationSec&&e.durationSec>0&&(te=e.durationSec),(!E||N)&&!(g!=null&&g.hasCustomCover)&&e.artworkDataUrl&&(__nb=await k9(e.artworkDataUrl))),__orig&&(!M&&__orig.lyrics&&(M=__orig.lyrics),!D&&__orig.title&&(D=__orig.title),(!O||O===`<unknown>`)&&__orig.artist&&(O=__orig.artist),!k&&__orig.album&&(k=__orig.album)),(!E||N)&&!(g!=null&&g.hasCustomCover)){if(window.__NX_ART_RESCAN__){let __pc=[];__orig&&__orig.coverBlob&&__pc.push({blob:__orig.coverBlob,source:`embedded`,priority:4});E&&__pc.push({blob:E,source:`existing`,priority:2});__nb&&__pc.push({blob:__nb,source:`native`,priority:1});let __bp=await window.__NX_ART_RESCAN__.pickBestCover(__pc);__bp&&__bp.blob&&(E=__bp.blob)}else{E=(__orig&&__orig.coverBlob)||__nb||E}}if(!M&&N&&!(__orig&&__orig.lyrics)){let e=f||await m9(a);if(e){let t=await pw(e).catch(()=>null);t!=null&&t.lyrics&&(M=t.lyrics)}}}';
+  if (!html.includes(__nxPlayMetaOrig)) throw new Error('Missing Step 107 play-time metadata anchor');
+  html = html.replace(__nxPlayMetaOrig, __nxPlayMetaPatch);
+
+  // Update remaining metaParserVersion:4 writes to 5 (video loop, ir, play-time save, metadata editor)
+  html = html.replaceAll('metaParserVersion:4,', 'metaParserVersion:5,');
+
+  // 107f. Wire window.__NEXUS_RESCAN_ARTWORK__ right after rr so both Settings & Permissions modals can trigger a dedicated full original-quality artwork rescan
+  const __nxRrEndOrig =
+    'window.__NEXUS_FORCE_TAG_RESCAN__=!0,Zn.current.clear(),nt(e=>e+1)},[U,v,$n,Qn]),ir=(0,L.useCallback)';
+  const __nxRrEndPatch =
+    'window.__NEXUS_FORCE_TAG_RESCAN__=!0,Zn.current.clear(),nt(e=>e+1)},[U,v,$n,Qn]),__nxArtRescan=(0,L.useCallback)(async()=>{U(`Rescanning all phone artwork at original quality...`),C(!0);try{if(x9()){let pm=await S9();!pm.granted&&!pm.allFilesGranted&&(pm=await C9(!1,__nxIncVid())),pm&&(window.__NEXUS_ALL_FILES_GRANTED__=!!pm.allFilesGranted,window.dispatchEvent(new CustomEvent(`nexus:perms-updated`)));let sc=await A9({includeVideos:__nxIncVid()});if(sc){let prev=Sn.current,nonNat=prev.filter(e=>!e.id.startsWith(`native:`)),merged=nonNat.length>0?[...sc.entries,...nonNat]:sc.entries;merged.sort((a,b)=>{let f=N7(a.folderPath,b.folderPath);return f===0?M7(a.name,b.name):f});let allFolders=Array.from(new Set([...sc.folders,...nonNat.map(e=>e.folderPath).filter(Boolean)])).sort(N7);h(merged),_(allFolders),et(!0),k5(sc.entries,sc.folders,`native`,sc.rootName)}}else if(v||(!x9()&&window.__NEXUS_DESKTOP__&&__nxGetPcRootDir())){await $n(v)}}catch{}finally{C(!1)}window.__NEXUS_FORCE_ART_RESCAN__=!0,Zn.current.clear(),nt(e=>e+1)},[U,v,$n]),ir=(0,L.useCallback)';
+  if (!html.includes(__nxRrEndOrig)) throw new Error('Missing Step 107 rr end anchor');
+  html = html.replace(__nxRrEndOrig, __nxRrEndPatch);
+
+  const __nxExposeArtRescanOrig = 'window.__NEXUS_FORCE_ART_RESCAN__=!0,Zn.current.clear(),nt(e=>e+1)},[U,v,$n]),ir=(0,L.useCallback)';
+  const __nxExposeArtRescanPatch = 'window.__NEXUS_FORCE_ART_RESCAN__=!0,Zn.current.clear(),nt(e=>e+1)},[U,v,$n]),__nxArtRescanRef=((0,L.useEffect)(()=>{window.__NEXUS_RESCAN_ARTWORK__=__nxArtRescan;return()=>{if(window.__NEXUS_RESCAN_ARTWORK__===__nxArtRescan)delete window.__NEXUS_RESCAN_ARTWORK__}},[__nxArtRescan]),null),ir=(0,L.useCallback)';
+  if (!html.includes(__nxExposeArtRescanOrig)) throw new Error('Missing Step 107 expose art rescan anchor');
+  html = html.replace(__nxExposeArtRescanOrig, __nxExposeArtRescanPatch);
+
+  // 107g. Add "Rescan All Artwork (Original Quality)" button right below Rescan Songs in Settings & Permissions Modal + Settings organizer
+  const __nxSetArtBtnOrig =
+    'children:`Rescan Songs, Tags, Folders & Names`}),(0,$.jsx)(`span`,{className:`block text-[11px] text-amber-200/75`,children:`Scan phone storage & update changed tags, folder positions & filenames`})]})]})}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{sr(!1),mt()},';
+  const __nxSetArtBtnPatch =
+    'children:`Rescan Songs, Tags, Folders & Names`}),(0,$.jsx)(`span`,{className:`block text-[11px] text-amber-200/75`,children:`Scan phone storage & update changed tags, folder positions & filenames`})]})]})}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>{sr(!1),window.__NEXUS_RESCAN_ARTWORK__?window.__NEXUS_RESCAN_ARTWORK__():(window.__NEXUS_FORCE_ART_RESCAN__=!0,lt&&lt())},className:`nexus-ps-card nexus-ps-gold flex min-h-[46px] w-full items-center justify-between gap-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-3.5 py-2 text-left text-sm text-zinc-100 hover:bg-cyan-500/20 transition-all`,children:(0,$.jsxs)(`span`,{className:`flex items-center gap-3`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:1.9,strokeLinecap:`round`,strokeLinejoin:`round`,className:`nexus-ps-ic-c1 h-4 w-4 shrink-0 text-cyan-300`,children:[(0,$.jsx)(`rect`,{x:3,y:3,width:18,height:18,rx:2.5}),(0,$.jsx)(`circle`,{cx:8.5,cy:8.5,r:1.5}),(0,$.jsx)(`path`,{d:`M21 15l-5-5L5 21`})]}),(0,$.jsxs)(`span`,{children:[(0,$.jsx)(`span`,{className:`block font-medium text-cyan-100`,children:`Rescan All Artwork (Original Quality)`}),(0,$.jsx)(`span`,{className:`block text-[11px] text-cyan-200/75`,children:`Re-extract full-resolution embedded & folder cover art from every song on the phone`})]})]})}),(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{sr(!1),mt()},';
+  if (!html.includes(__nxSetArtBtnOrig)) throw new Error('Missing Step 107 Settings artwork button anchor');
+  html = html.replace(__nxSetArtBtnOrig, __nxSetArtBtnPatch);
+
+  const __nxPermArtBtnOrig =
+    'children:`Rescan All Songs, Tags, Folders & Names`})]})]}),(0,$.jsx)(`input`,{ref:C,type:`file`,multiple:!0,webkitdirectory:``,directory:``,className:`hidden`,';
+  const __nxPermArtBtnPatch =
+    'children:`Rescan All Songs, Tags, Folders & Names`})]}),a>0&&(0,$.jsxs)(`button`,{type:`button`,onClick:()=>{window.__NEXUS_RESCAN_ARTWORK__?window.__NEXUS_RESCAN_ARTWORK__():(window.__NEXUS_FORCE_ART_RESCAN__=!0,m()),t()},className:`flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-4 py-2.5 text-sm font-medium text-cyan-200 hover:bg-cyan-500/20 transition-colors sm:col-span-2`,children:[(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,fill:`none`,stroke:`currentColor`,strokeWidth:1.9,strokeLinecap:`round`,strokeLinejoin:`round`,className:`h-4 w-4 shrink-0`,children:[(0,$.jsx)(`rect`,{x:3,y:3,width:18,height:18,rx:2.5}),(0,$.jsx)(`circle`,{cx:8.5,cy:8.5,r:1.5}),(0,$.jsx)(`path`,{d:`M21 15l-5-5L5 21`})]}),(0,$.jsx)(`span`,{children:`Rescan All Artwork (Original Quality)`})]})]}),(0,$.jsx)(`input`,{ref:C,type:`file`,multiple:!0,webkitdirectory:``,directory:``,className:`hidden`,';
+  if (!html.includes(__nxPermArtBtnOrig)) throw new Error('Missing Step 107 Permissions artwork button anchor');
+  html = html.replace(__nxPermArtBtnOrig, __nxPermArtBtnPatch);
+
+  // Organize inside Library, Scan & Layout right below Rescan Songs
+  const __nxLibOrgOrig = 'n.includes("rescan songs")?{folder:"library",order:302}:';
+  if (!html.includes(__nxLibOrgOrig)) throw new Error('Missing Step 107 Settings library organizer anchor');
+  html = html.replace(
+    __nxLibOrgOrig,
+    'n.includes("rescan all artwork")?{folder:"library",order:302.5}:n.includes("rescan songs")?{folder:"library",order:302}:',
+  );
+
+  const __nxLibKwOrig = 'keywords:"library scan phone songs rescan tags folders names upload music';
+  if (!html.includes(__nxLibKwOrig)) throw new Error('Missing Step 107 Settings library keywords anchor');
+  html = html.replace(
+    __nxLibKwOrig,
+    'keywords:"library scan phone songs rescan artwork cover art original quality hd blur tags folders names upload music',
+  );
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
