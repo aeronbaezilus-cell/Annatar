@@ -7256,6 +7256,419 @@ ${nxCp('.nx-np-pchk[data-added="true"]', 'background:var(--cp-y);border-color:va
   if (!html.includes(__nxDrPatchOrig)) throw new Error('Missing Step 105 dr restore anchor');
   html = html.replace(__nxDrPatchOrig, __nxDrPatchNew);
 
+  // Step 106: Fix 4K/HD wallpaper lag, eliminate player GPU lag, and make song cover art razor-sharp
+  // 106a. Performance & sharp artwork stylesheet (replaces GPU-crushing drop-shadow & backdrop-filter blurs)
+  const __nxPerfSharpCss = `<style id="nexus-perf-sharp-css">
+/* Eliminate GPU-stalling filter:drop-shadow on parent containers of clip-path song art (also fixes blurry rasterization!) */
+html[data-nx-rows="on"] .nexus-hud-art-box,
+html[data-nx-rows="on"] .nexus-hud-art-box[data-active="true"],
+html[data-nx-console="on"] .nexus-hud-mini-art-box,
+html[data-nx-console="on"] .nexus-hud-np-art-wrap,
+html[data-nx-console="on"] .nexus-hud-mini,
+html[data-nx-console="on"] .nexus-hud-bottom-nav,
+html[data-nx-console="on"] .nexus-hud-tab,
+html[data-nx-console="on"] .nexus-hud-tab[data-active="true"],
+html[data-nx-tabs="on"] .nexus-hud-tab,
+html[data-nx-tabs="on"] .nexus-hud-tab[data-active="true"],
+html[data-nx-tabs="on"] .nexus-hud-reticle:hover,
+html[data-nx-tabs="on"] .nexus-hud-reticle-pill:hover,
+html[data-nx-console="on"] .nexus-hud-play,
+html[data-nx-console="on"] .nexus-hud-np-play,
+html[data-nx-console="on"] .nexus-hud-seek-thumb,
+html[data-nx-console="on"] .nexus-hud-fs-svg,
+html[data-nx-logo="cyber"] .nexus-hud-logo-wordmark,
+html[data-nx-logo="cyber"] .nexus-hud-logo-svg-desk,
+.nx-np-tool,
+.nx-np-tool:hover,
+.nx-np-tool:active,
+.nx-np-tool[data-active="true"]{filter:none!important;}
+
+/* Crisp high-DPI rendering for song cover art across list rows, mini player, Now Playing & Most Played */
+.nexus-hud-art img,
+.nexus-hud-mini-art img,
+.nexus-hud-np-art img,
+.nmp-thumb img,
+.nx-np-mthumb img{image-rendering:auto!important;backface-visibility:hidden;-webkit-backface-visibility:hidden;transform:translateZ(0);}
+.nexus-hud-art,
+.nexus-hud-mini-art,
+.nexus-hud-np-art{transform:translateZ(0);backface-visibility:hidden;-webkit-backface-visibility:hidden;}
+
+/* Eliminate per-frame GPU backdrop-blur over 4K/HD wallpapers & scrolling lists (keeps sleek translucent dark chrome) */
+.backdrop-blur,
+.backdrop-blur-sm,
+.backdrop-blur-md,
+.backdrop-blur-xl,
+.backdrop-filter{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;}
+
+/* Isolate scrolling rows & fixed chrome on their own layers for smooth 60fps */
+.nexus-hud-row,.lightweight-row{contain:layout style;}
+.nexus-hud-mini,.nexus-hud-bottom-nav{transform:translate3d(0,0,0);will-change:transform;}
+.nx-wp-layer-root{contain:strict;transform:translate3d(0,0,0);backface-visibility:hidden;-webkit-backface-visibility:hidden;}
+</style>`;
+  const __nxHeadEndPerf = html.indexOf('</head>');
+  if (__nxHeadEndPerf === -1) throw new Error('Missing </head> for Step 106 perf CSS');
+  html = html.slice(0, __nxHeadEndPerf) + __nxPerfSharpCss + html.slice(__nxHeadEndPerf);
+
+  // 106b. Smart Wallpaper Optimizer (handles 4K/HD uploads, existing saved 4K wallpapers, pre-baked zero-lag blur, and 360px grid thumbnails)
+  const __nxWpOptJs = `<script id="nexus-wp-perf-js">
+(function(){
+  var displayCache = new Map();
+  var thumbCache = new Map();
+  var inflight = new Map();
+
+  function maxDisplayDim(){
+    var w = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+    var h = (typeof window !== 'undefined' && window.innerHeight) || 720;
+    var dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+    var longest = Math.max(w, h) * dpr;
+    if (longest <= 1440) return 1440;
+    if (longest <= 1920) return 1680;
+    return 1920;
+  }
+
+  function lruSet(map, key, val, limit){
+    if (map.has(key)) map.delete(key);
+    map.set(key, val);
+    while (map.size > limit) {
+      var oldestKey = map.keys().next().value;
+      var oldVal = map.get(oldestKey);
+      map.delete(oldestKey);
+      try { if (oldVal && typeof oldVal.url === 'string' && oldVal.owned) URL.revokeObjectURL(oldVal.url); } catch (e) {}
+    }
+  }
+
+  function stepDownDraw(src, sw, sh, dw, dh){
+    var cur = src, cw = sw, ch = sh;
+    var tmpList = [];
+    while (cw * 0.5 > dw * 1.15 && ch * 0.5 > dh * 1.15) {
+      var nw = Math.max(dw, Math.round(cw * 0.5));
+      var nh = Math.max(dh, Math.round(ch * 0.5));
+      var tc = document.createElement('canvas');
+      tc.width = nw; tc.height = nh;
+      var tctx = tc.getContext('2d');
+      if (!tctx) break;
+      tctx.imageSmoothingEnabled = true;
+      tctx.imageSmoothingQuality = 'high';
+      tctx.drawImage(cur, 0, 0, cw, ch, 0, 0, nw, nh);
+      tmpList.push(tc);
+      cur = tc; cw = nw; ch = nh;
+    }
+    var out = document.createElement('canvas');
+    out.width = dw; out.height = dh;
+    var octx = out.getContext('2d');
+    if (octx) {
+      octx.imageSmoothingEnabled = true;
+      octx.imageSmoothingQuality = 'high';
+      octx.drawImage(cur, 0, 0, cw, ch, 0, 0, dw, dh);
+    }
+    for (var i = 0; i < tmpList.length; i++) { tmpList[i].width = 0; tmpList[i].height = 0; }
+    return out;
+  }
+
+  function loadSource(blob){
+    if (typeof createImageBitmap === 'function') {
+      return createImageBitmap(blob).then(function(bmp){
+        return { src: bmp, w: bmp.width, h: bmp.height, close: function(){ try { bmp.close(); } catch (e) {} } };
+      }).catch(function(){
+        return loadViaImg(blob);
+      });
+    }
+    return loadViaImg(blob);
+  }
+
+  function loadViaImg(blob){
+    return new Promise(function(resolve, reject){
+      var u = URL.createObjectURL(blob);
+      var im = new Image();
+      im.onload = function(){
+        URL.revokeObjectURL(u);
+        resolve({ src: im, w: im.naturalWidth || im.width || 1, h: im.naturalHeight || im.height || 1, close: function(){} });
+      };
+      im.onerror = function(){
+        URL.revokeObjectURL(u);
+        reject(new Error('Image decode failed'));
+      };
+      im.src = u;
+    });
+  }
+
+  function canvasToBlob(cv, quality){
+    return new Promise(function(resolve){
+      if (cv.toBlob) {
+        cv.toBlob(function(b){ resolve(b || null); }, 'image/jpeg', quality);
+      } else {
+        try {
+          var du = cv.toDataURL('image/jpeg', quality);
+          var parts = du.split(','), bin = atob(parts[1] || ''), arr = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          resolve(new Blob([arr], { type: 'image/jpeg' }));
+        } catch (e) { resolve(null); }
+      }
+    });
+  }
+
+  function renderBlurredCanvas(loaded, blurPx){
+    // Pre-bake blur ONCE on a compact canvas so display runs at 60fps with ZERO live GPU blur
+    var targetMax = 512;
+    var scale = Math.min(1, targetMax / Math.max(loaded.w, loaded.h));
+    var dw = Math.max(16, Math.round(loaded.w * scale));
+    var dh = Math.max(16, Math.round(loaded.h * scale));
+    var scaledBlur = Math.max(1, Math.min(18, blurPx * 0.55));
+    var pad = Math.ceil(scaledBlur * 2);
+    var cv = document.createElement('canvas');
+    cv.width = dw; cv.height = dh;
+    var ctx = cv.getContext('2d');
+    if (!ctx) return cv;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    var hasFilter = false;
+    try {
+      ctx.filter = 'blur(' + scaledBlur.toFixed(1) + 'px)';
+      hasFilter = (ctx.filter && ctx.filter !== 'none');
+    } catch (e) { hasFilter = false; }
+    if (hasFilter) {
+      // Draw slightly expanded so blurred edges never bleed dark borders
+      ctx.drawImage(loaded.src, -pad, -pad, dw + pad * 2, dh + pad * 2);
+      ctx.filter = 'none';
+    } else {
+      // Fast 2-pass downsample+upsample blur fallback for older WebViews
+      var tinyScale = Math.max(0.05, 1 / (1 + blurPx * 0.45));
+      var tw = Math.max(12, Math.round(dw * tinyScale));
+      var th = Math.max(12, Math.round(dh * tinyScale));
+      var tc = document.createElement('canvas');
+      tc.width = tw; tc.height = th;
+      var tctx = tc.getContext('2d');
+      if (tctx) {
+        tctx.imageSmoothingEnabled = true;
+        tctx.imageSmoothingQuality = 'high';
+        tctx.drawImage(loaded.src, 0, 0, tw, th);
+        ctx.drawImage(tc, 0, 0, dw, dh);
+        tc.width = 0; tc.height = 0;
+      } else {
+        ctx.drawImage(loaded.src, 0, 0, dw, dh);
+      }
+    }
+    return cv;
+  }
+
+  async function optimizeUploadBlob(fileOrBlob, isGif, isVideo){
+    if (!fileOrBlob || isGif || isVideo) return fileOrBlob;
+    var mt = String(fileOrBlob.type || '').toLowerCase();
+    if (mt === 'image/gif' || mt.indexOf('video/') === 0) return fileOrBlob;
+    var targetMax = 1600;
+    try {
+      var loaded = await loadSource(fileOrBlob);
+      try {
+        // Keep already-compact HD images untouched
+        if (Math.max(loaded.w, loaded.h) <= targetMax && (fileOrBlob.size || 0) <= 1400000) {
+          return { blob: fileOrBlob, width: loaded.w, height: loaded.h };
+        }
+        var sc = Math.min(1, targetMax / Math.max(loaded.w, loaded.h));
+        var dw = Math.max(1, Math.round(loaded.w * sc));
+        var dh = Math.max(1, Math.round(loaded.h * sc));
+        var cv = stepDownDraw(loaded.src, loaded.w, loaded.h, dw, dh);
+        var outBlob = await canvasToBlob(cv, 0.88);
+        cv.width = 0; cv.height = 0;
+        if (outBlob && outBlob.size > 0 && outBlob.size < (fileOrBlob.size || Infinity) * 1.15) {
+          return { blob: outBlob, width: dw, height: dh };
+        }
+        return { blob: fileOrBlob, width: loaded.w, height: loaded.h };
+      } finally {
+        loaded.close();
+      }
+    } catch (e) {
+      return { blob: fileOrBlob, width: 0, height: 0 };
+    }
+  }
+
+  async function getDisplayUrl(item, blurPx){
+    if (!item || !item.blob) return null;
+    var bPx = (!item.isVideo && !item.isGif && typeof blurPx === 'number' && blurPx > 0) ? Math.min(24, Math.round(blurPx)) : 0;
+    if (item.isVideo || item.isGif) {
+      var rawKey = 'raw:' + item.id;
+      var cachedRaw = displayCache.get(rawKey);
+      if (cachedRaw) return { url: cachedRaw.url, preBlurred: false };
+      var rUrl = URL.createObjectURL(item.blob);
+      lruSet(displayCache, rawKey, { url: rUrl, owned: true }, 4);
+      return { url: rUrl, preBlurred: false };
+    }
+    var targetMax = maxDisplayDim();
+    var key = item.id + ':b' + bPx + ':d' + targetMax;
+    var cached = displayCache.get(key);
+    if (cached) return { url: cached.url, preBlurred: bPx > 0 };
+    if (inflight.has(key)) return inflight.get(key);
+    var p = (async function(){
+      try {
+        var loaded = await loadSource(item.blob);
+        try {
+          var needsResize = Math.max(loaded.w, loaded.h) > targetMax || (item.blob.size || 0) > 1600000;
+          if (bPx <= 0 && !needsResize) {
+            var directUrl = URL.createObjectURL(item.blob);
+            lruSet(displayCache, key, { url: directUrl, owned: true }, 4);
+            return { url: directUrl, preBlurred: false };
+          }
+          var cv;
+          if (bPx > 0) {
+            cv = renderBlurredCanvas(loaded, bPx);
+          } else {
+            var sc = Math.min(1, targetMax / Math.max(loaded.w, loaded.h));
+            var dw = Math.max(1, Math.round(loaded.w * sc));
+            var dh = Math.max(1, Math.round(loaded.h * sc));
+            cv = stepDownDraw(loaded.src, loaded.w, loaded.h, dw, dh);
+          }
+          var outBlob = await canvasToBlob(cv, bPx > 0 ? 0.84 : 0.88);
+          cv.width = 0; cv.height = 0;
+          var finalUrl = URL.createObjectURL(outBlob || item.blob);
+          lruSet(displayCache, key, { url: finalUrl, owned: true }, 4);
+          return { url: finalUrl, preBlurred: bPx > 0 && !!outBlob };
+        } finally {
+          loaded.close();
+        }
+      } catch (e) {
+        var fbUrl = URL.createObjectURL(item.blob);
+        lruSet(displayCache, key, { url: fbUrl, owned: true }, 4);
+        return { url: fbUrl, preBlurred: false };
+      } finally {
+        inflight.delete(key);
+      }
+    })();
+    inflight.set(key, p);
+    return p;
+  }
+
+  async function getThumbUrl(item){
+    if (!item || !item.blob) return null;
+    if (item.isVideo || item.isGif) {
+      var vk = 'tv:' + item.id;
+      var vc = thumbCache.get(vk);
+      if (vc) return vc.url;
+      var vu = URL.createObjectURL(item.blob);
+      lruSet(thumbCache, vk, { url: vu, owned: true }, 18);
+      return vu;
+    }
+    var tk = 'ti:' + item.id;
+    var tc = thumbCache.get(tk);
+    if (tc) return tc.url;
+    if (inflight.has(tk)) return inflight.get(tk);
+    var p = (async function(){
+      try {
+        var loaded = await loadSource(item.blob);
+        try {
+          if (Math.max(loaded.w, loaded.h) <= 420) {
+            var direct = URL.createObjectURL(item.blob);
+            lruSet(thumbCache, tk, { url: direct, owned: true }, 24);
+            return direct;
+          }
+          var sc = Math.min(1, 360 / Math.max(loaded.w, loaded.h));
+          var dw = Math.max(1, Math.round(loaded.w * sc));
+          var dh = Math.max(1, Math.round(loaded.h * sc));
+          var cv = stepDownDraw(loaded.src, loaded.w, loaded.h, dw, dh);
+          var outBlob = await canvasToBlob(cv, 0.80);
+          cv.width = 0; cv.height = 0;
+          var url = URL.createObjectURL(outBlob || item.blob);
+          lruSet(thumbCache, tk, { url: url, owned: true }, 24);
+          return url;
+        } finally {
+          loaded.close();
+        }
+      } catch (e) {
+        var fbu = URL.createObjectURL(item.blob);
+        lruSet(thumbCache, tk, { url: fbu, owned: true }, 24);
+        return fbu;
+      } finally {
+        inflight.delete(tk);
+      }
+    })();
+    inflight.set(tk, p);
+    return p;
+  }
+
+  window.__NX_WP_OPT__ = {
+    optimizeUploadBlob: optimizeUploadBlob,
+    getDisplayUrl: getDisplayUrl,
+    getThumbUrl: getThumbUrl,
+    maxDisplayDim: maxDisplayDim
+  };
+})();
+</script>`;
+  const __nxHeadEndWpOpt = html.indexOf('</head>');
+  html = html.slice(0, __nxHeadEndWpOpt) + __nxWpOptJs + html.slice(__nxHeadEndWpOpt);
+
+  // 106c. Optimize static 4K/HD wallpapers on upload (keeps GIFs & videos untouched)
+  const __nxWpUploadOrig =
+    'let __finalMime=__wpMime||(t?`image/gif`:`image/jpeg`),a=await u9(e,__finalMime),o={id:`wp:${Date.now()}:${Math.random().toString(36).slice(2,7)}`,name:e.name,mimeType:__finalMime,isGif:t,isVideo:n,size:e.size,width:r,height:i,createdAt:Date.now(),blob:a};';
+  const __nxWpUploadPatch =
+    'let __finalMime=__wpMime||(t?`image/gif`:`image/jpeg`),a=await u9(e,__finalMime);if(!t&&!n&&window.__NX_WP_OPT__&&window.__NX_WP_OPT__.optimizeUploadBlob)try{let __op=await window.__NX_WP_OPT__.optimizeUploadBlob(a,t,n);if(__op&&__op.blob){a=__op.blob;__finalMime=__op.blob.type||__finalMime;__op.width>0&&(r=__op.width);__op.height>0&&(i=__op.height)}}catch{}let o={id:`wp:${Date.now()}:${Math.random().toString(36).slice(2,7)}`,name:e.name,mimeType:__finalMime,isGif:t,isVideo:n,size:a.size||e.size,width:r,height:i,createdAt:Date.now(),blob:a};';
+  if (!html.includes(__nxWpUploadOrig)) throw new Error('Missing Step 106 wallpaper upload anchor');
+  html = html.replace(__nxWpUploadOrig, __nxWpUploadPatch);
+
+  // 106d. Upgrade Gw (global wallpaper background layer): L.memo, optimized 4K/HD display, pre-baked zero-lag blur, pause video when hidden, strict layer containment
+  const __nxGw106Start = html.indexOf('Gw=({wallpaper:e,config:t,activeWorkspace:n})=>{');
+  const __nxGw106End = html.indexOf('},Kw;', __nxGw106Start);
+  if (__nxGw106Start === -1 || __nxGw106End === -1) throw new Error('Missing Step 106 Gw boundaries');
+  const __nxGw106New =
+    'Gw=L.memo(({wallpaper:e,config:t,activeWorkspace:n})=>{let[r,i]=(0,L.useState)(null),[nxPreB,nxSetPreB]=(0,L.useState)(!1),[nxInN,nxSetInN]=(0,L.useState)(()=>typeof window<`u`&&window.__NEXUS_ACTIVE_AUDIO_TAB__===`notes`),nxVidRef=(0,L.useRef)(null);(0,L.useEffect)(()=>{let h=()=>nxSetInN(window.__NEXUS_ACTIVE_AUDIO_TAB__===`notes`);window.addEventListener(`nexus:audio-tab-changed`,h);return()=>window.removeEventListener(`nexus:audio-tab-changed`,h)},[]);(0,L.useEffect)(()=>{let __onVis=()=>{let v=nxVidRef.current;if(!v)return;if(document.hidden){try{v.pause()}catch{}}else{try{let pr=v.play();pr&&pr.catch&&pr.catch(()=>{})}catch{}}};document.addEventListener(`visibilitychange`,__onVis);return()=>document.removeEventListener(`visibilitychange`,__onVis)},[]);let __wpKey=e?`${e.id}:${e.isVideo||e.isGif?0:Math.round(t.blurPx||0)}`:``;(0,L.useEffect)(()=>{if(!(e!=null&&e.blob)){i(null),nxSetPreB(!1);return}let __dead=!1;if(window.__NX_WP_OPT__&&window.__NX_WP_OPT__.getDisplayUrl){window.__NX_WP_OPT__.getDisplayUrl(e,t.blurPx||0).then(res=>{if(__dead)return;i(res&&res.url||null),nxSetPreB(!!(res&&res.preBlurred))}).catch(()=>{if(__dead)return;let u=URL.createObjectURL(e.blob);i(u),nxSetPreB(!1)});return()=>{__dead=!0}}let u=URL.createObjectURL(e.blob);return i(u),nxSetPreB(!1),()=>URL.revokeObjectURL(u)},[__wpKey,e]);let __vis=!!(r&&e&&t.scope!==`off`&&(n===`audio`&&nxInN?(t.scope===`notes`||t.showInNotes===!0||(t.scope===`global`&&t.showInNotes!==!1)):(t.scope===`global`||t.scope===`audio`&&n===`audio`||t.scope===`pdf`&&n===`pdf`)));if(!__vis)return null;let a=t.fit===`contain`?`object-contain`:`object-cover`,__b=(t.blurPx||0)>0,__vidBlur=__b?`blur(${Math.min(10,t.blurPx)}px)`:void 0;return(0,$.jsxs)(`div`,{"aria-hidden":`true`,className:`nx-wp-layer-root pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#09090b]`,children:[e.isVideo?(0,$.jsx)(`video`,{ref:nxVidRef,src:r,autoPlay:!0,loop:!0,muted:!0,playsInline:!0,preload:`auto`,disableRemotePlayback:!0,className:`h-full w-full ${a}`,style:{filter:__vidBlur,transform:__b?`scale(1.04) translateZ(0)`:`translateZ(0)`}}):(0,$.jsx)(`img`,{src:r,alt:``,decoding:`async`,fetchPriority:`low`,referrerPolicy:`no-referrer`,className:`h-full w-full ${a}`,style:{filter:__b&&!nxPreB?`blur(${Math.min(12,t.blurPx)}px)`:void 0,transform:__b&&!nxPreB?`scale(1.04) translateZ(0)`:`translateZ(0)`}}),(0,$.jsx)(`div`,{className:`absolute inset-0`,style:{backgroundColor:`rgba(9, 9, 11, ${Math.min(.92,Math.max(0,t.dimOpacity/100))})`}})]})';
+  html = html.slice(0, __nxGw106Start) + __nxGw106New + '})' + html.slice(__nxGw106End + 1);
+
+  // 106e. Optimize rD (Saved Wallpaper cards): 360px cached thumbnails & only autoPlay the active video wallpaper
+  const __nxRdOrig =
+    'rD=({item:e,isActive:t,onActivate:n,onDelete:r})=>{let[i,a]=(0,L.useState)(null);return(0,L.useEffect)(()=>{let t=URL.createObjectURL(e.blob);return a(t),()=>URL.revokeObjectURL(t)},[e.blob]),';
+  const __nxRdPatch =
+    'rD=({item:e,isActive:t,onActivate:n,onDelete:r})=>{let[i,a]=(0,L.useState)(null);return(0,L.useEffect)(()=>{let __dead=!1;if(window.__NX_WP_OPT__&&window.__NX_WP_OPT__.getThumbUrl){window.__NX_WP_OPT__.getThumbUrl(e).then(u=>{!__dead&&a(u)}).catch(()=>{if(!__dead){let fb=URL.createObjectURL(e.blob);a(fb)}});return()=>{__dead=!0}}let u=URL.createObjectURL(e.blob);return a(u),()=>URL.revokeObjectURL(u)},[e.id,e.blob]),';
+  if (!html.includes(__nxRdOrig)) throw new Error('Missing Step 106 rD anchor');
+  html = html.replace(__nxRdOrig, __nxRdPatch);
+
+  const __nxRdVidOrig =
+    'e.isVideo?(0,$.jsx)(`video`,{src:i,autoPlay:!0,loop:!0,muted:!0,playsInline:!0,className:`h-full w-full object-cover`})';
+  const __nxRdVidPatch =
+    'e.isVideo?(0,$.jsx)(`video`,{src:i,autoPlay:!!t,loop:!0,muted:!0,playsInline:!0,preload:`metadata`,className:`h-full w-full object-cover`})';
+  if (!html.includes(__nxRdVidOrig)) throw new Error('Missing Step 106 rD video anchor');
+  html = html.replace(__nxRdVidOrig, __nxRdVidPatch);
+
+  // 106f. Make song cover art & video thumbnails razor-sharp (high-quality smoothing, higher JPEG quality, step-down aware)
+  const __nxDwCanvasOrig =
+    'let u=l.getContext(`2d`);if(!u)return{bytes:__raw,mime:__mime,blob:__rawBlob,decoded:!0};u.fillStyle=`#000000`,u.fillRect(0,0,s,c),u.drawImage(__src,0,0,s,c);';
+  const __nxDwCanvasPatch =
+    'let u=l.getContext(`2d`);if(!u)return{bytes:__raw,mime:__mime,blob:__rawBlob,decoded:!0};u.fillStyle=`#000000`,u.fillRect(0,0,s,c),u.imageSmoothingEnabled=!0,u.imageSmoothingQuality=`high`,u.drawImage(__src,0,0,s,c);';
+  if (!html.includes(__nxDwCanvasOrig)) throw new Error('Missing Step 106 Dw canvas anchor');
+  html = html.replace(__nxDwCanvasOrig, __nxDwCanvasPatch);
+
+  const __nxDwQualOrig = 'l.toBlob(b=>res(b),`image/jpeg`,.9)';
+  if (html.includes(__nxDwQualOrig)) {
+    html = html.replace(__nxDwQualOrig, 'l.toBlob(b=>res(b),`image/jpeg`,.94)');
+  }
+
+  const __nxDwKeepRawOrig =
+    'if(__raw.byteLength<=786432&&(__mime===`image/jpeg`||__mime===`image/png`))';
+  if (html.includes(__nxDwKeepRawOrig)) {
+    html = html.replace(
+      __nxDwKeepRawOrig,
+      'if(__raw.byteLength<=1572864&&(__mime===`image/jpeg`||__mime===`image/png`))',
+    );
+  }
+
+  const __nxPtCanvasOrig =
+    'let r=n.getContext(`2d`);if(!r)return null;let i=Math.max(e/a,e/o),c=a*i,l=o*i,u=(e-c)/2,d=(e-l)/2;r.fillStyle=`#09090b`,r.fillRect(0,0,e,e),r.drawImage(s,u,d,c,l);';
+  const __nxPtCanvasPatch =
+    'let r=n.getContext(`2d`);if(!r)return null;let i=Math.max(e/a,e/o),c=a*i,l=o*i,u=(e-c)/2,d=(e-l)/2;r.fillStyle=`#09090b`,r.fillRect(0,0,e,e),r.imageSmoothingEnabled=!0,r.imageSmoothingQuality=`high`,r.drawImage(s,u,d,c,l);';
+  if (!html.includes(__nxPtCanvasOrig)) throw new Error('Missing Step 106 PT canvas anchor');
+  html = html.replace(__nxPtCanvasOrig, __nxPtCanvasPatch);
+
+  const __nxPtSizeOrig =
+    'let t=c(512,[.85,.72,.58]);return t&&t.length>125e3&&(t=c(384,[.76,.62])),t&&t.length>125e3&&(t=c(256,[.72])),t&&AT.set(e,t),t';
+  const __nxPtSizePatch =
+    'let t=c(640,[.92,.86,.80]);return t&&t.length>220e3&&(t=c(512,[.88,.80])),t&&t.length>220e3&&(t=c(384,[.82,.74])),t&&AT.set(e,t),t';
+  if (html.includes(__nxPtSizeOrig)) {
+    html = html.replace(__nxPtSizeOrig, __nxPtSizePatch);
+  }
+
+  const __nxVidThumbOrig =
+    'let u=l.getContext(`2d`);if(!u){d({duration:a,videoWidth:o,videoHeight:s});return}u.drawImage(r,0,0,i,c),l.toBlob(';
+  const __nxVidThumbPatch =
+    'let u=l.getContext(`2d`);if(!u){d({duration:a,videoWidth:o,videoHeight:s});return}u.imageSmoothingEnabled=!0,u.imageSmoothingQuality=`high`,u.drawImage(r,0,0,i,c),l.toBlob(';
+  if (!html.includes(__nxVidThumbOrig)) throw new Error('Missing Step 106 video thumb anchor');
+  html = html.replace(__nxVidThumbOrig, __nxVidThumbPatch);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,

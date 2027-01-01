@@ -83,17 +83,19 @@ async function compressArtworkSrcToDataUrl(src: string): Promise<string | null> 
       const drawH = img.naturalHeight * scale;
       ctx.fillStyle = '#09090b';
       ctx.fillRect(0, 0, size, size);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, (size - drawW) / 2, (size - drawH) / 2, drawW, drawH);
       let out: string | null = null;
       for (const q of qualities) {
         out = canvas.toDataURL('image/jpeg', q);
-        if (out && out.length <= 125000) return out;
+        if (out && out.length <= 220000) return out;
       }
       return out;
     };
-    let dataUrl = encodeAt(512, [0.85, 0.72, 0.58]);
-    if (dataUrl && dataUrl.length > 125000) dataUrl = encodeAt(384, [0.76, 0.62]);
-    if (dataUrl && dataUrl.length > 125000) dataUrl = encodeAt(256, [0.72]);
+    let dataUrl = encodeAt(640, [0.92, 0.85, 0.78]);
+    if (dataUrl && dataUrl.length > 220000) dataUrl = encodeAt(512, [0.88, 0.80]);
+    if (dataUrl && dataUrl.length > 220000) dataUrl = encodeAt(384, [0.84, 0.74]);
     if (dataUrl) blobArtworkCache.set(src, dataUrl);
     return dataUrl;
   } catch {
