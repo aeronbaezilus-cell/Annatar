@@ -9244,6 +9244,131 @@ html[data-nx-logo="cyber"] .nexus-hud-logo-svg-desk,
     'n.includes("ai analyser")||n.includes("ai analyzer")||n.includes("diagnostics")?{folder:"stats",order:500}:' + __nxOrgStatsOrig,
   );
 
+  // Step 109: Instant, zero-lag -0.5s / +0.5s lyrics offset controls & lyrics-only fast save path
+  // Root cause: Every tap called Lr(id, { lyrics }), which re-decoded/re-encoded coverBlob via Dw(...,1080),
+  // read the ENTIRE audio file via m9(), re-muxed tags via Ew(), and rewrote the entire audio file via L9().
+  // 109a. Add CSS for zero-delay touch response & crisp tactile press on lyrics shift buttons
+  const __nxLyrFastCss = `<style id="nexus-lyr-fast-css">
+.nx-lyr-nudge-btn{touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;transition:transform 60ms ease,background-color 80ms ease,border-color 80ms ease;}
+.nx-lyr-nudge-btn:active{transform:scale(0.93);background-color:rgba(34,211,238,0.22)!important;border-color:rgba(34,211,238,0.75)!important;}
+</style>`;
+  const __nxHeadEndLyr109 = html.indexOf('</head>');
+  if (__nxHeadEndLyr109 === -1) throw new Error('Missing </head> for Step 109 lyrics fast CSS');
+  html = html.slice(0, __nxHeadEndLyr109) + __nxLyrFastCss + html.slice(__nxHeadEndLyr109);
+
+  // 109b. Add lightweight synchronous rapid-tap shift controller (accumulates rapid taps cleanly & debounces IDB write once after 380ms)
+  const __nxLyrFastJs = `<script id="nexus-lyr-fast-js">
+(function(){
+  var pending = null;
+  function flush(){
+    if (!pending) return;
+    var p = pending;
+    if (p.timer) { clearTimeout(p.timer); p.timer = null; }
+    pending = null;
+    if (typeof p.saveFn === 'function') {
+      try {
+        Promise.resolve(p.saveFn(p.trackId, p.text)).then(function(){
+          if (!pending && typeof p.onSaved === 'function') p.onSaved(p.cumDelta, p.trackId);
+        }).catch(function(){});
+      } catch (e) {}
+    }
+  }
+  function shift(opts){
+    // opts: { trackId, rawTxt, deltaSec, applyUi, saveFn, setMsg }
+    if (!opts || !opts.trackId) return null;
+    var delta = Number(opts.deltaSec) || 0;
+    if (pending && pending.trackId !== opts.trackId) flush();
+    var baseTxt = (pending && pending.trackId === opts.trackId && typeof pending.text === 'string')
+      ? pending.text
+      : String(opts.rawTxt || '');
+    if (!baseTxt) return null;
+    var shiftFn = (typeof opts.shiftFn === 'function') ? opts.shiftFn : null;
+    if (!shiftFn) return null;
+    var nextTxt = shiftFn(baseTxt, delta);
+    var nextCum = Math.round((((pending && pending.trackId === opts.trackId) ? pending.cumDelta : 0) + delta) * 10) / 10;
+    // Update UI IMMEDIATELY on the same frame — ZERO await, ZERO blocking
+    if (typeof opts.applyUi === 'function') opts.applyUi(nextTxt);
+    if (typeof opts.setMsg === 'function') {
+      var lbl = (nextCum > 0 ? '+' : '') + nextCum + 's';
+      opts.setMsg({ kind: 'ok', text: 'Timing shifted ' + lbl });
+    }
+    if (pending && pending.timer) clearTimeout(pending.timer);
+    pending = {
+      trackId: opts.trackId,
+      text: nextTxt,
+      cumDelta: nextCum,
+      saveFn: opts.saveFn,
+      onSaved: function(cd){
+        if (typeof opts.setMsg === 'function') {
+          var l2 = (cd > 0 ? '+' : '') + cd + 's';
+          opts.setMsg({ kind: 'ok', text: 'Timing shifted ' + l2 + ' · saved' });
+        }
+      },
+      timer: setTimeout(flush, 380)
+    };
+    return { text: nextTxt, cumDelta: nextCum };
+  }
+  function saveLyricsOnlyNow(opts){
+    if (pending) flush();
+    if (!opts || !opts.trackId || typeof opts.text !== 'string') return;
+    if (typeof opts.applyUi === 'function') opts.applyUi(opts.text);
+    if (typeof opts.saveFn === 'function') {
+      try { Promise.resolve(opts.saveFn(opts.trackId, opts.text)).catch(function(){}); } catch (e) {}
+    }
+  }
+  function reset(trackId){
+    if (!pending) return;
+    if (!trackId || pending.trackId === trackId) {
+      if (pending.timer) clearTimeout(pending.timer);
+      pending = null;
+    }
+  }
+  try { window.addEventListener('pagehide', flush); } catch (e) {}
+  try { document.addEventListener('visibilitychange', function(){ if (document.hidden) flush(); }); } catch (e) {}
+  window.__NX_LYR_FAST__ = { shift: shift, flush: flush, reset: reset, saveLyricsOnlyNow: saveLyricsOnlyNow };
+})();
+</script>`;
+  const __nxHeadEndLyrJs = html.indexOf('</head>');
+  html = html.slice(0, __nxHeadEndLyrJs) + __nxLyrFastJs + html.slice(__nxHeadEndLyrJs);
+
+  // 109c. Add instant lyrics-only fast-path inside parent Lr(e, t) so shifting lyrics NEVER re-encodes coverBlob via Dw or rewrites the full audio file via m9/Ew/L9
+  const __nxLrStartOrig =
+    'Lr=async(e,t)=>{let n=Sn.current.find(t=>t.id===e)||Vn.find(t=>t.id===e),r=We.current[e],';
+  const __nxLrStartPatch =
+    'Lr=async(e,t)=>{let n=Sn.current.find(t=>t.id===e)||Vn.find(t=>t.id===e),r=We.current[e];' +
+    'if(t&&typeof t==`object`&&`lyrics`in t&&t.title===void 0&&t.artist===void 0&&t.album===void 0&&t.genre===void 0&&!(`year`in t)&&t.coverBlob===void 0&&t.customLastModifiedMs===void 0){' +
+    'let __fl=typeof t.lyrics==`string`?t.lyrics.trim()||void 0:void 0,' +
+    '__fp={...r,id:e,title:(r==null?void 0:r.title)||(n==null?void 0:n.name.replace(/\\.[^.]+$/,``))||``,artist:(r==null?void 0:r.artist)||`<unknown>`,album:(r==null?void 0:r.album)||(n==null?void 0:n.folderPath.split(`/`).pop())||``,genre:(r==null?void 0:r.genre)||``,lyrics:__fl,duration:(r==null?void 0:r.duration)||0,coverBlob:r==null?void 0:r.coverBlob,hasCustomCover:!!(r!=null&&r.hasCustomCover),metaParserVersion:5,playCount:(r==null?void 0:r.playCount)||0,lastPlayedAt:(r==null?void 0:r.lastPlayedAt)||0,addedAt:(r==null?void 0:r.addedAt)||(n==null?void 0:n.lastModified)||Date.now(),originalFileDate:(r==null?void 0:r.originalFileDate)||(n==null?void 0:n.lastModified)||Date.now(),importedAt:(r==null?void 0:r.importedAt)||(r==null?void 0:r.addedAt)||(n==null?void 0:n.lastModified)||Date.now(),isFavorite:!!(r!=null&&r.isFavorite)};' +
+    'We.current={...We.current,[e]:__fp},j(__prev=>({...__prev,[e]:__fp}));' +
+    'try{await N5(__fp);return{playerSaved:!0,fileWritten:!1,lyricsOnly:!0}}catch(__fe){return{playerSaved:!1,fileWritten:!1,lyricsOnly:!0,playerError:(__fe&&__fe.message)||`Could not save lyrics`}}}' +
+    'let ';
+  if (!html.includes(__nxLrStartOrig)) throw new Error('Missing Step 109 Lr start anchor');
+  html = html.replace(__nxLrStartOrig, __nxLrStartPatch);
+
+  // 109d. Replace nxShiftLyrics & nxSyncTapLine with synchronous instant UI updates + debounced background save
+  const __nxShiftOrig =
+    'nxShiftLyrics=async(targetEntry,rawTxt,deltaSec,isPc)=>{if(!targetEntry||!rawTxt)return;let next=__nxShiftLrcText(rawTxt,deltaSec);isPc?Yr(next):Lr(next);Ae&&await Ae(targetEntry.id,next);let sd=Math.round(deltaSec*10)/10;nxSetLyrMsg({kind:`ok`,text:`Timing shifted ${sd>0?`+`:``}${sd}s & saved.`})},nxSyncTapLine=async(targetEntry,rawTxt,lineSec,isPc)=>{if(!targetEntry||lineSec===null)return;if(targetEntry.id!==u){nxSetLyrMsg({kind:`err`,text:`Play this song first, then tap the line being sung.`});return}let delta=__nxReadLiveAudioSec(f,nxTickRef.current,d)-lineSec;let next=__nxShiftLrcText(rawTxt,delta);isPc?Yr(next):Lr(next),nxSetLyrSyncTap(!1);Ae&&await Ae(targetEntry.id,next);let sd=Math.round(delta*10)/10;nxSetLyrMsg({kind:`ok`,text:`Synced to current playback (${sd>0?`+`:``}${sd}s) & saved.`})}';
+  const __nxShiftPatch =
+    'nxShiftLyrics=(targetEntry,rawTxt,deltaSec,isPc)=>{if(!targetEntry||!rawTxt)return;if(window.__NX_LYR_FAST__){window.__NX_LYR_FAST__.shift({trackId:targetEntry.id,rawTxt:rawTxt,deltaSec:deltaSec,shiftFn:__nxShiftLrcText,applyUi:nx=>isPc?Yr(nx):Lr(nx),saveFn:Ae,setMsg:nxSetLyrMsg});return}let next=__nxShiftLrcText(rawTxt,deltaSec);isPc?Yr(next):Lr(next);Ae&&Ae(targetEntry.id,next);let sd=Math.round(deltaSec*10)/10;nxSetLyrMsg({kind:`ok`,text:`Timing shifted ${sd>0?`+`:``}${sd}s`})},' +
+    'nxSyncTapLine=(targetEntry,rawTxt,lineSec,isPc)=>{if(!targetEntry||lineSec===null)return;if(targetEntry.id!==u){nxSetLyrMsg({kind:`err`,text:`Play this song first, then tap the line being sung.`});return}let delta=__nxReadLiveAudioSec(f,nxTickRef.current,d)-lineSec,next=__nxShiftLrcText(rawTxt,delta);nxSetLyrSyncTap(!1);if(window.__NX_LYR_FAST__){window.__NX_LYR_FAST__.saveLyricsOnlyNow({trackId:targetEntry.id,text:next,applyUi:nx=>isPc?Yr(nx):Lr(nx),saveFn:Ae})}else{isPc?Yr(next):Lr(next);Ae&&Ae(targetEntry.id,next)}let sd=Math.round(delta*10)/10;nxSetLyrMsg({kind:`ok`,text:`Synced to current playback (${sd>0?`+`:``}${sd}s) · saved`})}';
+  if (!html.includes(__nxShiftOrig)) throw new Error('Missing Step 109 nxShiftLyrics anchor');
+  html = html.replace(__nxShiftOrig, __nxShiftPatch);
+
+  // 109e. Make -0.5s and +0.5s buttons larger, effortless to tap, with zero 300ms delay (both Mobile & Desktop)
+  const __nxMobNudgeOrig =
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxShiftLyrics(Mr,ua,-0.5,!1),className:`min-h-[30px] rounded-lg border border-zinc-700 bg-zinc-900 px-2 font-mono text-[11px] text-zinc-200 hover:bg-zinc-800`,children:`-0.5s`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxShiftLyrics(Mr,ua,0.5,!1),className:`min-h-[30px] rounded-lg border border-zinc-700 bg-zinc-900 px-2 font-mono text-[11px] text-zinc-200 hover:bg-zinc-800`,children:`+0.5s`}),';
+  const __nxMobNudgePatch =
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxShiftLyrics(Mr,ua,-0.5,!1),className:`nx-lyr-nudge-btn min-h-[36px] min-w-[56px] rounded-lg border border-zinc-600 bg-zinc-900 px-3 font-mono text-xs font-semibold text-zinc-100 hover:bg-zinc-800`,children:`-0.5s`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxShiftLyrics(Mr,ua,0.5,!1),className:`nx-lyr-nudge-btn min-h-[36px] min-w-[56px] rounded-lg border border-zinc-600 bg-zinc-900 px-3 font-mono text-xs font-semibold text-zinc-100 hover:bg-zinc-800`,children:`+0.5s`}),';
+  if (!html.includes(__nxMobNudgeOrig)) throw new Error('Missing Step 109 mobile nudge buttons anchor');
+  html = html.replace(__nxMobNudgeOrig, __nxMobNudgePatch);
+
+  const __nxPcNudgeOrig =
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxShiftLyrics(aa,pa,-0.5,!0),className:`min-h-[28px] rounded-lg border border-zinc-700 bg-black/40 px-2 font-mono text-[11px] text-zinc-200 hover:bg-white/10`,children:`-0.5s`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxShiftLyrics(aa,pa,0.5,!0),className:`min-h-[28px] rounded-lg border border-zinc-700 bg-black/40 px-2 font-mono text-[11px] text-zinc-200 hover:bg-white/10`,children:`+0.5s`}),';
+  const __nxPcNudgePatch =
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxShiftLyrics(aa,pa,-0.5,!0),className:`nx-lyr-nudge-btn min-h-[34px] min-w-[54px] rounded-lg border border-zinc-600 bg-black/45 px-2.5 font-mono text-xs font-semibold text-zinc-100 hover:bg-white/10`,children:`-0.5s`}),(0,$.jsx)(`button`,{type:`button`,onClick:()=>nxShiftLyrics(aa,pa,0.5,!0),className:`nx-lyr-nudge-btn min-h-[34px] min-w-[54px] rounded-lg border border-zinc-600 bg-black/45 px-2.5 font-mono text-xs font-semibold text-zinc-100 hover:bg-white/10`,children:`+0.5s`}),';
+  if (!html.includes(__nxPcNudgeOrig)) throw new Error('Missing Step 109 desktop nudge buttons anchor');
+  html = html.replace(__nxPcNudgeOrig, __nxPcNudgePatch);
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
