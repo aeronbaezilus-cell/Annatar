@@ -8054,6 +8054,1196 @@ html[data-nx-logo="cyber"] .nexus-hud-logo-svg-desk,
     'keywords:"library scan phone songs rescan artwork cover art original quality hd blur tags folders names upload music',
   );
 
+  // Step 108: AI Analyser & Live Player Diagnostics (continuous lag/error/stall monitor + deep IDB library & artwork audit + real Gemini AI streaming analyst via /api/ai/analyze)
+  const __nxAiAnalystCss = `<style id="nexus-ai-analyst-css">
+#nx-ai-overlay{position:fixed;inset:0;z-index:2147482000;background:rgba(4,7,12,.86);display:flex;align-items:center;justify-content:center;padding:10px;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#eef2f7;}
+#nx-ai-overlay[hidden]{display:none!important;}
+.nxai-shell{width:100%;max-width:860px;max-height:92vh;display:flex;flex-direction:column;background:#080d14;border:1px solid rgba(34,211,238,.36);border-radius:18px;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.78);}
+.nxai-hdr{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;border-bottom:1px solid rgba(34,211,238,.2);background:#0c1420;flex-shrink:0;}
+.nxai-hdr-left{display:flex;align-items:center;gap:12px;min-width:0;}
+.nxai-ring{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;border:3px solid #22d3ee;color:#67e8f9;background:#071019;flex-shrink:0;}
+.nxai-ring.warn{border-color:#facc15;color:#fde047;}
+.nxai-ring.bad{border-color:#f43f5e;color:#fda4af;}
+.nxai-title-wrap{min-width:0;}
+.nxai-title{font-size:15.5px;font-weight:800;letter-spacing:.02em;color:#f8fafc;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.nxai-sub{font-size:11.5px;color:#94a3b8;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.nxai-hdr-btns{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+.nxai-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:0 11px;border-radius:10px;border:1px solid rgba(148,163,184,.28);background:#111b2a;color:#e2e8f0;font-size:12px;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s;}
+.nxai-btn:hover{background:#18263b;border-color:rgba(34,211,238,.55);}
+.nxai-btn:disabled{opacity:.55;cursor:default;}
+.nxai-btn.primary{border-color:rgba(34,211,238,.55);background:rgba(34,211,238,.14);color:#67e8f9;}
+.nxai-btn.primary:hover{background:rgba(34,211,238,.24);}
+.nxai-btn.amber{border-color:rgba(250,204,21,.45);background:rgba(250,204,21,.12);color:#fde047;}
+.nxai-btn.danger{border-color:rgba(244,63,94,.45);background:rgba(244,63,94,.12);color:#fda4af;}
+.nxai-tabs{display:flex;gap:6px;padding:8px 16px;border-bottom:1px solid rgba(148,163,184,.15);background:#0a1019;flex-shrink:0;overflow-x:auto;}
+.nxai-tab{min-height:34px;padding:0 13px;border-radius:10px;border:1px solid transparent;background:transparent;color:#94a3b8;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;}
+.nxai-tab.active{background:rgba(34,211,238,.14);border-color:rgba(34,211,238,.45);color:#67e8f9;}
+.nxai-body{flex:1;overflow-y:auto;padding:14px 16px;-webkit-overflow-scrolling:touch;}
+.nxai-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px;}
+.nxai-card{background:#0e1724;border:1px solid rgba(148,163,184,.18);border-radius:12px;padding:11px 12px;}
+.nxai-card.ok{border-color:rgba(52,211,153,.35);}
+.nxai-card.warn{border-color:rgba(250,204,21,.4);}
+.nxai-card.bad{border-color:rgba(244,63,94,.45);}
+.nxai-k{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#94a3b8;font-weight:700;}
+.nxai-v{font-size:21px;font-weight:800;color:#f8fafc;margin-top:3px;line-height:1.1;}
+.nxai-h{font-size:11px;color:#7dd3fc;margin-top:4px;line-height:1.25;}
+.nxai-card.warn .nxai-h{color:#fde047;}
+.nxai-card.bad .nxai-h{color:#fda4af;}
+.nxai-card.ok .nxai-h{color:#6ee7b7;}
+.nxai-sec{background:#0c1420;border:1px solid rgba(148,163,184,.16);border-radius:13px;padding:12px 13px;margin-bottom:12px;}
+.nxai-sec-t{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#cbd5e1;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.nxai-bar{height:10px;border-radius:999px;background:#1e293b;overflow:hidden;display:flex;gap:1px;margin:8px 0 10px;}
+.nxai-bar > span{display:block;height:100%;}
+.nxai-legend{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:11.5px;color:#cbd5e1;}
+.nxai-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle;}
+.nxai-issue{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 11px;border-radius:10px;border:1px solid rgba(148,163,184,.16);background:#0a111c;margin-bottom:8px;}
+.nxai-issue:last-child{margin-bottom:0;}
+.nxai-issue.critical{border-color:rgba(244,63,94,.45);background:rgba(244,63,94,.07);}
+.nxai-issue.warning{border-color:rgba(250,204,21,.38);background:rgba(250,204,21,.05);}
+.nxai-issue.info{border-color:rgba(34,211,238,.28);}
+.nxai-ititle{font-size:12.5px;font-weight:700;color:#f1f5f9;}
+.nxai-idesc{font-size:11.5px;color:#94a3b8;margin-top:2px;line-height:1.38;}
+.nxai-badge{display:inline-block;font-size:9.5px;font-weight:800;text-transform:uppercase;padding:2px 6px;border-radius:5px;margin-right:6px;letter-spacing:.04em;}
+.nxai-badge.critical{background:rgba(244,63,94,.22);color:#fda4af;}
+.nxai-badge.warning{background:rgba(250,204,21,.2);color:#fde047;}
+.nxai-badge.info{background:rgba(34,211,238,.18);color:#67e8f9;}
+.nxai-chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px;}
+.nxai-chip{font-size:11.5px;font-weight:600;padding:6px 10px;border-radius:9px;border:1px solid rgba(34,211,238,.32);background:#0e1724;color:#bae6fd;cursor:pointer;}
+.nxai-chip:hover{background:#15253a;border-color:#22d3ee;}
+.nxai-chat{display:flex;flex-direction:column;gap:10px;min-height:220px;margin-bottom:12px;}
+.nxai-msg{padding:11px 13px;border-radius:12px;font-size:12.8px;line-height:1.55;word-break:break-word;}
+.nxai-msg.user{align-self:flex-end;max-width:85%;background:rgba(34,211,238,.15);border:1px solid rgba(34,211,238,.38);color:#e0f2fe;}
+.nxai-msg.ai{background:#0c1522;border:1px solid rgba(148,163,184,.22);color:#e2e8f0;}
+.nxai-msg.err{background:rgba(244,63,94,.1);border:1px solid rgba(244,63,94,.42);color:#fecdd3;}
+.nxai-msg h4{font-size:13px;font-weight:800;color:#67e8f9;margin:9px 0 4px;}
+.nxai-msg h4:first-child{margin-top:0;}
+.nxai-msg ul,.nxai-msg ol{margin:4px 0 6px 18px;padding:0;}
+.nxai-msg li{margin-bottom:3px;}
+.nxai-msg strong{color:#f8fafc;}
+.nxai-msg code{background:#1e293b;padding:1px 5px;border-radius:4px;font-size:11.5px;color:#fde047;}
+.nxai-compose{display:flex;gap:8px;align-items:center;padding-top:10px;border-top:1px solid rgba(148,163,184,.16);}
+.nxai-input{flex:1;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid rgba(148,163,184,.3);background:#070c14;color:#f8fafc;font-size:13px;outline:none;}
+.nxai-input:focus{border-color:#22d3ee;}
+.nxai-pre{background:#050910;border:1px solid rgba(148,163,184,.18);border-radius:10px;padding:10px 11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.45;color:#cbd5e1;white-space:pre-wrap;word-break:break-word;max-height:280px;overflow:auto;}
+.nxai-row-list{display:flex;flex-direction:column;gap:5px;max-height:190px;overflow-y:auto;}
+.nxai-row-item{font-size:11.5px;color:#cbd5e1;padding:6px 8px;border-radius:8px;background:#070d16;border:1px solid rgba(148,163,184,.12);display:flex;justify-content:space-between;gap:8px;}
+.nxai-row-item span:last-child{color:#94a3b8;white-space:nowrap;}
+.nxai-kv{display:grid;grid-template-columns:1fr auto;gap:5px 12px;font-size:12px;}
+.nxai-kv div:nth-child(odd){color:#94a3b8;}
+.nxai-kv div:nth-child(even){color:#f1f5f9;font-weight:700;text-align:right;}
+.nxai-foot{font-size:11px;color:#64748b;padding:8px 16px;border-top:1px solid rgba(148,163,184,.12);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0;background:#070b12;}
+</style>`;
+  const __nxHeadEndAiCss = html.indexOf('</head>');
+  if (__nxHeadEndAiCss === -1) throw new Error('Missing </head> for Step 108 AI Analyser CSS');
+  html = html.slice(0, __nxHeadEndAiCss) + __nxAiAnalystCss + html.slice(__nxHeadEndAiCss);
+
+  const __nxAiAnalystJs = `<script id="nexus-ai-analyst-js">
+(function(){
+  var MAX_EVENTS = 35;
+  var state = {
+    startedAt: Date.now(),
+    lagEvents: [],
+    totalLagCount: 0,
+    severeLagCount: 0,
+    totalBlockedMs: 0,
+    worstLagMs: 0,
+    errors: [],
+    mediaStalls: 0,
+    mediaErrors: 0,
+    mediaEvents: [],
+    audioCtxStates: [],
+    lastSnapshot: null,
+    aiStatus: null,
+    chat: [],
+    busyAi: false,
+    activeTab: 'overview',
+    toastMsg: ''
+  };
+
+  function esc(s){
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function pushCap(arr, item){
+    arr.push(item);
+    if (arr.length > MAX_EVENTS) arr.splice(0, arr.length - MAX_EVENTS);
+  }
+
+  // 1) Observe main-thread lag spikes (> 50ms) continuously
+  try {
+    if (typeof PerformanceObserver === 'function') {
+      var po = new PerformanceObserver(function(list){
+        var entries = list.getEntries ? list.getEntries() : [];
+        for (var i = 0; i < entries.length; i++) {
+          var dur = Math.round(entries[i].duration || 0);
+          if (dur < 50) continue;
+          state.totalLagCount++;
+          state.totalBlockedMs += dur;
+          if (dur >= 150) state.severeLagCount++;
+          if (dur > state.worstLagMs) state.worstLagMs = dur;
+          pushCap(state.lagEvents, {
+            at: new Date().toLocaleTimeString(),
+            durationMs: dur,
+            name: String(entries[i].name || 'main-thread')
+          });
+        }
+      });
+      po.observe({ entryTypes: ['longtask'] });
+    }
+  } catch (e) {}
+
+  // 2) Capture JS errors & unhandled promise rejections
+  try {
+    window.addEventListener('error', function(ev){
+      var msg = (ev && (ev.message || (ev.error && ev.error.message))) || '';
+      if (!msg && ev && ev.target && ev.target.tagName) {
+        var tg = String(ev.target.tagName).toLowerCase();
+        if (tg === 'img' || tg === 'audio' || tg === 'video') {
+          msg = tg.toUpperCase() + ' load error';
+        }
+      }
+      if (!msg) return;
+      pushCap(state.errors, {
+        at: new Date().toLocaleTimeString(),
+        type: 'error',
+        message: String(msg).slice(0, 260)
+      });
+    }, true);
+    window.addEventListener('unhandledrejection', function(ev){
+      var reason = ev && ev.reason;
+      var msg = (reason && reason.message) ? reason.message : String(reason || 'Unhandled rejection');
+      pushCap(state.errors, {
+        at: new Date().toLocaleTimeString(),
+        type: 'promise',
+        message: String(msg).slice(0, 260)
+      });
+    });
+  } catch (e) {}
+
+  // 3) Capture audio/video stalls & decode errors
+  try {
+    var onMediaEvt = function(ev){
+      var t = ev && ev.target;
+      if (!t || !t.tagName) return;
+      var tag = String(t.tagName).toUpperCase();
+      if (tag !== 'AUDIO' && tag !== 'VIDEO') return;
+      if (ev.type === 'stalled' || ev.type === 'waiting') {
+        state.mediaStalls++;
+        pushCap(state.mediaEvents, { at: new Date().toLocaleTimeString(), kind: tag + ' ' + ev.type });
+      } else if (ev.type === 'error') {
+        state.mediaErrors++;
+        var code = (t.error && t.error.code) || 0;
+        pushCap(state.mediaEvents, { at: new Date().toLocaleTimeString(), kind: tag + ' error (code ' + code + ')' });
+      }
+    };
+    document.addEventListener('stalled', onMediaEvt, true);
+    document.addEventListener('waiting', onMediaEvt, true);
+    document.addEventListener('error', onMediaEvt, true);
+  } catch (e) {}
+
+  // 4) Track AudioContext state non-invasively
+  try {
+    var OrigAC = window.AudioContext || window.webkitAudioContext;
+    if (OrigAC && !OrigAC.__nxDiagWrapped) {
+      var trackCtx = function(ctx){
+        try {
+          if (state.audioCtxStates.length > 6) state.audioCtxStates.shift();
+          state.audioCtxStates.push(ctx);
+        } catch (e) {}
+      };
+      var origResume = OrigAC.prototype.resume;
+      if (typeof origResume === 'function') {
+        OrigAC.prototype.resume = function(){
+          trackCtx(this);
+          return origResume.apply(this, arguments);
+        };
+      }
+      OrigAC.__nxDiagWrapped = true;
+    }
+  } catch (e) {}
+
+  function measureFps(durationMs){
+    return new Promise(function(resolve){
+      if (typeof requestAnimationFrame !== 'function') {
+        resolve({ fps: null, frames: 0, jankFrames: 0, severeDrops: 0, avgFrameMs: null });
+        return;
+      }
+      var dur = durationMs || 950;
+      var start = performance.now();
+      var last = start;
+      var frames = 0;
+      var jankFrames = 0;
+      var severeDrops = 0;
+      var totalDt = 0;
+      function step(now){
+        var dt = now - last;
+        last = now;
+        if (frames > 0) {
+          totalDt += dt;
+          if (dt > 33.4) jankFrames++;
+          if (dt > 100) severeDrops++;
+        }
+        frames++;
+        if (now - start < dur) {
+          requestAnimationFrame(step);
+        } else {
+          var elapsed = Math.max(1, now - start);
+          var realFrames = Math.max(1, frames - 1);
+          resolve({
+            fps: Math.round((realFrames * 1000) / elapsed),
+            frames: realFrames,
+            jankFrames: jankFrames,
+            severeDrops: severeDrops,
+            avgFrameMs: Math.round((totalDt / realFrames) * 10) / 10
+          });
+        }
+      }
+      requestAnimationFrame(step);
+    });
+  }
+
+  function openDb(){
+    return new Promise(function(resolve, reject){
+      if (typeof indexedDB === 'undefined') { reject(new Error('IndexedDB unavailable')); return; }
+      try {
+        var req = indexedDB.open('kurodeck_local_db_v1', 1);
+        req.onsuccess = function(){ resolve(req.result); };
+        req.onerror = function(){ reject(req.error || new Error('DB open failed')); };
+      } catch (e) { reject(e); }
+    });
+  }
+
+  function idbGetAll(db, store){
+    return new Promise(function(resolve){
+      try {
+        if (!db.objectStoreNames.contains(store)) { resolve([]); return; }
+        var tx = db.transaction(store, 'readonly');
+        var rq = tx.objectStore(store).getAll();
+        rq.onsuccess = function(){ resolve(Array.isArray(rq.result) ? rq.result : []); };
+        rq.onerror = function(){ resolve([]); };
+      } catch (e) { resolve([]); }
+    });
+  }
+
+  function idbCount(db, store){
+    return new Promise(function(resolve){
+      try {
+        if (!db.objectStoreNames.contains(store)) { resolve(0); return; }
+        var tx = db.transaction(store, 'readonly');
+        var rq = tx.objectStore(store).count();
+        rq.onsuccess = function(){ resolve(Number(rq.result) || 0); };
+        rq.onerror = function(){ resolve(0); };
+      } catch (e) { resolve(0); }
+    });
+  }
+
+  function probeImgDim(blob){
+    return new Promise(function(resolve){
+      if (!blob || !(blob instanceof Blob) || blob.size <= 0) { resolve(null); return; }
+      if (typeof createImageBitmap === 'function') {
+        createImageBitmap(blob).then(function(bmp){
+          var w = bmp.width || 0, h = bmp.height || 0;
+          try { bmp.close(); } catch (e) {}
+          resolve(w > 0 && h > 0 ? { w: w, h: h } : null);
+        }).catch(function(){ resolve(null); });
+        return;
+      }
+      resolve(null);
+    });
+  }
+
+  function readLsJson(key, fallback){
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) { return fallback; }
+  }
+
+  function measureLocalStorageKb(){
+    var total = 0;
+    var keys = 0;
+    try {
+      keys = localStorage.length;
+      for (var i = 0; i < keys; i++) {
+        var k = localStorage.key(i) || '';
+        var v = localStorage.getItem(k) || '';
+        total += (k.length + v.length) * 2;
+      }
+    } catch (e) {}
+    return { keys: keys, kb: Math.round(total / 1024) };
+  }
+
+  function getServerCandidates(){
+    var list = [];
+    function add(u){
+      var s = String(u || '').trim().replace(/\\/+$/, '');
+      if (!s) return;
+      if (list.indexOf(s) === -1) list.push(s);
+    }
+    try {
+      var proto = (window.location && window.location.protocol) || '';
+      if (proto === 'http:' || proto === 'https:') add(window.location.origin);
+    } catch (e) {}
+    try {
+      var saved = localStorage.getItem('nexus_server_url_v1');
+      if (saved) add(saved);
+    } catch (e) {}
+    try {
+      if (window.__NEXUS_SERVER_URL__) add(window.__NEXUS_SERVER_URL__);
+      if (Array.isArray(window.__NEXUS_SERVER_CANDIDATES__)) {
+        for (var i = 0; i < window.__NEXUS_SERVER_CANDIDATES__.length; i++) add(window.__NEXUS_SERVER_CANDIDATES__[i]);
+      }
+    } catch (e) {}
+    if (list.length === 0) add('');
+    return list;
+  }
+
+  async function probeAiServer(){
+    var cands = getServerCandidates();
+    for (var i = 0; i < cands.length; i++) {
+      var base = cands[i];
+      var url = (base ? base : '') + '/api/ai/status';
+      var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      var tm = setTimeout(function(){ try { ctrl && ctrl.abort(); } catch (e) {} }, 4000);
+      try {
+        var r = await fetch(url, { method: 'GET', headers: { Accept: 'application/json' }, cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+        var ct = String((r.headers && r.headers.get ? r.headers.get('content-type') : '') || '').toLowerCase();
+        if (r.ok && ct.indexOf('application/json') !== -1) {
+          var j = await r.json().catch(function(){ return null; });
+          if (j && typeof j.configured === 'boolean') {
+            var res = { ok: true, baseUrl: base, configured: j.configured, model: j.model || 'gemini-helium', server: j.server || null };
+            state.aiStatus = res;
+            return res;
+          }
+        }
+      } catch (e) {} finally {
+        clearTimeout(tm);
+      }
+    }
+    var fail = { ok: false, baseUrl: '', configured: false, model: 'gemini-helium', server: null };
+    state.aiStatus = fail;
+    return fail;
+  }
+
+  async function collectDiagnostics(){
+    var fpsP = measureFps(900);
+    var srvP = probeAiServer();
+    var db = null;
+    try { db = await openDb(); } catch (e) {}
+
+    var tracks = db ? await idbGetAll(db, 'track_meta') : [];
+    var playlists = db ? await idbGetAll(db, 'playlists') : [];
+    var wallpapers = db ? await idbGetAll(db, 'wallpapers') : [];
+    var pdfStates = db ? await idbGetAll(db, 'pdf_states') : [];
+    var storedFilesCount = db ? await idbCount(db, 'fallback_files') : 0;
+
+    var songCount = 0, videoMetaCount = 0, audiobookCount = 0, favCount = 0;
+    var totalPlays = 0, totalDurationSec = 0;
+    var missingArtist = 0, missingAlbum = 0, missingGenre = 0, zeroDuration = 0, missingLyrics = 0, oldParser = 0;
+    var customCoverCount = 0, missingCoverCount = 0;
+    var artProbed = 0, artHd1000 = 0, artGood500 = 0, artLowRes = 0, artDecodeErrors = 0;
+    var coverBlobsToProbe = [];
+    var lowResSamples = [];
+    var missingCoverSamples = [];
+    var titleBuckets = Object.create(null);
+
+    for (var i = 0; i < tracks.length; i++) {
+      var tr = tracks[i];
+      if (!tr || typeof tr !== 'object') continue;
+      var isVid = (typeof tr.videoWidth === 'number' && tr.videoWidth > 0) || /\\.(mp4|mkv|webm|mov|avi|m4v|ts)$/i.test(String(tr.id || ''));
+      if (isVid) {
+        videoMetaCount++;
+        continue;
+      }
+      songCount++;
+      if (tr.isAudiobook) audiobookCount++;
+      if (tr.isFavorite) favCount++;
+      totalPlays += Number(tr.playCount) || 0;
+      var d = Number(tr.duration) || 0;
+      if (d > 0) totalDurationSec += d; else zeroDuration++;
+      var artist = String(tr.artist || '').trim();
+      if (!artist || artist.toLowerCase() === '<unknown>' || artist.toLowerCase() === 'unknown') missingArtist++;
+      if (!String(tr.album || '').trim()) missingAlbum++;
+      if (!String(tr.genre || '').trim()) missingGenre++;
+      if (!String(tr.lyrics || '').trim()) missingLyrics++;
+      if ((Number(tr.metaParserVersion) || 0) < 5) oldParser++;
+      var tKey = String(tr.title || '').trim().toLowerCase();
+      if (tKey) {
+        titleBuckets[tKey] = (titleBuckets[tKey] || 0) + 1;
+      }
+      if (tr.hasCustomCover) customCoverCount++;
+      if (tr.coverBlob && tr.coverBlob instanceof Blob && tr.coverBlob.size > 0) {
+        if (coverBlobsToProbe.length < 120) {
+          coverBlobsToProbe.push({ title: String(tr.title || tr.id || 'Track'), blob: tr.coverBlob });
+        }
+      } else {
+        missingCoverCount++;
+        if (missingCoverSamples.length < 15) missingCoverSamples.push(String(tr.title || tr.id || 'Track'));
+      }
+    }
+
+    // Probe cover dimensions in small batches (fast, zero memory leaks)
+    for (var p = 0; p < coverBlobsToProbe.length; p += 12) {
+      var batch = coverBlobsToProbe.slice(p, p + 12);
+      var dims = await Promise.all(batch.map(function(it){ return probeImgDim(it.blob); }));
+      for (var k = 0; k < dims.length; k++) {
+        artProbed++;
+        var dm = dims[k];
+        if (!dm) { artDecodeErrors++; continue; }
+        var longest = Math.max(dm.w, dm.h);
+        if (longest >= 1000) artHd1000++;
+        else if (longest >= 500) artGood500++;
+        else {
+          artLowRes++;
+          if (lowResSamples.length < 15) lowResSamples.push(batch[k].title + ' (' + dm.w + 'x' + dm.h + ')');
+        }
+      }
+    }
+
+    var dupTitles = [];
+    var dupTotal = 0;
+    for (var tk in titleBuckets) {
+      if (titleBuckets[tk] > 1) {
+        dupTotal += (titleBuckets[tk] - 1);
+        if (dupTitles.length < 15) dupTitles.push({ title: tk, count: titleBuckets[tk] });
+      }
+    }
+
+    // Notes / Todos / Video Favorites
+    var notes = readLsJson('nexus_player_notes_v1', []);
+    var todos = readLsJson('nexus_player_todos_v1', []);
+    var noteFolders = readLsJson('nexus_player_note_folders_v1', []);
+    var vidFavs = readLsJson('nexus_video_favorites_v1', []);
+    var notesWithWp = Array.isArray(notes) ? notes.filter(function(n){ return n && n.wallpaper; }).length : 0;
+    var hasSharedNotesWp = !!localStorage.getItem('nexus_notes_wallpaper_v1');
+
+    // Wallpapers audit
+    var wpVideo = 0, wpGif = 0, wpHeavy = 0, wpTotalMb = 0, wpMaxPx = 0;
+    var heavyWpNames = [];
+    for (var wi = 0; wi < wallpapers.length; wi++) {
+      var wp = wallpapers[wi];
+      if (!wp) continue;
+      var szMb = ((wp.blob && wp.blob.size) || wp.size || 0) / 1048576;
+      wpTotalMb += szMb;
+      if (wp.isVideo) wpVideo++;
+      if (wp.isGif) wpGif++;
+      var maxDim = Math.max(Number(wp.width) || 0, Number(wp.height) || 0);
+      if (maxDim > wpMaxPx) wpMaxPx = maxDim;
+      if (!wp.isVideo && (szMb > 2 || maxDim > 2000)) {
+        wpHeavy++;
+        if (heavyWpNames.length < 8) heavyWpNames.push(String(wp.name || 'Wallpaper') + ' (' + szMb.toFixed(1) + ' MB)');
+      }
+    }
+
+    // DOM & Rendering health
+    var domNodes = 0, imgCount = 0, brokenImgs = 0, videoEls = 0, audioEls = 0, backdropBlurEls = 0, dropShadowEls = 0;
+    try {
+      var allEls = document.querySelectorAll('*');
+      domNodes = allEls.length;
+      var imgs = document.querySelectorAll('img');
+      imgCount = imgs.length;
+      for (var ii = 0; ii < imgs.length; ii++) {
+        if (imgs[ii].complete && imgs[ii].naturalWidth === 0 && imgs[ii].getAttribute('src')) brokenImgs++;
+      }
+      videoEls = document.querySelectorAll('video').length;
+      audioEls = document.querySelectorAll('audio').length;
+      var sampleLim = Math.min(allEls.length, 350);
+      for (var si = 0; si < sampleLim; si++) {
+        var cs = window.getComputedStyle(allEls[si]);
+        if (cs) {
+          var bf = cs.backdropFilter || cs.webkitBackdropFilter || '';
+          if (bf && bf !== 'none') backdropBlurEls++;
+          var flt = cs.filter || '';
+          if (flt && flt.indexOf('drop-shadow') !== -1) dropShadowEls++;
+        }
+      }
+    } catch (e) {}
+
+    // Storage estimate & memory
+    var quotaUsedMb = null, quotaTotalMb = null, quotaPct = null;
+    try {
+      if (navigator.storage && navigator.storage.estimate) {
+        var est = await navigator.storage.estimate();
+        if (typeof est.usage === 'number') quotaUsedMb = Math.round(est.usage / 1048576);
+        if (typeof est.quota === 'number' && est.quota > 0) {
+          quotaTotalMb = Math.round(est.quota / 1048576);
+          quotaPct = Math.round((est.usage / est.quota) * 100);
+        }
+      }
+    } catch (e) {}
+    var memUsedMb = null, memLimitMb = null;
+    try {
+      if (performance && performance.memory) {
+        memUsedMb = Math.round(performance.memory.usedJSHeapSize / 1048576);
+        memLimitMb = Math.round(performance.memory.jsHeapSizeLimit / 1048576);
+      }
+    } catch (e) {}
+
+    var acState = 'idle (not started yet)';
+    for (var aci = state.audioCtxStates.length - 1; aci >= 0; aci--) {
+      if (state.audioCtxStates[aci] && state.audioCtxStates[aci].state) {
+        acState = state.audioCtxStates[aci].state;
+        break;
+      }
+    }
+
+    var lsInfo = measureLocalStorageKb();
+    var fpsInfo = await fpsP;
+    var srvInfo = await srvP;
+
+    // Build deterministic Health Score & prioritized issues list
+    var score = 100;
+    var issues = [];
+    function addIssue(severity, title, desc, actionId, actionLabel, penalty){
+      issues.push({ severity: severity, title: title, desc: desc, actionId: actionId || '', actionLabel: actionLabel || '' });
+      score -= (penalty || 0);
+    }
+
+    if (state.severeLagCount > 0) {
+      addIssue('critical', state.severeLagCount + ' severe lag spike(s) detected', 'Main thread froze for 150ms+ (worst: ' + state.worstLagMs + 'ms, total blocked: ' + state.totalBlockedMs + 'ms across ' + state.totalLagCount + ' lag events).', '', '', Math.min(24, state.severeLagCount * 6));
+    } else if (state.totalLagCount >= 5) {
+      addIssue('warning', state.totalLagCount + ' minor lag events recorded', 'Total main-thread pause time is ' + state.totalBlockedMs + 'ms (worst spike: ' + state.worstLagMs + 'ms).', '', '', Math.min(12, Math.round(state.totalLagCount * 1.2)));
+    }
+    if (fpsInfo.fps !== null && fpsInfo.fps < 35) {
+      addIssue('critical', 'Low frame rate (' + fpsInfo.fps + ' FPS)', fpsInfo.jankFrames + ' janky frames (>33ms) and ' + fpsInfo.severeDrops + ' severe drops during live check.', '', '', 18);
+    } else if (fpsInfo.fps !== null && fpsInfo.fps < 50) {
+      addIssue('warning', 'Slightly reduced smoothness (' + fpsInfo.fps + ' FPS)', fpsInfo.jankFrames + ' janky frames measured during the 1s check.', '', '', 7);
+    }
+    if (wpHeavy > 0) {
+      addIssue('warning', wpHeavy + ' oversized 4K/heavy wallpaper(s)', 'Heavy images (' + heavyWpNames.join(', ') + ') can slow older phones. Re-uploading lets the optimizer downscale them smoothly.', '', '', Math.min(12, wpHeavy * 4));
+    }
+    if (backdropBlurEls > 0) {
+      addIssue('warning', backdropBlurEls + ' active backdrop-blur element(s)', 'Live GPU blur over wallpapers can cause stutters on mobile devices.', '', '', Math.min(10, backdropBlurEls * 2));
+    }
+    if (artLowRes > 0 || missingCoverCount > 0 || oldParser > 0) {
+      var parts = [];
+      if (artLowRes > 0) parts.push(artLowRes + ' low-res (<500px)');
+      if (missingCoverCount > 0) parts.push(missingCoverCount + ' missing cover');
+      if (oldParser > 0) parts.push(oldParser + ' on older scan v<5');
+      addIssue('warning', 'Artwork can be upgraded', parts.join(', ') + '. Run Original Quality Artwork Rescan to extract full-resolution covers directly from your song files.', 'rescan-art', 'Rescan Artwork', Math.min(15, artLowRes > 0 ? 8 : 5));
+    }
+    if (artDecodeErrors > 0) {
+      addIssue('warning', artDecodeErrors + ' corrupted cover image(s)', 'Some saved cover blobs failed to decode. Rescanning artwork will attempt to repair them.', 'rescan-art', 'Repair Artwork', 5);
+    }
+    if (zeroDuration > 0) {
+      addIssue('warning', zeroDuration + ' song(s) missing duration', 'Duration is 0:00 — rescanning tags & metadata can refill missing lengths.', 'rescan-art', 'Rescan Library', Math.min(8, zeroDuration));
+    }
+    if (missingArtist > 0) {
+      addIssue('info', missingArtist + ' song(s) missing Artist tag', missingArtist + ' song(s) are labeled <unknown>. Updating tags or rescanning can clean these up.', '', '', Math.min(4, missingArtist > 5 ? 3 : 1));
+    }
+    if (dupTotal > 0) {
+      addIssue('info', dupTotal + ' duplicate song title(s) found', 'Detected across ' + dupTitles.length + ' repeated title(s) (e.g. ' + dupTitles.slice(0, 3).map(function(x){ return x.title; }).join(', ') + ').', '', '', Math.min(4, dupTotal > 10 ? 3 : 1));
+    }
+    if (quotaPct !== null && quotaPct >= 85) {
+      addIssue('critical', 'Storage almost full (' + quotaPct + '%)', quotaUsedMb + ' MB used of ' + quotaTotalMb + ' MB quota. Consider removing unused heavy videos or wallpapers.', '', '', 16);
+    } else if (quotaPct !== null && quotaPct >= 65) {
+      addIssue('warning', 'Storage getting full (' + quotaPct + '%)', quotaUsedMb + ' MB used of ' + quotaTotalMb + ' MB quota.', '', '', 6);
+    }
+    if (state.errors.length > 0 || state.mediaErrors > 0) {
+      addIssue('critical', (state.errors.length + state.mediaErrors) + ' error(s) captured this session', state.errors.length + ' JS/runtime error(s) and ' + state.mediaErrors + ' media error(s). Check Diagnostics tab for exact messages.', 'clear-errors', 'Clear Log', Math.min(18, (state.errors.length + state.mediaErrors) * 4));
+    }
+    if (state.mediaStalls >= 3) {
+      addIssue('warning', state.mediaStalls + ' audio/video stall(s)', 'Playback paused waiting for data or decoding during this session.', '', '', Math.min(8, state.mediaStalls));
+    }
+    if (brokenImgs > 0) {
+      addIssue('warning', brokenImgs + ' broken image element(s) on screen', 'One or more visible cover/thumbnail elements failed to load.', '', '', 4);
+    }
+    score = Math.max(0, Math.min(100, Math.round(score)));
+
+    var snap = {
+      capturedAt: new Date().toISOString(),
+      uptimeSec: Math.round((Date.now() - state.startedAt) / 1000),
+      healthScore: score,
+      platform: {
+        userAgent: navigator.userAgent || '',
+        online: navigator.onLine !== false,
+        screen: (window.innerWidth || 0) + 'x' + (window.innerHeight || 0) + ' @' + (window.devicePixelRatio || 1) + 'x',
+        cpuCores: navigator.hardwareConcurrency || null,
+        deviceMemoryGb: navigator.deviceMemory || null,
+        isNativeAndroid: !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()),
+        audioContextState: acState
+      },
+      library: {
+        totalTrackMetaRecords: tracks.length,
+        songs: songCount,
+        audiobooks: audiobookCount,
+        videosInMeta: videoMetaCount,
+        videoFavorites: Array.isArray(vidFavs) ? vidFavs.length : 0,
+        favorites: favCount,
+        playlistsAndFolders: playlists.length,
+        pdfs: pdfStates.length,
+        storedBinaryFiles: storedFilesCount,
+        notes: Array.isArray(notes) ? notes.length : 0,
+        noteFolders: Array.isArray(noteFolders) ? noteFolders.length : 0,
+        notesWithOwnWallpaper: notesWithWp,
+        hasSharedNotesWallpaper: hasSharedNotesWp,
+        todos: Array.isArray(todos) ? todos.length : 0,
+        totalPlays: totalPlays,
+        totalHours: Math.round((totalDurationSec / 3600) * 10) / 10
+      },
+      artwork: {
+        probedCount: artProbed,
+        originalHd1000Plus: artHd1000,
+        good500To999: artGood500,
+        lowResUnder500: artLowRes,
+        missing: missingCoverCount,
+        customCovers: customCoverCount,
+        decodeErrors: artDecodeErrors,
+        oldParserCount: oldParser,
+        lowResSamples: lowResSamples,
+        missingCoverSamples: missingCoverSamples
+      },
+      metadataIssues: {
+        missingArtist: missingArtist,
+        missingAlbum: missingAlbum,
+        missingGenre: missingGenre,
+        zeroDuration: zeroDuration,
+        missingLyrics: missingLyrics,
+        duplicateExtraTitles: dupTotal,
+        duplicateSamples: dupTitles
+      },
+      wallpapers: {
+        savedCount: wallpapers.length,
+        videoCount: wpVideo,
+        gifCount: wpGif,
+        oversizedCount: wpHeavy,
+        totalMb: Math.round(wpTotalMb * 10) / 10,
+        maxDimensionPx: wpMaxPx,
+        oversizedNames: heavyWpNames
+      },
+      performanceAndLags: {
+        liveFps: fpsInfo.fps,
+        avgFrameMs: fpsInfo.avgFrameMs,
+        jankFrames1s: fpsInfo.jankFrames,
+        severeDrops1s: fpsInfo.severeDrops,
+        totalLagSpikes: state.totalLagCount,
+        severeLagSpikes150msPlus: state.severeLagCount,
+        totalBlockedMs: state.totalBlockedMs,
+        worstLagMs: state.worstLagMs,
+        recentLagEvents: state.lagEvents.slice(-15),
+        mediaStalls: state.mediaStalls,
+        mediaErrors: state.mediaErrors,
+        recentMediaEvents: state.mediaEvents.slice(-10),
+        domNodes: domNodes,
+        imgElements: imgCount,
+        brokenImgs: brokenImgs,
+        videoElements: videoEls,
+        audioElements: audioEls,
+        liveBackdropBlurEls: backdropBlurEls,
+        liveDropShadowEls: dropShadowEls,
+        jsHeapUsedMb: memUsedMb,
+        jsHeapLimitMb: memLimitMb
+      },
+      storage: {
+        quotaUsedMb: quotaUsedMb,
+        quotaTotalMb: quotaTotalMb,
+        quotaPercent: quotaPct,
+        localStorageKeys: lsInfo.keys,
+        localStorageKb: lsInfo.kb
+      },
+      errors: {
+        totalCaptured: state.errors.length,
+        recent: state.errors.slice(-15)
+      },
+      aiServer: srvInfo,
+      issues: issues
+    };
+    state.lastSnapshot = snap;
+    return snap;
+  }
+
+  // Safe lightweight markdown -> HTML converter (always escapes raw text first!)
+  function mdToHtml(raw){
+    var s = esc(raw || '');
+    var lines = s.split(/\\r?\\n/);
+    var out = [];
+    var inList = false;
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i].trim();
+      if (!ln) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        continue;
+      }
+      ln = ln.replace(/\\*\\*([^*]+)\\*\\*/g, '<strong>$1</strong>');
+      ln = ln.replace(/\`([^\`]+)\`/g, '<code>$1</code>');
+      if (/^#{1,4}\\s+/.test(ln)) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push('<h4>' + ln.replace(/^#{1,4}\\s+/, '') + '</h4>');
+      } else if (/^[-*•]\\s+/.test(ln) || /^\\d+\\.\\s+/.test(ln)) {
+        if (!inList) { out.push('<ul>'); inList = true; }
+        out.push('<li>' + ln.replace(/^([-*•]|\\d+\\.)\\s+/, '') + '</li>');
+      } else {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push('<p style="margin:4px 0;">' + ln + '</p>');
+      }
+    }
+    if (inList) out.push('</ul>');
+    return out.join('');
+  }
+
+  function showInlineToast(msg){
+    state.toastMsg = msg;
+    var el = document.getElementById('nx-ai-foot-msg');
+    if (el) el.textContent = msg;
+    setTimeout(function(){
+      if (state.toastMsg === msg) {
+        state.toastMsg = '';
+        var e2 = document.getElementById('nx-ai-foot-msg');
+        if (e2) e2.textContent = 'Live diagnostics ready';
+      }
+    }, 3200);
+  }
+
+  function copyJson(snap){
+    var text = JSON.stringify(snap || state.lastSnapshot || {}, null, 2);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function(){
+        showInlineToast('Copied full diagnostics JSON');
+      }).catch(function(){ showInlineToast('Copy blocked — use Download JSON'); });
+    } else {
+      showInlineToast('Use Download JSON to save report');
+    }
+  }
+
+  function downloadJson(snap){
+    try {
+      var data = JSON.stringify(snap || state.lastSnapshot || {}, null, 2);
+      var blob = new Blob([data], { type: 'application/json' });
+      var u = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = u;
+      a.download = 'nexus-diagnostics-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function(){ URL.revokeObjectURL(u); }, 2000);
+      showInlineToast('Downloaded diagnostics JSON');
+    } catch (e) {
+      showInlineToast('Could not download report');
+    }
+  }
+
+  async function runAiPrompt(promptText){
+    if (state.busyAi) return;
+    var snap = state.lastSnapshot || await collectDiagnostics();
+    var srv = snap.aiServer || state.aiStatus;
+    if (!srv || !srv.ok) srv = await probeAiServer();
+
+    var question = String(promptText || '').trim() || 'Analyze my entire NEXUS #1 player right now. How many songs do I have, how many lags happened, what is wrong, and what needs to be changed?';
+    state.activeTab = 'ai';
+    state.chat.push({ role: 'user', text: question });
+    var aiEntry = { role: 'model', text: '', error: '', model: (srv && srv.model) || 'gemini-helium' };
+    state.chat.push(aiEntry);
+    state.busyAi = true;
+    renderModal();
+
+    var endpoint = ((srv && srv.ok && srv.baseUrl) ? srv.baseUrl : '') + '/api/ai/analyze';
+    try {
+      var prior = state.chat.slice(0, -2).filter(function(m){ return !m.error && m.text; }).slice(-6).map(function(m){
+        return { role: m.role, text: m.text };
+      });
+      var res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: question, snapshot: snap, messages: prior, stream: true })
+      });
+      var ct = String((res.headers && res.headers.get ? res.headers.get('content-type') : '') || '').toLowerCase();
+      if (!res.ok) {
+        var errMsg = 'AI server returned HTTP ' + res.status;
+        if (ct.indexOf('application/json') !== -1) {
+          var ej = await res.json().catch(function(){ return null; });
+          if (ej && ej.error) errMsg = ej.error;
+        }
+        aiEntry.error = errMsg;
+        state.busyAi = false;
+        renderModal();
+        return;
+      }
+      if (ct.indexOf('text/event-stream') !== -1 && res.body && res.body.getReader) {
+        var reader = res.body.getReader();
+        var dec = new TextDecoder();
+        var buf = '';
+        while (true) {
+          var rd = await reader.read();
+          if (rd.done) break;
+          buf += dec.decode(rd.value, { stream: true });
+          var parts = buf.split('\\n\\n');
+          buf = parts.pop() || '';
+          for (var i = 0; i < parts.length; i++) {
+            var line = parts[i].trim();
+            if (line.indexOf('data:') !== 0) continue;
+            var payload = line.slice(5).trim();
+            if (!payload) continue;
+            try {
+              var ev = JSON.parse(payload);
+              if (ev.delta) {
+                aiEntry.text += ev.delta;
+                updateLastAiBubble(aiEntry);
+              } else if (ev.model) {
+                aiEntry.model = ev.model;
+              } else if (ev.error) {
+                aiEntry.error = ev.error;
+              }
+            } catch (e) {}
+          }
+        }
+      } else {
+        var jj = await res.json().catch(function(){ return null; });
+        if (jj && jj.text) aiEntry.text = jj.text;
+        else if (jj && jj.error) aiEntry.error = jj.error;
+        else aiEntry.error = 'Empty response from AI server.';
+      }
+      if (!aiEntry.text && !aiEntry.error) {
+        aiEntry.error = 'No analysis text was returned. Please try again.';
+      }
+    } catch (e) {
+      aiEntry.error = 'Could not reach the NEXUS AI backend (' + (e && e.message ? e.message : 'network error') + '). Local diagnostics still work offline in Overview & Diagnostics tabs.';
+    } finally {
+      state.busyAi = false;
+      renderModal();
+    }
+  }
+
+  function updateLastAiBubble(entry){
+    var box = document.getElementById('nx-ai-last-msg');
+    if (box) {
+      box.innerHTML = mdToHtml(entry.text) + (state.busyAi ? '<span style="color:#22d3ee;">▌</span>' : '');
+      var body = document.getElementById('nx-ai-scroll-body');
+      if (body) body.scrollTop = body.scrollHeight;
+    }
+  }
+
+  function handleAction(actionId){
+    if (actionId === 'rescan-art') {
+      closeModal();
+      if (typeof window.__NEXUS_RESCAN_ARTWORK__ === 'function') {
+        window.__NEXUS_RESCAN_ARTWORK__();
+      } else {
+        window.__NEXUS_FORCE_ART_RESCAN__ = true;
+        showInlineToast('Open Settings → Library → Rescan All Artwork');
+      }
+    } else if (actionId === 'clear-errors') {
+      state.errors = [];
+      state.mediaErrors = 0;
+      state.mediaStalls = 0;
+      state.mediaEvents = [];
+      refreshAndRender();
+      showInlineToast('Error & stall log cleared');
+    } else if (actionId === 'copy-json') {
+      copyJson(state.lastSnapshot);
+    } else if (actionId === 'download-json') {
+      downloadJson(state.lastSnapshot);
+    }
+  }
+
+  function ensureOverlay(){
+    var el = document.getElementById('nx-ai-overlay');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'nx-ai-overlay';
+    el.hidden = true;
+    el.addEventListener('click', function(ev){
+      if (ev.target === el) closeModal();
+    });
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function renderModal(){
+    var ov = ensureOverlay();
+    if (ov.hidden) return;
+    var s = state.lastSnapshot;
+    if (!s) {
+      ov.innerHTML = '<div class="nxai-shell"><div class="nxai-hdr"><div class="nxai-title-wrap"><div class="nxai-title">AI Analyser &amp; Diagnostics</div><div class="nxai-sub">Scanning songs, artwork, lag spikes, memory &amp; storage...</div></div><button type="button" class="nxai-btn" data-nxai-close>Close</button></div><div class="nxai-body" style="padding:34px;text-align:center;color:#7dd3fc;font-size:13px;">Running live 1-second FPS check &amp; deep library audit...</div></div>';
+      var cb0 = ov.querySelector('[data-nxai-close]');
+      if (cb0) cb0.addEventListener('click', closeModal);
+      return;
+    }
+    var ringCls = s.healthScore >= 80 ? '' : s.healthScore >= 55 ? 'warn' : 'bad';
+    var lib = s.library, art = s.artwork, perf = s.performanceAndLags, wp = s.wallpapers, st = s.storage, meta = s.metadataIssues;
+    var lagCls = perf.severeLagSpikes150msPlus > 0 ? 'bad' : perf.totalLagSpikes >= 5 ? 'warn' : 'ok';
+    var fpsCls = perf.liveFps === null ? '' : perf.liveFps >= 50 ? 'ok' : perf.liveFps >= 35 ? 'warn' : 'bad';
+    var errTotal = s.errors.totalCaptured + perf.mediaErrors;
+    var errCls = errTotal > 0 ? 'bad' : 'ok';
+    var artTotal = Math.max(1, art.probedCount + art.missing);
+    var pHd = Math.round((art.originalHd1000Plus / artTotal) * 100);
+    var pGood = Math.round((art.good500To999 / artTotal) * 100);
+    var pLow = Math.round((art.lowResUnder500 / artTotal) * 100);
+    var pMiss = Math.round((art.missing / artTotal) * 100);
+
+    var bodyHtml = '';
+    if (state.activeTab === 'overview') {
+      var issueRows = s.issues.length === 0
+        ? '<div class="nxai-issue info"><div><div class="nxai-ititle">No problems detected</div><div class="nxai-idesc">Your player looks healthy right now with smooth performance and clean data.</div></div></div>'
+        : s.issues.map(function(it){
+            return '<div class="nxai-issue ' + esc(it.severity) + '"><div><div class="nxai-ititle"><span class="nxai-badge ' + esc(it.severity) + '">' + esc(it.severity) + '</span>' + esc(it.title) + '</div><div class="nxai-idesc">' + esc(it.desc) + '</div></div>' +
+              (it.actionId ? '<button type="button" class="nxai-btn ' + (it.actionId === 'clear-errors' ? 'danger' : 'primary') + '" data-nxai-act="' + esc(it.actionId) + '">' + esc(it.actionLabel) + '</button>' : '') +
+              '</div>';
+          }).join('');
+
+      bodyHtml =
+        '<div class="nxai-grid">' +
+          '<div class="nxai-card ok"><div class="nxai-k">Songs</div><div class="nxai-v">' + lib.songs + '</div><div class="nxai-h">' + lib.favorites + ' favs · ' + lib.playlistsAndFolders + ' folders</div></div>' +
+          '<div class="nxai-card ' + lagCls + '"><div class="nxai-k">Lag Spikes</div><div class="nxai-v">' + perf.totalLagSpikes + '</div><div class="nxai-h">' + (perf.worstLagMs > 0 ? 'Worst: ' + perf.worstLagMs + 'ms' : 'Zero freezes') + '</div></div>' +
+          '<div class="nxai-card ' + fpsCls + '"><div class="nxai-k">Live FPS</div><div class="nxai-v">' + (perf.liveFps !== null ? perf.liveFps : '—') + '</div><div class="nxai-h">' + perf.jankFrames1s + ' jank frame(s)</div></div>' +
+          '<div class="nxai-card ' + (art.lowResUnder500 > 0 || art.missing > 0 ? 'warn' : 'ok') + '"><div class="nxai-k">HD Covers</div><div class="nxai-v">' + art.originalHd1000Plus + '</div><div class="nxai-h">' + art.lowResUnder500 + ' low-res · ' + art.missing + ' missing</div></div>' +
+          '<div class="nxai-card ' + (st.quotaPercent >= 85 ? 'bad' : st.quotaPercent >= 65 ? 'warn' : '') + '"><div class="nxai-k">Storage</div><div class="nxai-v">' + (st.quotaUsedMb !== null ? st.quotaUsedMb + ' MB' : st.localStorageKb + ' KB') + '</div><div class="nxai-h">' + (st.quotaPercent !== null ? st.quotaPercent + '% of ' + st.quotaTotalMb + ' MB' : 'Local settings') + '</div></div>' +
+          '<div class="nxai-card ' + errCls + '"><div class="nxai-k">Errors</div><div class="nxai-v">' + errTotal + '</div><div class="nxai-h">' + perf.mediaStalls + ' media stall(s)</div></div>' +
+        '</div>' +
+
+        '<div class="nxai-sec">' +
+          '<div class="nxai-sec-t"><span>Artwork Quality Audit (' + art.probedCount + ' scanned)</span><button type="button" class="nxai-btn primary" data-nxai-act="rescan-art">Rescan Original Artwork</button></div>' +
+          '<div class="nxai-bar">' +
+            '<span style="width:' + pHd + '%;background:#22d3ee;" title="Original HD 1000px+"></span>' +
+            '<span style="width:' + pGood + '%;background:#34d399;" title="Good 500–999px"></span>' +
+            '<span style="width:' + pLow + '%;background:#facc15;" title="Low-res under 500px"></span>' +
+            '<span style="width:' + pMiss + '%;background:#f43f5e;" title="Missing"></span>' +
+          '</div>' +
+          '<div class="nxai-legend">' +
+            '<span><i class="nxai-dot" style="background:#22d3ee;"></i>HD 1000px+: <strong>' + art.originalHd1000Plus + '</strong></span>' +
+            '<span><i class="nxai-dot" style="background:#34d399;"></i>Good 500–999px: <strong>' + art.good500To999 + '</strong></span>' +
+            '<span><i class="nxai-dot" style="background:#facc15;"></i>Low-res (&lt;500px): <strong>' + art.lowResUnder500 + '</strong></span>' +
+            '<span><i class="nxai-dot" style="background:#f43f5e;"></i>Missing: <strong>' + art.missing + '</strong></span>' +
+            '<span>Custom kept: <strong>' + art.customCovers + '</strong></span>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="nxai-sec">' +
+          '<div class="nxai-sec-t"><span>What Needs to Be Changed (' + s.issues.length + ')</span><button type="button" class="nxai-btn amber" data-nxai-run-full>Ask AI for Full Plan</button></div>' +
+          issueRows +
+        '</div>' +
+
+        '<div class="nxai-sec">' +
+          '<div class="nxai-sec-t"><span>Library &amp; Player Totals</span></div>' +
+          '<div class="nxai-kv">' +
+            '<div>Songs / Audiobooks</div><div>' + lib.songs + ' / ' + lib.audiobooks + '</div>' +
+            '<div>Total Plays / Listening Time</div><div>' + lib.totalPlays + ' plays · ' + lib.totalHours + ' hrs</div>' +
+            '<div>Videos (meta / favs)</div><div>' + lib.videosInMeta + ' / ' + lib.videoFavorites + '</div>' +
+            '<div>PDFs / Stored Binary Files</div><div>' + lib.pdfs + ' / ' + lib.storedBinaryFiles + '</div>' +
+            '<div>Notes / To-Dos / Note Wallpapers</div><div>' + lib.notes + ' / ' + lib.todos + ' / ' + lib.notesWithOwnWallpaper + '</div>' +
+            '<div>Saved Wallpapers (total / heavy)</div><div>' + wp.savedCount + ' (' + wp.totalMb + ' MB) · ' + wp.oversizedCount + ' heavy</div>' +
+            '<div>Missing Artist / Album / Duration</div><div>' + meta.missingArtist + ' / ' + meta.missingAlbum + ' / ' + meta.zeroDuration + '</div>' +
+            '<div>Duplicate Titles</div><div>' + meta.duplicateExtraTitles + '</div>' +
+            '<div>Audio Engine / DOM Nodes</div><div>' + esc(s.platform.audioContextState) + ' · ' + perf.domNodes + ' nodes</div>' +
+          '</div>' +
+        '</div>';
+    } else if (state.activeTab === 'ai') {
+      var srvBadge = (s.aiServer && s.aiServer.ok && s.aiServer.configured)
+        ? '<span style="color:#6ee7b7;">Online · ' + esc(s.aiServer.model) + '</span>'
+        : '<span style="color:#fde047;">Backend not ready (check server / key)</span>';
+
+      var chatHtml = state.chat.length === 0
+        ? '<div class="nxai-msg ai"><h4>Ready to analyze your player</h4>Tap a quick check below or ask any question. The AI receives your real live diagnostics (' + lib.songs + ' songs, ' + perf.totalLagSpikes + ' lag spikes, ' + (perf.liveFps !== null ? perf.liveFps + ' FPS' : 'FPS') + ', artwork resolution breakdown, storage, and errors) and tells you exactly what needs to be changed.</div>'
+        : state.chat.map(function(m, idx){
+            var isLast = idx === state.chat.length - 1;
+            if (m.role === 'user') return '<div class="nxai-msg user">' + esc(m.text) + '</div>';
+            if (m.error) return '<div class="nxai-msg err"><strong>AI Error:</strong> ' + esc(m.error) + '</div>';
+            return '<div class="nxai-msg ai"' + (isLast ? ' id="nx-ai-last-msg"' : '') + '>' + mdToHtml(m.text || (state.busyAi ? 'Analyzing live player telemetry...' : '')) + (isLast && state.busyAi ? '<span style="color:#22d3ee;">▌</span>' : '') + '</div>';
+          }).join('');
+
+      bodyHtml =
+        '<div class="nxai-sec" style="margin-bottom:10px;padding:9px 12px;">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;"><span>NEXUS AI Status</span>' + srvBadge + '</div>' +
+        '</div>' +
+        '<div class="nxai-chips">' +
+          '<button type="button" class="nxai-chip" data-nxai-prompt="Analyze my entire player right now: health score, exact song/video/PDF/note/wallpaper counts, how many lags occurred, artwork quality, and what needs to be changed.">Full Player Checkup</button>' +
+          '<button type="button" class="nxai-chip" data-nxai-prompt="Why is my player lagging or dropping frames? Break down every lag spike, FPS drop, heavy wallpaper, DOM weight, and exact fix.">Why is it lagging?</button>' +
+          '<button type="button" class="nxai-chip" data-nxai-prompt="Audit my song artwork and metadata quality. How many covers are HD vs blurry vs missing, which tags are missing, and how do I fix them?">Audit Artwork &amp; Tags</button>' +
+          '<button type="button" class="nxai-chip" data-nxai-prompt="Give me a simple step-by-step prioritized list of the top things I should change first to make my player faster and cleaner.">What to change first?</button>' +
+        '</div>' +
+        '<div class="nxai-chat">' + chatHtml + '</div>' +
+        '<form class="nxai-compose" id="nx-ai-form">' +
+          '<input type="text" class="nxai-input" id="nx-ai-input" placeholder="Ask about lags, songs, artwork, errors, or fixes..." ' + (state.busyAi ? 'disabled' : '') + ' />' +
+          '<button type="submit" class="nxai-btn primary" ' + (state.busyAi ? 'disabled' : '') + '>' + (state.busyAi ? 'Thinking...' : 'Analyze') + '</button>' +
+        '</form>';
+    } else {
+      var lagHtml = perf.recentLagEvents.length === 0
+        ? '<div class="nxai-idesc">Zero main-thread lag spikes (&gt;50ms) recorded in this session.</div>'
+        : '<div class="nxai-row-list">' + perf.recentLagEvents.slice().reverse().map(function(ev){
+            return '<div class="nxai-row-item"><span>' + esc(ev.name) + ' · ' + ev.durationMs + ' ms</span><span>' + esc(ev.at) + '</span></div>';
+          }).join('') + '</div>';
+
+      var errHtml = s.errors.recent.length === 0 && perf.recentMediaEvents.length === 0
+        ? '<div class="nxai-idesc">Zero JS or media errors captured in this session.</div>'
+        : '<div class="nxai-row-list">' +
+            s.errors.recent.slice().reverse().map(function(ev){
+              return '<div class="nxai-row-item"><span style="color:#fda4af;">[' + esc(ev.type) + '] ' + esc(ev.message) + '</span><span>' + esc(ev.at) + '</span></div>';
+            }).join('') +
+            perf.recentMediaEvents.slice().reverse().map(function(ev){
+              return '<div class="nxai-row-item"><span style="color:#fde047;">[media] ' + esc(ev.kind) + '</span><span>' + esc(ev.at) + '</span></div>';
+            }).join('') +
+          '</div>';
+
+      var dupHtml = meta.duplicateSamples.length === 0
+        ? '<div class="nxai-idesc">No duplicate song titles detected.</div>'
+        : '<div class="nxai-row-list">' + meta.duplicateSamples.map(function(d){
+            return '<div class="nxai-row-item"><span>' + esc(d.title) + '</span><span>' + d.count + ' copies</span></div>';
+          }).join('') + '</div>';
+
+      bodyHtml =
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;">' +
+          '<button type="button" class="nxai-btn primary" data-nxai-act="copy-json">Copy Full JSON</button>' +
+          '<button type="button" class="nxai-btn" data-nxai-act="download-json">Download Report (.json)</button>' +
+          '<button type="button" class="nxai-btn danger" data-nxai-act="clear-errors">Clear Error &amp; Stall Log</button>' +
+        '</div>' +
+        '<div class="nxai-sec"><div class="nxai-sec-t"><span>Lag Spike Timeline (' + perf.totalLagSpikes + ' total)</span></div>' + lagHtml + '</div>' +
+        '<div class="nxai-sec"><div class="nxai-sec-t"><span>Captured Errors &amp; Media Stalls</span></div>' + errHtml + '</div>' +
+        '<div class="nxai-sec"><div class="nxai-sec-t"><span>Duplicate Titles (' + meta.duplicateExtraTitles + ' extra)</span></div>' + dupHtml + '</div>' +
+        '<div class="nxai-sec"><div class="nxai-sec-t"><span>Full Telemetry JSON</span></div><div class="nxai-pre">' + esc(JSON.stringify(s, null, 2)) + '</div></div>';
+    }
+
+    ov.innerHTML =
+      '<div class="nxai-shell" role="dialog" aria-modal="true" aria-label="AI Analyser and Diagnostics">' +
+        '<div class="nxai-hdr">' +
+          '<div class="nxai-hdr-left">' +
+            '<div class="nxai-ring ' + ringCls + '">' + s.healthScore + '</div>' +
+            '<div class="nxai-title-wrap">' +
+              '<div class="nxai-title">AI Analyser &amp; Diagnostics</div>' +
+              '<div class="nxai-sub">' + lib.songs + ' songs · ' + perf.totalLagSpikes + ' lags · ' + (perf.liveFps !== null ? perf.liveFps + ' FPS' : 'FPS n/a') + ' · ' + s.issues.length + ' finding(s)</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="nxai-hdr-btns">' +
+            '<button type="button" class="nxai-btn" data-nxai-rescan>Re-scan</button>' +
+            '<button type="button" class="nxai-btn" data-nxai-close>Close</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="nxai-tabs">' +
+          '<button type="button" class="nxai-tab ' + (state.activeTab === 'overview' ? 'active' : '') + '" data-nxai-tab="overview">Overview &amp; Issues</button>' +
+          '<button type="button" class="nxai-tab ' + (state.activeTab === 'ai' ? 'active' : '') + '" data-nxai-tab="ai">AI Analyst</button>' +
+          '<button type="button" class="nxai-tab ' + (state.activeTab === 'raw' ? 'active' : '') + '" data-nxai-tab="raw">Raw Diagnostics</button>' +
+        '</div>' +
+        '<div class="nxai-body" id="nx-ai-scroll-body">' + bodyHtml + '</div>' +
+        '<div class="nxai-foot"><span id="nx-ai-foot-msg">' + esc(state.toastMsg || ('Captured at ' + new Date(s.capturedAt).toLocaleTimeString())) + '</span><span>Uptime: ' + s.uptimeSec + 's · DOM: ' + perf.domNodes + '</span></div>' +
+      '</div>';
+
+    var cBtn = ov.querySelector('[data-nxai-close]');
+    if (cBtn) cBtn.addEventListener('click', closeModal);
+    var rBtn = ov.querySelector('[data-nxai-rescan]');
+    if (rBtn) rBtn.addEventListener('click', function(){ refreshAndRender(); });
+    var tBtns = ov.querySelectorAll('[data-nxai-tab]');
+    for (var ti = 0; ti < tBtns.length; ti++) {
+      (function(btn){
+        btn.addEventListener('click', function(){
+          state.activeTab = btn.getAttribute('data-nxai-tab') || 'overview';
+          renderModal();
+        });
+      })(tBtns[ti]);
+    }
+    var aBtns = ov.querySelectorAll('[data-nxai-act]');
+    for (var ai = 0; ai < aBtns.length; ai++) {
+      (function(btn){
+        btn.addEventListener('click', function(){
+          handleAction(btn.getAttribute('data-nxai-act') || '');
+        });
+      })(aBtns[ai]);
+    }
+    var fBtn = ov.querySelector('[data-nxai-run-full]');
+    if (fBtn) fBtn.addEventListener('click', function(){
+      runAiPrompt('Analyze my entire player right now: health score, exact song/video/PDF/note/wallpaper counts, how many lags occurred, artwork quality, and give me a prioritized list of what needs to be changed.');
+    });
+    var pBtns = ov.querySelectorAll('[data-nxai-prompt]');
+    for (var pi = 0; pi < pBtns.length; pi++) {
+      (function(btn){
+        btn.addEventListener('click', function(){
+          runAiPrompt(btn.getAttribute('data-nxai-prompt') || '');
+        });
+      })(pBtns[pi]);
+    }
+    var form = ov.querySelector('#nx-ai-form');
+    if (form) form.addEventListener('submit', function(ev){
+      ev.preventDefault();
+      var inp = ov.querySelector('#nx-ai-input');
+      var txt = inp ? inp.value.trim() : '';
+      if (!txt) return;
+      runAiPrompt(txt);
+    });
+  }
+
+  async function refreshAndRender(){
+    state.lastSnapshot = null;
+    renderModal();
+    await collectDiagnostics();
+    renderModal();
+  }
+
+  function openModal(initialTab){
+    var ov = ensureOverlay();
+    ov.hidden = false;
+    if (initialTab) state.activeTab = initialTab;
+    refreshAndRender();
+  }
+
+  function closeModal(){
+    var ov = document.getElementById('nx-ai-overlay');
+    if (ov) ov.hidden = true;
+  }
+
+  window.__NEXUS_DIAG__ = {
+    collectDiagnostics: collectDiagnostics,
+    getLiveState: function(){
+      return {
+        lagSpikes: state.totalLagCount,
+        severeLags: state.severeLagCount,
+        worstLagMs: state.worstLagMs,
+        errors: state.errors.length,
+        mediaStalls: state.mediaStalls,
+        mediaErrors: state.mediaErrors
+      };
+    }
+  };
+  window.__NEXUS_OPEN_AI_ANALYST__ = openModal;
+})();
+</script>`;
+  const __nxHeadEndAiJs = html.indexOf('</head>');
+  if (__nxHeadEndAiJs === -1) throw new Error('Missing </head> for Step 108 AI Analyser JS');
+  html = html.slice(0, __nxHeadEndAiJs) + __nxAiAnalystJs + html.slice(__nxHeadEndAiJs);
+
+  // 108b. Add AI Analyser icon button right next to Library Stats in the Settings header bar
+  const __nxSetHdrStatsOrig =
+    'aria-label":`Open Library Stats`,title:`Stats (Songs & Videos)`,className:`flex h-9 w-9 items-center justify-center rounded-full text-sky-300 hover:bg-zinc-800 hover:text-sky-200`,';
+  const __nxSetHdrStatsBtn =
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>{try{window.__NEXUS_OPEN_AI_ANALYST__&&window.__NEXUS_OPEN_AI_ANALYST__(`overview`)}catch{}},"aria-label":`Open AI Analyser & Diagnostics`,title:`AI Analyser & Diagnostics`,className:`flex h-9 w-9 items-center justify-center rounded-full text-cyan-300 hover:bg-zinc-800 hover:text-cyan-200`,children:(0,$.jsxs)(`svg`,{viewBox:`0 0 24 24`,className:`h-4 w-4`,fill:`none`,stroke:`currentColor`,strokeWidth:2,strokeLinecap:`round`,strokeLinejoin:`round`,children:[(0,$.jsx)(`path`,{d:`M22 12h-4l-3 9L9 3l-3 9H2`})]})}),';
+  const __nxHdrStatsFullAnchor =
+    '(0,$.jsx)(`button`,{type:`button`,onClick:()=>{try{window.__NEXUS_HUB__&&window.__NEXUS_HUB__.openLibraryStatsPage&&window.__NEXUS_HUB__.openLibraryStatsPage()}catch{}},"aria-label":`Open Library Stats`,title:`Stats (Songs & Videos)`,';
+  if (!html.includes(__nxHdrStatsFullAnchor)) throw new Error('Missing Step 108 Settings header Stats anchor');
+  html = html.replace(__nxHdrStatsFullAnchor, __nxSetHdrStatsBtn + __nxHdrStatsFullAnchor);
+
+  // 108c. Add AI Analyser & Diagnostics row inside the Tools drawer right next to Library Stats
+  const __nxTdStatsRowOrig =
+    '<button type="button" class="nxtd-row-btn" data-nxtd="stats">';
+  const __nxTdAiRow =
+    '<button type="button" class="nxtd-row-btn" data-nxtd="ai-analyst">              <span class="nxtd-row-left">                <span class="nxtd-ic-box nxtd-ic-cyan"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>                <span class="nxtd-row-text">                  <div class="nxtd-name">AI Analyser &amp; Diagnostics</div>                  <div class="nxtd-desc">Health score, lags, songs, artwork &amp; fixes</div>                </span>              </span>            </button>            ' + __nxTdStatsRowOrig;
+  if (!html.includes(__nxTdStatsRowOrig)) throw new Error('Missing Step 108 Tools drawer stats row anchor');
+  html = html.replace(__nxTdStatsRowOrig, __nxTdAiRow);
+
+  const __nxTdStatsHandlerOrig = `w('[data-nxtd="stats"]',()=>e.openLibraryStats())`;
+  if (!html.includes(__nxTdStatsHandlerOrig)) throw new Error('Missing Step 108 Tools drawer stats handler anchor');
+  html = html.replace(
+    __nxTdStatsHandlerOrig,
+    `w('[data-nxtd="ai-analyst"]',()=>window.__NEXUS_OPEN_AI_ANALYST__?.("overview")),` + __nxTdStatsHandlerOrig,
+  );
+
+  // 108d. Add AI Analyser & Diagnostics entry to Settings search/tools list (nexusSettingsTab)
+  const __nxStDeepStatsOrig =
+    '{id:"stats-deep",title:"Library Stats",sub:"Formats, sizes, timeline & top folders",badge:"Stats",icon:"stats",keywords:"library stats analytics count size hours formats chart timeline top folder",run:()=>U?.openLibraryStats()},';
+  const __nxStDeepAi =
+    '{id:"ai-analyst",title:"AI Analyser & Diagnostics",sub:"Health score, lag count, songs, artwork & AI fixes",badge:"AI",icon:"stats",keywords:"ai analyser analyzer diagnostics health lag lags fps freeze stutter songs artwork blur errors bugs report audit checkup gemini",run:()=>window.__NEXUS_OPEN_AI_ANALYST__?.("overview")},';
+  if (!html.includes(__nxStDeepStatsOrig)) throw new Error('Missing Step 108 Settings deep stats anchor');
+  html = html.replace(__nxStDeepStatsOrig, __nxStDeepAi + __nxStDeepStatsOrig);
+
+  // Place inside Stats & Diagnostics folder at top (order 500)
+  const __nxOrgStatsOrig = 'n.includes("library stats")||n.includes("format charts")?{folder:"stats",order:501}:';
+  if (!html.includes(__nxOrgStatsOrig)) throw new Error('Missing Step 108 Settings organizer stats anchor');
+  html = html.replace(
+    __nxOrgStatsOrig,
+    'n.includes("ai analyser")||n.includes("ai analyzer")||n.includes("diagnostics")?{folder:"stats",order:500}:' + __nxOrgStatsOrig,
+  );
+
   fs.writeFileSync(outputHtmlPath, html, 'utf8');
   console.log(
     `Built ${outputHtmlPath} (${(html.length / 1024 / 1024).toFixed(2)} MB)`,
